@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 
 from app.engines.decipher_expr import punch_maps, safe_label, skip_hides, translate
 from app.engines.decipher_markup import SurveyBuild, _term, add_element, qualified
-from app.engines.decipher_questions import emit_question
+from app.engines.decipher_questions import emit_loop, emit_question, loop_plan
 from app.engines.flow import reference_table, validate_questionnaire
 from app.schemas.decipher import CoverageItem, DecipherProgram, Punch
 from app.schemas.questionnaire import DerivedVariable, Module, Questionnaire
@@ -158,10 +158,13 @@ def _build(document: Questionnaire) -> tuple[str, list[CoverageItem], list[str],
             emit_variables(target, variable.id)
 
     emit_variables(survey, None)
+    loops, inside_loop = loop_plan(document.questions)
     rotation_of = _rotation_places(document, build)
     rotation: tuple[int, ET.Element] | None = None
     section: tuple[int, ET.Element] | None = None
     for question in document.questions:
+        if question.id in inside_loop:
+            continue  # emitted inside the loop that starts earlier
         module = _module_for(document, question.id)
         key = module.id if module else None
         if not opened or key != current:
@@ -195,9 +198,16 @@ def _build(document: Questionnaire) -> tuple[str, list[CoverageItem], list[str],
                 )
                 section = (group, inner)
             target = section[1]
-        items.append(emit_question(target, question, build))
-        add_element(target, "suspend")
-        emit_variables(target, question.id)
+        if question.id in loops:
+            items.extend(emit_loop(target, question, loops[question.id], build))
+            add_element(target, "suspend")
+            for inner in loops[question.id]:
+                emit_variables(target, inner.id)
+            emit_variables(target, question.id)
+        else:
+            items.append(emit_question(target, question, build))
+            add_element(target, "suspend")
+            emit_variables(target, question.id)
         if question.id == document.terminate_after and build.deferred_terms:
             parent.append(
                 ET.Comment(" Screen-outs flagged during the screener end the interview here. ")
@@ -362,6 +372,25 @@ def _emit_computed(
                 terms.append(f"({label}.val or 0)")
         if terms:
             code = f"{name}.val = " + " + ".join(terms)
+    elif compute.kind == "straightline":
+        source = compute.sources[0] if compute.sources else ""
+        label = build.labels.get(source)
+        if label is None:
+            todos.append(f"{source or '(no source)'} is not a question in this survey")
+        else:
+            rows = build.rows.get(source, {})
+            wanted = [rows[str(row)] for row in compute.rows if str(row) in rows]
+            answers = (
+                "[" + ", ".join(f"{label}.{row}.val" for row in wanted) + "]"
+                if wanted
+                else f"[row.val for row in {label}.rows]"
+            )
+            code = (
+                f"answers = {answers}\n"
+                f"{name}.val = 1 if len(answers) gt 1 and None not in answers and len(set(answers)) == 1 else 0"
+            )
+            if len(compute.sources) > 1:
+                todos.append("only the first source is checked for straight-lining")
     elif compute.kind == "count":
         terms = []
         for source in compute.sources:

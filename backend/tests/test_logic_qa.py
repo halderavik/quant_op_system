@@ -106,7 +106,7 @@ def test_a_correct_xml_agrees_for_every_respondent() -> None:
     result = _run()
     assert result["agreement"] == 100.0
     assert result["issues"] == []
-    assert result["terminated"]["expected"] == result["terminated"]["xml"] > 50
+    assert result["terminated"]["expected"] == result["terminated"]["xml"] > 10
     shown = {row["question_id"]: row for row in result["questions"]}
     assert all(row["expected"] == row["xml"] for row in shown.values())
     assert shown["Q4"]["xml"] > 0  # the count variable was worked out and used

@@ -214,6 +214,17 @@ def _autofill(parent: ET.Element, tag: str, question: Question, build: "SurveyBu
     if fill is None:
         return
     name = build.labels[question.id]
+    if fill.mode != "code":
+        action = _copied_fill(fill, tag, question, build)
+        if not action:
+            return
+        if fill.when is not None:
+            condition = translate(
+                fill.when, build.questions, build.labels, build.rows, build.cols, build.issues
+            )
+            action = f"if {condition}:\n" + "\n".join(f"    {line}" for line in action.split("\n"))
+        add_element(parent, "exec", action)
+        return
     row = build.rows.get(question.id, {}).get(str(fill.code))
     if tag == "checkbox" and row:
         action = f"{name}.{row}.val = 1"
@@ -231,6 +242,47 @@ def _autofill(parent: ET.Element, tag: str, question: Question, build: "SurveyBu
         )
         action = f"if {condition}:\n    {action}"
     add_element(parent, "exec", action)
+
+
+def _copied_fill(fill, tag: str, question: Question, build: "SurveyBuild") -> str:
+    """Code for an autopunch that copies from another question, matched by answer code.
+
+    Returns:
+        Exec code, or "" (with a warning) when the source is unknown or shares no codes.
+    """
+    source = fill.source or ""
+    src = build.labels.get(source)
+    if src is None:
+        _warn(
+            build,
+            f"{question.id}: autopunch source {source or '(none)'} is not a question in this survey",
+        )
+        return ""
+    name = build.labels[question.id]
+    mine = build.rows.get(question.id, {})
+    theirs = build.rows.get(source, {})
+    shared = [(code, mine[code], theirs[code]) for code in mine if code in theirs]
+    if not shared:
+        _warn(
+            build,
+            f"{question.id}: no answer codes are shared with {source}, so nothing can be autopunched",
+        )
+        return ""
+    lines: list[str] = []
+    for _code, row, other in shared:
+        if fill.mode == "zero_unselected":
+            lines.append(f"if not {src}.{other}:\n    {name}.{row}.val = 0")
+        elif fill.mode == "rank_one":
+            lines.append(
+                f"if {src}.count == 1 and {src}.{other}:\n    {name}.{row}.val = {name}.ch1.index"
+            )
+        elif tag == "checkbox":
+            lines.append(f"if {src}.count == 1 and {src}.{other}:\n    {name}.{row}.val = 1")
+        else:
+            lines.append(
+                f"if {src}.count == 1 and {src}.{other}:\n    {name}.val = {name}.{row}.index"
+            )
+    return "\n".join(lines)
 
 
 def _validations(node: ET.Element, question: Question, build: "SurveyBuild") -> None:

@@ -15,7 +15,7 @@ from typing import Any
 from app.engines.decipher_preview import _flatten
 from app.errors import AppError
 
-_ANSWERED = {"radio", "checkbox", "number", "textarea", "text", "select"}
+_ANSWERED = {"radio", "checkbox", "number", "float", "textarea", "text", "select"}
 _RANGE = re.compile(r"range\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)")
 _NAME = re.compile(r"[^A-Za-z0-9_]")
 _TERM_ROWS = re.compile(r"^\s*\w+\.\w+(?:\s+or\s+\w+\.\w+)*\s*$")
@@ -216,7 +216,7 @@ def _kind(node: ET.Element) -> str:
         return "multi"
     if tag == "select":
         return "rank"
-    if tag == "number":
+    if tag in {"number", "float"}:
         return "allocation" if has_rows else "number"
     if tag == "textarea":
         return "text"

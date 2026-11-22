@@ -1,6 +1,7 @@
 import { clsx } from "clsx";
 import {
   ArrowUp,
+  Briefcase,
   Database,
   GraduationCap,
   Layers,
@@ -49,6 +50,7 @@ import { ArtifactEditor } from "./Editors";
 import { LiveQualityPanel } from "./LiveQualityPanel";
 import { WeightingPanel } from "./WeightingPanel";
 import { StudyToolsPanel } from "./study/StudyToolsPanel";
+import { ProjectPanel } from "./business/ProjectPanel";
 import { QualityDashboard } from "./quality/QualityDashboard";
 import { ArtifactIcon, OutputsPanel } from "./OutputsPanel";
 import { TaskActivity } from "./TaskActivity";
@@ -59,7 +61,7 @@ import { nudgeWidth } from "./outputs";
 import { nextPreference, useTheme, type ThemePreference } from "./theme";
 import { Button, IconButton } from "./ui";
 
-type WorkspaceTab = "outputs" | "viewer" | "live" | "weighting" | "study";
+type WorkspaceTab = "outputs" | "viewer" | "live" | "weighting" | "study" | "project";
 type DatasetInfo = { rows: number; variables: string[] };
 
 const PANEL_MIN = 360;
@@ -261,8 +263,8 @@ export function App() {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     const order: WorkspaceTab[] = open
-      ? ["outputs", "viewer", "live", "weighting", "study"]
-      : ["outputs", "live", "weighting", "study"];
+      ? ["outputs", "viewer", "live", "weighting", "study", "project"]
+      : ["outputs", "live", "weighting", "study", "project"];
     const step = event.key === "ArrowRight" ? 1 : -1;
     const next = order[(order.indexOf(tab) + step + order.length) % order.length];
     setTab(next);
@@ -651,11 +653,11 @@ export function App() {
             )}
             style={{ "--panel-w": `${panelWidth}px` } as CSSProperties}
           >
-            <div className="flex h-14 shrink-0 items-center gap-1 border-b border-line px-2">
+            <div className="@container flex h-14 shrink-0 items-center gap-1 border-b border-line px-2">
               <IconButton className="md:hidden" label="Back to chat" onClick={() => setMobileView("chat")}>
                 <MessageSquare className="h-4 w-4" />
               </IconButton>
-              <div aria-label="Workspace views" className="flex min-w-0 flex-1 items-center gap-1" role="tablist">
+              <div aria-label="Workspace views" className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden" role="tablist">
                 <button
                   aria-controls="panel-outputs"
                   aria-selected={tab === "outputs"}
@@ -701,7 +703,9 @@ export function App() {
                   "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
                   tab === "live" ? "bg-sunken text-ink" : "text-muted hover:text-ink",
                 )}
+                aria-label="Live quality"
                 id="tab-live"
+                title="Live quality"
                 onClick={() => setTab("live")}
                 onKeyDown={onTabKey}
                 role="tab"
@@ -709,7 +713,7 @@ export function App() {
                 type="button"
               >
                 <ShieldCheck aria-hidden className="h-4 w-4" />
-                Live quality
+                <span className="hidden @3xl:inline">Live quality</span>
               </button>
               <button
                 aria-controls="panel-weighting"
@@ -718,7 +722,9 @@ export function App() {
                   "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
                   tab === "weighting" ? "bg-sunken text-ink" : "text-muted hover:text-ink",
                 )}
+                aria-label="Weighting"
                 id="tab-weighting"
+                title="Weighting"
                 onClick={() => setTab("weighting")}
                 onKeyDown={onTabKey}
                 role="tab"
@@ -726,7 +732,7 @@ export function App() {
                 type="button"
               >
                 <Scale aria-hidden className="h-4 w-4" />
-                Weighting
+                <span className="hidden @3xl:inline">Weighting</span>
               </button>
               <button
                 aria-controls="panel-study"
@@ -735,7 +741,9 @@ export function App() {
                   "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
                   tab === "study" ? "bg-sunken text-ink" : "text-muted hover:text-ink",
                 )}
+                aria-label="Study tools"
                 id="tab-study"
+                title="Study tools"
                 onClick={() => setTab("study")}
                 onKeyDown={onTabKey}
                 role="tab"
@@ -743,7 +751,26 @@ export function App() {
                 type="button"
               >
                 <Wrench aria-hidden className="h-4 w-4" />
-                Study tools
+                <span className="hidden @3xl:inline">Study tools</span>
+              </button>
+              <button
+                aria-controls="panel-project"
+                aria-selected={tab === "project"}
+                className={clsx(
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
+                  tab === "project" ? "bg-sunken text-ink" : "text-muted hover:text-ink",
+                )}
+                aria-label="Project"
+                id="tab-project"
+                title="Project"
+                onClick={() => setTab("project")}
+                onKeyDown={onTabKey}
+                role="tab"
+                tabIndex={tab === "project" ? 0 : -1}
+                type="button"
+              >
+                <Briefcase aria-hidden className="h-4 w-4" />
+                <span className="hidden @3xl:inline">Project</span>
               </button>
               {open && (
                 <IconButton label="Close viewer" onClick={() => show(null)}>
@@ -828,6 +855,25 @@ export function App() {
                   }}
                   projectId={project.id}
                   projectName={project.name}
+                />
+              )}
+            </div>
+            <div
+              aria-labelledby="tab-project"
+              className={clsx("min-h-0 flex-1 overflow-y-auto bg-canvas", tab !== "project" && "hidden")}
+              id="panel-project"
+              role="tabpanel"
+            >
+              {tab === "project" && (
+                <ProjectPanel
+                  onChanged={async () => {
+                    const all = await listProjects();
+                    setProjects(all);
+                    const current = all.find((item) => item.id === project.id) ?? project;
+                    setProject(current);
+                    await refreshProject(current);
+                  }}
+                  projectId={project.id}
                 />
               )}
             </div>

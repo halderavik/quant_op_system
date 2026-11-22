@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.agents.model_router import ModelRouter
 from app.agents.orchestrator import Orchestrator
 from app.api.deps import get_db
+from app.api.routes_business import router as business_router
 from app.api.routes_connectors import router as connectors_router
 from app.api.routes_jobs import router as jobs_router
 from app.api.routes_learning import router as learning_router
@@ -43,6 +44,7 @@ router.include_router(todos_router)
 router.include_router(tracking_router)
 router.include_router(translation_router)
 router.include_router(segmentation_router)
+router.include_router(business_router)
 router.include_router(weighting_router)
 
 

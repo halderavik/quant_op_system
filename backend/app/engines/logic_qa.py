@@ -23,21 +23,33 @@ from typing import Any
 
 from app.engines.decipher import range_midpoint
 from app.engines.decipher_preview import _apply
+from app.engines.decipher_questions import loop_plan
 from app.engines.decipher_similarity import _parse, _questions
 from app.engines.flow import describe_comparison
 from app.engines.synthetic_draw import draw
 from app.engines.synthetic_sim import _shown
 from app.engines.synthetic_survey import Spec, parse_survey
 from app.schemas.expression import BoolExpr, Comparison, Expr
+from app.schemas.preview import PreviewAnswer
 from app.schemas.questionnaire import DerivedVariable, Question, Questionnaire
 
 RESPONDENTS = 400
+# Share of respondents who re-draw an answer that would screen them out.
+KEEP_GOING = 0.85
+_REDRAWS = 12
+_TYPICAL_NUMBERS = [1, 2, 3, 5, 10, 18, 21, 25, 30, 35, 40, 45, 50, 55, 60, 65, 100]
 _EXAMPLES = 3
 _BASE_NOTE = re.compile(
     r"\b(?:ask|show|display)\s+(?:only\s+)?(?:if|to|when)\b|^\s*base\s*:|\[\s*ask if|\bonly show\b",
     re.I,
 )
-_ASK_ALL = re.compile(r"\bask all\b|total respondents|all respondents", re.I)
+# Reason: "Base: all eligible respondents" or "respondents passing S1" needs no logic;
+# people screened out earlier are already gone.
+_ASK_ALL = re.compile(
+    r"\bask all\b|total respondents|all (?:eligible |qualified |qualifying )?respondents"
+    r"|\b(?:passing|passed|qualif\w*|eligible)\b",
+    re.I,
+)
 _ANSWERED = {
     "single_select",
     "multi_select",
@@ -108,6 +120,14 @@ def run_logic_qa(
         warned.add(
             f"{qid} is a select-all grid; its answers are not simulated, so logic that uses it "
             "is not checked."
+        )
+    loops, _inside = loop_plan(document.questions)
+    for owner, body in loops.items():
+        looped = {question.id for question in body} | {owner}
+        skipped |= looped
+        warned.add(
+            f"{', '.join(sorted(looped))}: asked once per item in a loop; looped questions are not "
+            "simulated, so their bases and screen-outs are not checked."
         )
 
     issues: dict[tuple[str, str], dict[str, Any]] = {}
@@ -190,6 +210,7 @@ def _walk_xml(
     warned: set[str],
 ) -> _Run:
     """Take the survey as Decipher would: conditions, gotos, and terminates from the XML."""
+    questions = {question.id: question for question in document.questions}
     run = _Run()
     facts: dict[str, Any] = {}
     jumps: set[int] = set()
@@ -206,13 +227,53 @@ def _walk_xml(
             run.term = spec.label or "a terminate"
             return run
         if spec.answered and shown and spec.label not in hidden_labels:
-            drawn = draw(spec, None, None, rng)
-            _apply(facts, spec.label, drawn.answer)
             qid = id_of.get(spec.label, spec.label)
+            drawn = draw(spec, None, None, rng)
+            # Reason: random answers rarely pass several screeners in a row, which would
+            # leave the main survey untested. Most respondents re-draw an answer that
+            # would screen them out; the rest keep it, so screen-outs are tested too.
+            answer = drawn.answer
+            if qid in questions and rng.random() < KEEP_GOING:
+                for _ in range(_REDRAWS):
+                    if not _would_screen_out(
+                        document, questions, qid, _value(spec, answer), run.answers
+                    ):
+                        break
+                    answer = draw(spec, None, None, rng).answer
+                else:
+                    # Reason: a number with no range in the XML (an age, say) is drawn
+                    # small; try everyday values before giving up.
+                    if spec.kind == "number":
+                        for number in rng.sample(_TYPICAL_NUMBERS, len(_TYPICAL_NUMBERS)):
+                            candidate = PreviewAnswer(value=str(number))
+                            if not _would_screen_out(
+                                document, questions, qid, float(number), run.answers
+                            ):
+                                answer = candidate
+                                break
+            _apply(facts, spec.label, answer)
             run.asked.append(qid)
-            run.answers[qid] = _value(spec, drawn.answer)
+            run.answers[qid] = _value(spec, answer)
         index += 1
     return run
+
+
+def _would_screen_out(
+    document: Questionnaire,
+    questions: dict[str, Question],
+    qid: str,
+    value: Any,
+    answers: dict[str, Any],
+) -> bool:
+    """Whether this answer screens the respondent out, by the questionnaire's own rules."""
+    known = {**answers, qid: value}
+    for variable in document.derived_variables:
+        if variable.after == qid:
+            derived = derived_value(variable, known, document)
+            if derived is not None:
+                known[variable.id] = derived
+    fires, _ = _screens_out(questions[qid], known, questions)
+    return fires or _derived_terminate(document, qid, known)
 
 
 def _value(spec: Spec, answer: Any) -> Any:
@@ -292,6 +353,19 @@ def derived_value(
     if variable.compute is not None:
         compute = variable.compute
         wanted = {str(row) for row in compute.rows}
+        if compute.kind == "straightline":
+            current = answers.get(compute.sources[0]) if compute.sources else None
+            cells = list(current.values()) if isinstance(current, dict) else []
+            cells = (
+                [v for k, v in (current or {}).items() if not wanted or str(k) in wanted]
+                if isinstance(current, dict)
+                else cells
+            )
+            return (
+                1.0
+                if len(cells) > 1 and None not in cells and len(set(map(str, cells))) == 1
+                else 0.0
+            )
         total = 0.0
         for source in compute.sources:
             current = answers.get(source)
@@ -372,6 +446,8 @@ def _check(
                 known[variable.id] = run.answers[variable.id]
         spec = question.programming
         actual = question.id in asked
+        if question.id in skipped and not actual:
+            continue  # inside a loop: the simulation does not go into loops
         if _refs(question.display_if) & skipped:
             expected = actual  # its base uses an answer that is not simulated
         else:

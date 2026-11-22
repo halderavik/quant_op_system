@@ -26,6 +26,11 @@ const TYPE_LABELS: Record<string, string> = {
   report_plan: "Report plan",
   report: "Report deck",
   note: "Note",
+  translation: "Translation",
+  segmentation: "Segmentation",
+  proposal: "Proposal",
+  signoff: "Client sign-off",
+  data_delivery: "Data deliveries",
 };
 
 export function artifactTypeLabel(type: string): string {

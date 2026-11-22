@@ -14,15 +14,16 @@ export type OutputArtifact = {
   } | null;
 };
 
-export type StageId = "design" | "fieldwork" | "analysis" | "notes";
+export type StageId = "project" | "design" | "fieldwork" | "analysis" | "notes";
 
 export const STAGES: { id: StageId; label: string; types: string[] }[] = [
-  { id: "design", label: "Survey design", types: ["questionnaire", "decipher_survey"] },
+  { id: "project", label: "Project and client", types: ["proposal", "signoff", "data_delivery"] },
+  { id: "design", label: "Survey design", types: ["questionnaire", "translation", "decipher_survey"] },
   { id: "fieldwork", label: "Fieldwork and data", types: ["sample_purchase", "synthetic_data", "cleaning"] },
   {
     id: "analysis",
     label: "Analysis and reporting",
-    types: ["report_plan", "report", "tabspec", "crosstab", "analysis", "chart", "codeframe", "coding"],
+    types: ["report_plan", "report", "tabspec", "crosstab", "analysis", "segmentation", "chart", "codeframe", "coding"],
   },
   { id: "notes", label: "Notes and other", types: ["note"] },
 ];

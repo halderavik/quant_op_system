@@ -276,6 +276,10 @@ def _file_bytes(
     row = FileRepository(db).get(file_id)
     if row.project_id != project_id:
         raise AppError("That file belongs to another project.", "connector_file")
+    from app.services.data_delivery import check_outbound, produced_by
+
+    # Reason: respondent-level data leaves only as a logged, scrubbed delivery.
+    check_outbound(db, project_id, row.id, row.filename, produced_by(db, project_id, row.id))
     if row.size_bytes > _MAX_FILE_BYTES:
         raise AppError(
             f"{row.filename} is too large to send through a connector.", "connector_file"
@@ -583,6 +587,8 @@ async def approve(
     else:
         action.status = "failed" if outcome.is_error else "done"
         action.result = (outcome.text or "Done.")[:_RESULT_PREVIEW]
+        if action.status == "done":
+            _record_deliveries(db, action, row.name)
     action.updated_at = _now()
     if action.conversation_id:
         verb = "Done" if action.status == "done" else "Failed"
@@ -594,6 +600,18 @@ async def approve(
         )
     db.flush()
     return action
+
+
+def _record_deliveries(db: Session, action: ConnectorAction, where: str) -> None:
+    """Log on each delivered file's entry that it was sent through this connector."""
+    from app.services.data_delivery import delivered_file_ids, record_send
+
+    delivered = delivered_file_ids(db, action.project_id)
+    for value in (action.arguments or {}).values():
+        if isinstance(value, str) and value.startswith("$file:"):
+            file_id = value.split(":", 1)[1].strip()
+            if file_id in delivered:
+                record_send(db, action.project_id, file_id, f"{where}: {action.summary}")
 
 
 _LINK_KEYS = ("webViewLink", "permalink", "link", "url", "web_url", "webUrl", "alternateLink")

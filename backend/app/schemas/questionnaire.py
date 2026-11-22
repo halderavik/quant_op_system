@@ -74,10 +74,38 @@ class TerminateRule(BaseModel):
 
 
 class AutoFill(BaseModel):
-    """Answer the question in code ("autopunch 0 and do not show") when ``when`` holds, or always."""
+    """Answer the question in code ("autopunch 0 and do not show") when ``when`` holds, or always.
 
-    code: int | str
+    ``mode`` picks what is filled in:
+
+    * ``code``: the fixed ``code``.
+    * ``only_selected``: when exactly one answer was chosen at ``source``, that same
+      code ("if only one brand is selected at CAT2, autopunch it at CAT3").
+    * ``zero_unselected``: 0 in every row whose code was not chosen at ``source``
+      ("autopunch 0 for items not selected").
+    * ``rank_one``: when exactly one answer was chosen at ``source``, rank that row 1.
+    """
+
+    code: int | str = 0
     when: Expr | None = None
+    mode: Literal["code", "only_selected", "zero_unselected", "rank_one"] = "code"
+    source: str | None = None
+
+
+class LoopSpec(BaseModel):
+    """A block of questions asked once per item ("1 category per screen", "for each brand").
+
+    The loop starts at the question that carries it and also holds ``questions``.
+    Items come from ``items``, or from ``source``'s answer list, shown only for the
+    answers chosen there.
+    """
+
+    questions: list[str] = Field(default_factory=list)
+    items: list[Option] = Field(default_factory=list)
+    source: str | None = None
+    # Text in the wording or answers replaced by the current item, such as "[INSERT CATEGORY]".
+    placeholder: str = ""
+    randomize: bool = False
 
 
 class Pipe(BaseModel):
@@ -135,6 +163,15 @@ class ProgrammingSpec(BaseModel):
     # Number of separate entry boxes for a text or number question with no listed rows.
     boxes: int | None = None
     dropdown: bool = False
+    # Rank only the top N items ("rank your top 3", "RANK 1,2,3").
+    rank_positions: int | None = None
+    # Text entry checks.
+    max_chars: int | None = None
+    text_format: Literal["zip5", "digits", "email"] | None = None
+    digits: int | None = None
+    # A number entry that allows this many decimal places ("allow 0.5").
+    decimals: int | None = None
+    loop: LoopSpec | None = None
     unresolved: list[str] = Field(default_factory=list)
     # To-dos a person marked done (handled in Decipher or not needed); kept for the record.
     done_todos: list[str] = Field(default_factory=list)
@@ -199,8 +236,9 @@ class Computation(BaseModel):
     """A number worked out from answers rather than a group of respondents."""
 
     # sum: add the answers; midpoint: the middle of the chosen answer's range ("25-34" is 29.5);
-    # count: how many rows were chosen (or given a number above zero) across the sources.
-    kind: Literal["sum", "midpoint", "count"]
+    # count: how many rows were chosen (or given a number above zero) across the sources;
+    # straightline: 1 when every row of a grid or number list got the same answer, else 0.
+    kind: Literal["sum", "midpoint", "count", "straightline"]
     sources: list[str] = Field(default_factory=list)
     # For a sum or count over one list: only these rows (all rows when empty).
     rows: list[int | str] = Field(default_factory=list)

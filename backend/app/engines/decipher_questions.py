@@ -36,6 +36,9 @@ _NUMBER_WORDS = {
     "nine": 9,
     "ten": 10,
 }
+_RANK_LIST = re.compile(
+    r"\brank(?:ed|ing)?\s+1\s*(?:,\s*\d+\s*)*(?:,|-|–|to|through)\s*(\d+)\b", re.I
+)
 _TOP_N = re.compile(
     r"\b(?:top|first|best)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b"
     r"|\brank\s+(?:only\s+|up\s+to\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b",
@@ -207,9 +210,11 @@ def _numeric(parent: ET.Element, question: Question, build: SurveyBuild) -> Cove
         Coverage item.
     """
     spec = spec_of(question)
+    # Reason: Decipher's number element takes whole numbers only; float allows decimals.
+    tag = "float" if spec.decimals else "number"
     node = _question_element(
         parent,
-        "number",
+        tag,
         question,
         build,
         size=_number_size(spec.max_value),
@@ -228,7 +233,7 @@ def _numeric(parent: ET.Element, question: Question, build: SurveyBuild) -> Cove
                 add_element(node, "noanswer", option.label, label=label)
                 punches.append(Punch(code=str(code), label=option.label, row_label=label))
     _terms_and_gotos(parent, question, build, punches)
-    return _item(question, build, "number", "programmed", [], punches)
+    return _item(question, build, tag, "programmed", [], punches)
 
 
 def _rows_of(question: Question) -> bool:
@@ -281,16 +286,57 @@ def _textarea(parent: ET.Element, question: Question, build: SurveyBuild) -> Cov
             label = build.rows.get(question.id, {}).get(str(code), f"r{code}")
             add_element(node, "noanswer", option.label, label=label)
             punches.append(Punch(code=str(code), label=option.label, row_label=label))
-    if spec.min_chars:
-        name = build.labels[question.id]
-        add_element(
-            node,
-            "validate",
-            f"if len({name}.val.strip()) lt {spec.min_chars}:\n"
-            f'    error("Please enter at least {spec.min_chars} characters.")\n',
+    warnings: list[str] = []
+    script = _text_checks(build.labels[question.id], spec)
+    if script and (spec.boxes or 0) > 1 and (spec.text_format or spec.max_chars):
+        warnings.append(
+            f"{question.id}: the format and length checks apply to one box; check them on each box"
         )
+        _warn(build, warnings[-1])
+    if script:
+        add_element(node, "validate", script)
     _terms_and_gotos(parent, question, build, punches)
-    return _item(question, build, tag, "programmed", [], punches)
+    return _item(question, build, tag, "programmed", warnings, punches)
+
+
+_FORMAT_MESSAGES = {
+    "zip5": "Please enter a 5-digit ZIP code.",
+    "email": "Please enter a valid email address.",
+}
+
+
+def _text_checks(name: str, spec) -> str:
+    """Length and format checks on a text answer, skipped when the box is left empty
+    (a "Prefer not to answer" box leaves it empty)."""
+    checks: list[str] = []
+    if spec.min_chars:
+        checks.append(
+            f"if len(answer) lt {spec.min_chars}:\n"
+            f'        error("Please enter at least {spec.min_chars} characters.")'
+        )
+    if spec.max_chars:
+        checks.append(
+            f"if len(answer) gt {spec.max_chars}:\n"
+            f'        error("Please keep your answer to {spec.max_chars} characters or fewer.")'
+        )
+    if spec.text_format == "zip5":
+        checks.append(
+            f"if len(answer) != 5 or not answer.isdigit():\n        error({_FORMAT_MESSAGES['zip5']!r})"
+        )
+    elif spec.text_format == "digits" and spec.digits:
+        checks.append(
+            f"if len(answer) != {spec.digits} or not answer.isdigit():\n"
+            f'        error("Please enter exactly {spec.digits} digits.")'
+        )
+    elif spec.text_format == "email":
+        checks.append(
+            "if '@' not in answer or '.' not in answer.split('@')[-1] or ' ' in answer:\n"
+            f"        error({_FORMAT_MESSAGES['email']!r})"
+        )
+    if not checks:
+        return ""
+    body = "\n    ".join(checks)
+    return f"answer = ({name}.val or '').strip()\nif answer:\n    {body}\n"
 
 
 def _date(parent: ET.Element, question: Question, build: SurveyBuild) -> CoverageItem:
@@ -371,7 +417,7 @@ def _rank(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
     """
     label = build.labels[question.id]
     count = len(question.options)
-    top = rank_limit(question)
+    top = spec_of(question).rank_positions or rank_limit(question)
     partial = top is not None and top < count
     node = _question_element(parent, "select", question, build, unique="none,cols", uses=_RANKSORT)
     positions = top if partial and top is not None else count
@@ -412,6 +458,10 @@ def rank_limit(question: Question) -> int | None:
         N, or None when every item is ranked.
     """
     blob = " ".join([question.text, question.instruction or "", *question.programmer_notes])
+    # Reason: "RANK 1,2,3" or "rank 1-3" lists the positions; the last one is N.
+    listed = _RANK_LIST.search(blob)
+    if listed:
+        return int(listed.group(1))
     match = _TOP_N.search(blob)
     if match is None:
         return None
@@ -518,3 +568,192 @@ def _unsupported(parent: ET.Element, question: Question, build: SurveyBuild) -> 
     parent.append(ET.Comment(f" {_comment_body(warning)} "))
     _warn(build, warning)
     return _item(question, build, "html", "partial", [warning], [])
+
+
+LOOP_VAR = "item"
+
+
+def loop_plan(questions: list[Question]) -> tuple[dict[str, list[Question]], set[str]]:
+    """Which questions each loop holds, and which questions are emitted inside a loop.
+
+    A loop starts at the question carrying ``programming.loop``; its body is that
+    question (unless it is only a loop header) plus ``loop.questions``, in
+    questionnaire order. A question already in an earlier loop is not used twice.
+
+    Args:
+        questions: Questions in order.
+
+    Returns:
+        Body questions by the id of the question that starts the loop, and the ids of
+        every body question other than those starters.
+    """
+    by_id = {question.id: question for question in questions}
+    order = {question.id: index for index, question in enumerate(questions)}
+    plans: dict[str, list[Question]] = {}
+    inside: set[str] = set()
+    for question in questions:
+        loop = spec_of(question).loop
+        if loop is None or question.id in inside:
+            continue
+        ids = [] if question.type == "loop" else [question.id]
+        ids += [
+            qid
+            for qid in loop.questions
+            if qid in by_id and qid != question.id and qid not in inside
+        ]
+        ids = sorted(dict.fromkeys(ids), key=lambda qid: order[qid])
+        plans[question.id] = [by_id[qid] for qid in ids]
+        inside.update(qid for qid in ids if qid != question.id)
+    return plans, inside
+
+
+def emit_loop(
+    parent: ET.Element, owner: Question, body: list[Question], build: SurveyBuild
+) -> list[CoverageItem]:
+    """Program a Decipher loop: the body questions once per item.
+
+    Items are the loop's own list, or the answers of ``loop.source`` with each item
+    shown only to respondents who chose it there. The placeholder in the wording
+    (such as "[INSERT CATEGORY]") becomes the loop variable.
+
+    Args:
+        parent: Survey or block element.
+        owner: Question that starts the loop (or a loop header).
+        body: Questions asked once per item.
+        build: Shared build state.
+
+    Returns:
+        Coverage for the loop header (when it is one) and every body question.
+    """
+    from app.services.special_options import is_extra
+
+    loop = spec_of(owner).loop
+    assert loop is not None
+    # Reason: a loop header is itself in the questionnaire, so the loop keeps its label.
+    label = (
+        build.labels[owner.id] if owner.type == "loop" else safe_label(f"L_{owner.id}", build.used)
+    )
+    condition = _condition(owner, build) if owner.type == "loop" else None
+    node = add_element(
+        parent,
+        "loop",
+        label=label,
+        vars=LOOP_VAR,
+        randomizeChildren="1" if loop.randomize else None,
+        cond=condition,
+    )
+    if owner.type == "loop":
+        _notes(parent, owner)
+        _titles(node, owner, build)
+    block = add_element(node, "block", label=safe_label(f"BLK_{label}", build.used))
+    items: list[CoverageItem] = []
+    for question in body:
+        items.append(emit_question(block, _with_loop_var(question, loop.placeholder), build))
+        add_element(block, "suspend")
+    warnings: list[str] = []
+    source = build.questions.get(loop.source or "")
+    source_label = build.labels.get(loop.source or "")
+    punches: list[Punch] = []
+    if loop.source and (source is None or source_label is None):
+        warnings.append(
+            f"{owner.id}: the loop's items come from {loop.source}, which is not a question in this survey"
+        )
+    elif source is not None:
+        rows = build.rows.get(source.id, {})
+        for option in [o for o in source.options if not is_extra(o)]:
+            row = rows.get(str(option.code))
+            looprow = add_element(
+                node,
+                "looprow",
+                label=_loop_label(option.code),
+                cond=f"{source_label}.{row}" if row else None,
+            )
+            add_element(looprow, "loopvar", option.label, name=LOOP_VAR)
+            punches.append(
+                Punch(code=str(option.code), label=option.label, row_label=_loop_label(option.code))
+            )
+    else:
+        options = loop.items or (owner.options if owner.type == "loop" else [])
+        if not options:
+            warnings.append(
+                f"{owner.id}: the loop has no items; list them or name the question they come from"
+            )
+        labels = [_loop_label(option.code) for option in options]
+        if len(set(labels)) != len(labels):
+            # Reason: looprow labels must be unique; repeated codes are numbered by position.
+            labels = [str(index) for index in range(1, len(options) + 1)]
+            warnings.append(
+                f"{owner.id}: the loop items repeat codes, so they are numbered 1 to {len(options)}"
+            )
+        for option, row_label in zip(options, labels, strict=True):
+            looprow = add_element(node, "looprow", label=row_label)
+            add_element(looprow, "loopvar", option.label, name=LOOP_VAR)
+            punches.append(Punch(code=str(option.code), label=option.label, row_label=row_label))
+    if loop.placeholder and not any(loop.placeholder in _wording(question) for question in body):
+        warnings.append(
+            f"{owner.id}: the placeholder {loop.placeholder} is not in the looped questions' wording"
+        )
+    if body:
+        warnings.append(
+            f"{owner.id}: Decipher stores each looped question once per item "
+            f"(for example {build.labels[body[0].id]}_{punches[0].row_label if punches else '1'}); "
+            "conditions after the loop that use these answers need the per-item names"
+        )
+    for message in warnings:
+        _warn(build, message)
+        node.append(
+            ET.Comment(f" PROGRAMMER TODO: {message} ")
+            if "not" in message
+            else ET.Comment(f" {message} ")
+        )
+    if owner.type == "loop":
+        items.insert(
+            0,
+            _item(
+                owner,
+                build,
+                "loop",
+                "partial" if any("not" in w for w in warnings) else "programmed",
+                warnings,
+                punches,
+            ),
+        )
+    elif items:
+        items[0] = items[0].model_copy(update={"warnings": [*items[0].warnings, *warnings]})
+    return items
+
+
+def _loop_label(code: object) -> str:
+    """Looprow label: the item's code when it is a number, as Decipher programmers write it."""
+    text = str(code)
+    return text if text.isdigit() else safe_label(text, set())
+
+
+def _wording(question: Question) -> str:
+    return " ".join(
+        [
+            question.text,
+            question.instruction or "",
+            *(o.label for o in question.options),
+            *question.matrix_items,
+        ]
+    )
+
+
+def _with_loop_var(question: Question, placeholder: str) -> Question:
+    """The question with the placeholder replaced by the loop variable in its wording."""
+    if not placeholder:
+        return question
+    marker = f"[loopvar: {LOOP_VAR}]"
+
+    def swap(text: str | None) -> str | None:
+        return text.replace(placeholder, marker) if text else text
+
+    return question.model_copy(
+        update={
+            "text": swap(question.text),
+            "instruction": swap(question.instruction),
+            "options": [o.model_copy(update={"label": swap(o.label)}) for o in question.options],
+            "matrix_items": [swap(item) or item for item in question.matrix_items],
+        }
+    )

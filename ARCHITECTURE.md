@@ -280,6 +280,8 @@ The **Study tools** workspace tab holds three tools. The Decipher viewer has a f
 - **Logic test** (`engines/logic_qa.py`, `POST /projects/{id}/decipher/qa`):
   - Simulated respondents (400 by default) take the stored survey XML the way Decipher would: its `cond` attributes, gotos and `term` elements decide the path.
   - The same answers are then read against the questionnaire's own logic: bases, option and rule terminates (immediate, or held to the end of the screener), and derived groups marked TERMINATE. That logic is evaluated independently of the XML compiler.
+  - Random answers rarely pass several screeners in a row, so 85% of respondents re-draw an answer that would screen them out (trying everyday values for a number with no range); the rest keep it, so screen-outs are tested too.
+  - "Written base with no programmed logic" ignores bases that only mean "passed the screener" ("all eligible respondents", "respondents passing S1").
   - The first disagreement for each respondent is reported with the answers that caused it. Kinds: the XML skips or shows a question wrongly, a terminate is missing, or an extra terminate fires.
   - Derived variables are worked out from their definitions and given to both sides; the XML's exec code is not run. Select-all grids are not simulated cell by cell, so logic that uses them is listed as not checked.
   - Nothing is sent to Decipher.
@@ -299,6 +301,23 @@ The **Study tools** workspace tab holds three tools. The Decipher viewer has a f
   - Profiles show each segment's three most distinctive variables. Segment names start from those variables and are editable.
   - The typing tool is a multinomial logistic regression on the fewest variables whose holdout accuracy is within five points of using all of them. It downloads as an Excel scorer built from formulas.
   - **Add segments to the data** saves `SEG_<k>` with value labels as a new dataset version.
+
+### Project tab: proposal, client sign-off, data delivery
+
+- **Proposal** (`engines/proposal.py`, `services/proposal_run.py`, `/projects/{id}/proposal…`):
+  - Inputs are pre-filled from the project: objectives and audience from the brief, question count and interview length from the questionnaire, completes and cost per complete from the Prolific quote, and markets from the questionnaire's languages.
+  - A rate card turns them into tasks and hours (scaled by questions, markets, open ends and waves). Fieldwork days scale with completes and incidence. The timeline is in business days and includes the client review steps.
+  - The price adds the team, sample, translation per word and contingency.
+  - The proposal exports to Word. **Client accepted** locks it and writes `study_context.plan` (sample, interview length, incidence, markets, total, milestones), plus the objectives, audience and market.
+- **Client sign-off** (`services/signoff.py`, `/projects/{id}/signoff…`):
+  - There are four stages, each tied to an output: questionnaire, test link (the Decipher survey), tab spec and report.
+  - A request, each comment (optionally about a question or slide) and the decision all record the version they apply to. States: not built, not requested, pending, changed while waiting, signed off, signed off on an older version, changes requested.
+  - Deciding on a request whose version has since changed is refused (409).
+  - The history is one versioned `signoff` artifact.
+- **Data delivery** (`engines/pii.py`, `services/data_delivery.py`, `/projects/{id}/deliveries…`):
+  - The scan finds direct identifiers (email, names, phone, address, IP, coordinates, date of birth, government ids) and linkage ids (panel and respondent ids, user agents, sessions) by variable name, or by label for text variables. It also finds emails, phone numbers, IP and web addresses inside text answers.
+  - A delivery always drops direct identifiers. It drops linkage ids unless kept on purpose, and redacts text answers. It writes SPSS (with labels) or CSV, and appends to a versioned `data_delivery` log: recipient, purpose, dataset version, what was removed, and the SHA-256.
+  - Connectors refuse to send respondent-level files (data files, cleaning and coding outputs) that didn't come from a delivery, and record each send of a delivered file on its log entry.
 
 ---
 
@@ -445,6 +464,23 @@ Some programming conventions are applied in code, not left to the planner:
   - A **count** variable (`compute.kind = "count"`) counts the answers chosen across its source questions, or the number rows above zero. A base such as "ask if 2 or more routes" then compares it with `>= 2`.
   - When a fix needs a variable the questionnaire only describes in words, the planner may define it during a fix round (`merge_derived`). A fix never replaces a variable that already has values.
 
+More instructions the planner can now express, and the compiler builds:
+
+- **Loops** (`programming.loop` on the first question of a repeated block):
+  - Settings: `questions` (the other ids in the block); `items` (a fixed list) or `source` (loop over the answers chosen there); `placeholder` (such as "[INSERT CATEGORY]"); and `randomize`.
+  - The compiler builds `<loop vars="item">` with a `<block>` of the questions, with the placeholder replaced by `[loopvar: item]`. It adds one `<looprow>` per item, each with `cond="Q3.r1"` when the items come from a source; None, Don't know and Other at the source are left out.
+  - A `type: loop` header keeps its own label. Decipher stores each looped question once per item, so the warning names the per-item labels for later conditions.
+- **Autopunch kinds** (`autofill.mode`):
+  - `only_selected` copies the single answer chosen at `source`;
+  - `zero_unselected` fills 0 in number rows not chosen at `source`;
+  - `rank_one` ranks the only qualifying item first.
+
+  Rows are matched by answer code.
+- **Text checks:** `max_chars`; `text_format` of `zip5` (5 digits, leading zeros kept), `digits` (with `digits`) or `email`. These are skipped when the box is left empty, for example by a no-answer box. **Decimals:** `decimals` turns a number into Decipher's `<float>`.
+- **Rank positions:** `rank_positions`, plus "RANK 1,2,3" or "rank 1-3" read from the notes.
+- **Straight-lining flags:** `compute.kind = "straightline"` sets 1 when every row of a grid or number list got the same answer.
+- The logic checker refuses a loop or autopunch that points at an unknown question, so the planner can fix it; anything still failing becomes a to-do.
+
 The review loop (`services/program_review.py`) keeps fixing the XML until it carries out every instruction it can:
 
 1. Round 1 reviews every question. Each round also adds problems found without the reviewer: logic `settle()` set aside as a to-do (an unknown variable, a code the list lacks) and questions that make the XML fail its check.
@@ -528,7 +564,7 @@ Configuration lives in `backend/.env` (copy `.env.example`). Only `OPENAI_API_KE
 - **Complex survey designs:** stratified or clustered standard errors are out of scope; weighted tests use the effective base.
 - **MaxDiff and conjoint** raise `unsupported_method` rather than being approximated.
 - **Decipher loops and quotas** are left as programmer to-dos.
-- **Logic test:** it simulates the XML locally rather than driving Decipher's own test link, doesn't run exec code, and doesn't simulate select-all grids cell by cell.
+- **Logic test:** it simulates the XML locally rather than driving Decipher's own test link, doesn't run exec code, doesn't simulate select-all grids cell by cell, and doesn't go inside loops (looped questions are listed as not checked; the survey preview and synthetic data also treat a loop as one step).
 - **Languages:** each language builds as its own survey XML; a single Decipher survey holding several languages is not generated.
 - **Segmentation** is K-means on complete cases, unweighted.
 - **Sandbox fallback:** without Docker, generated scripts run in a labelled subprocess, which is not a secure sandbox.

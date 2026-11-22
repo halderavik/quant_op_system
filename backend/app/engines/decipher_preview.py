@@ -11,6 +11,7 @@ _STEPS = {
     "radio",
     "checkbox",
     "number",
+    "float",
     "textarea",
     "text",
     "select",
@@ -68,6 +69,8 @@ def _flatten(element: ET.Element) -> list[ET.Element]:
     """
     if element.tag == "samplesources":
         return []
+    if element.tag == "float" and "execute" in (element.get("where") or ""):
+        return []  # a computed variable, not a question anyone sees
     if element.tag in _STEPS:
         return [element]
     found: list[ET.Element] = []
@@ -202,7 +205,7 @@ def _question(element: ET.Element, xml: str) -> PreviewScreen:
     return PreviewScreen(
         status="question",
         label=element.get("label"),
-        element=element.tag,
+        element="number" if element.tag == "float" else element.tag,
         title=_title(element),
         comment=_child_text(element, "comment"),
         required=_required(element),
