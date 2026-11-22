@@ -1,5 +1,7 @@
 """FastAPI application factory."""
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -99,9 +101,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 set_tracing_disabled(True)
             except Exception:
                 logger.info("OpenAI tracing helper was not imported.")
-        # Reason: a mounted app's own lifespan never runs, so start its sessions here.
-        async with drive_server.session_manager.run():
-            yield
+        from app.services.field_monitor import run_schedule
+
+        # Reason: field monitors with a schedule pull from Decipher in the background.
+        schedule = asyncio.create_task(run_schedule(app))
+        try:
+            # Reason: a mounted app's own lifespan never runs, so start its sessions here.
+            async with drive_server.session_manager.run():
+                yield
+        finally:
+            schedule.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await schedule
 
     app = FastAPI(title="Survey Research Agent Studio", version="0.1.0", lifespan=lifespan)
     app.state.settings = active

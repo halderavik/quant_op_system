@@ -27,7 +27,7 @@ uv run --no-project --with reportlab --with svglib --with pillow python guide.py
 
 - **Demo – Backup**: the full BrewCo study.
 - **User guide – BrewCo**: the BrewCo questionnaire imported from Word and programmed. It shows the programming logic, **Show in the file**, and the To-dos, Logic test and Compare XML tabs. Don't upload it to Decipher.
-- **BrewCo Live Quality Check**: Live quality and the Quality dashboard.
+- **BrewCo Live Quality Check**: Live quality, the Quality dashboard, and Fieldwork (its test survey's data pulled from Decipher, with targets and two quota cells set).
 - **Weighting check**: the Weighting tab.
 - **Tracker check W1 – Wave 2**: Study tools (tracking, languages, segments).
 - **Business tools check**: the Project tab (an accepted proposal, a signed-off questionnaire, and a delivery of a dataset with made-up personal details).

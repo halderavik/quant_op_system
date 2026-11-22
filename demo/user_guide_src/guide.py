@@ -236,7 +236,7 @@ story += [
         [
             "<b>Part 1, Getting around:</b> projects, the chat, the workspace and its outputs, themes.",
             "<b>Part 2, Survey design:</b> the questionnaire, programming logic, survey preview, and the Decipher survey with its To-dos, Logic test and Compare XML tabs.",
-            "<b>Part 3, Fieldwork and data:</b> Prolific sample, synthetic respondents, live bot and fraud detection, the Quality dashboard, and data cleaning.",
+            "<b>Part 3, Fieldwork and data:</b> Prolific sample, synthetic respondents, live bot and fraud detection, the Quality dashboard, Fieldwork (data pulled from Decipher, quotas, incidence, length and drop-off), and data cleaning.",
             "<b>Part 4, Tables and weighting:</b> crosstabs, the tab spec, the tab book, and weighting to census targets.",
             "<b>Part 5, Analysis and reporting:</b> advanced analysis, open-end coding, the report plan and the client deck.",
             "<b>Part 6, Study tools:</b> tracking waves, questionnaire languages, and segmentation.",
@@ -272,7 +272,7 @@ story += [
             "<b>Projects.</b> Each study is a project. Click one to open it; its chat, data and outputs come with it.",
             "<b>Message box.</b> Ask for anything in plain words, such as a questionnaire, a table, an analysis or a deck. Press Enter to send, or Shift+Enter for a new line.",
             "<b>Attach file.</b> Add a brief, a Word or PDF questionnaire, an SPSS (.sav) dataset, an Excel tab spec or a codeframe. A .sav becomes the project's active dataset.",
-            "<b>Workspace tabs.</b> <b>Outputs</b> lists everything made in the project; <b>Viewer</b> shows the one you opened; <b>Live quality</b>, <b>Weighting</b>, <b>Study tools</b> and <b>Project</b> are working panels.",
+            "<b>Workspace tabs.</b> <b>Outputs</b> lists everything made in the project; <b>Viewer</b> shows the one you opened; <b>Live quality</b>, <b>Fieldwork</b>, <b>Weighting</b>, <b>Study tools</b> and <b>Project</b> are working panels.",
             "<b>Outputs.</b> Every result, grouped by stage. Click a card to open it.",
         ],
     ),
@@ -441,7 +441,7 @@ GUIDE_SHOTS_DECIPHER = [
 PART3 = chapter(
     "3",
     "Fieldwork and data",
-    "Price real sample or generate test data, watch respondents while the survey is in field, and clean the data "
+    "Price real sample or generate test data, watch respondents and fieldwork progress while the survey is in field, and clean the data "
     "before it's analysed.",
 ) + [
     figure(
@@ -499,6 +499,43 @@ PART3 = chapter(
             "<b>Starts over time</b>, clean against flagged.",
             "<b>Why respondents were flagged.</b>",
             "<b>Export CSV</b> of every respondent's verdict and scores. <b>Pause</b> stops the live refresh.",
+        ],
+    ),
+    figure(
+        "field_pull",
+        "Fieldwork: pull data straight from Decipher",
+        [
+            "<b>Decipher survey path.</b> Filled in for a survey this project uploaded. Enter the path of a survey programmed elsewhere to monitor it too.",
+            "<b>Pull automatically:</b> off, every 15 or 30 minutes, hourly, every 4 hours or once a day. Pulls only read from Decipher; nothing there changes.",
+            "<b>Check after:</b> how many completes trigger the first-completes check (50 by default).",
+            "<b>Load completes as the project dataset.</b> When the number of completes changes, the SPSS file becomes the active dataset, with Live quality flags added. A cleaned or weighted version you're working on is never replaced.",
+            "<b>Pull now</b> runs a pull straight away.",
+            "<b>Last pull:</b> when, what came back, and any error Decipher returned.",
+        ],
+        crop=0.43,
+    ),
+    figure(
+        "field_status",
+        "Fieldwork: how the survey is doing",
+        [
+            "<b>First-completes check.</b> Runs once, automatically, when the survey reaches the chosen number of completes, and is kept for the record.",
+            "<b>Completes</b> against the target, with starts, terminates and over-quotas.",
+            "<b>Incidence</b> against what the study was costed on. Completes and over-quotas count as qualified.",
+            "<b>Interview length:</b> the median, the middle half, and the length costed.",
+            "<b>Drop-off:</b> the share of starts who stopped part-way.",
+            "<b>Checks on the latest pull:</b> length or incidence far from costed, high drop-off or one question causing it, a question nobody answered, everyone giving the same answer, and quota cells over target or empty.",
+        ],
+        crop=0.62,
+    ),
+    figure(
+        "field_detail",
+        "Fieldwork: quotas, drop-off and targets",
+        [
+            "<b>Quota fill:</b> Decipher's own quota cells, and cells you define on answers, each against its target.",
+            "<b>Add cell:</b> a name, a variable, the codes that count, and a target, such as Q1 code 1 with a target of 300.",
+            "<b>Where people stop:</b> the question each drop-out was on when they left, as Decipher records it.",
+            "<b>Completes by day.</b>",
+            "<b>Targets</b> come from the proposal (completes, incidence and length). Enter your own to override them.",
         ],
     ),
     figure(

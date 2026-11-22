@@ -1,5 +1,6 @@
 import { clsx } from "clsx";
 import {
+  Activity,
   ArrowUp,
   Briefcase,
   Database,
@@ -48,6 +49,7 @@ import { ConnectorApprovals, ConnectorsDialog } from "./Connectors";
 import { LessonsDialog } from "./Lessons";
 import { ArtifactEditor } from "./Editors";
 import { LiveQualityPanel } from "./LiveQualityPanel";
+import { FieldPanel } from "./field/FieldPanel";
 import { WeightingPanel } from "./WeightingPanel";
 import { StudyToolsPanel } from "./study/StudyToolsPanel";
 import { ProjectPanel } from "./business/ProjectPanel";
@@ -61,7 +63,7 @@ import { nudgeWidth } from "./outputs";
 import { nextPreference, useTheme, type ThemePreference } from "./theme";
 import { Button, IconButton } from "./ui";
 
-type WorkspaceTab = "outputs" | "viewer" | "live" | "weighting" | "study" | "project";
+type WorkspaceTab = "outputs" | "viewer" | "live" | "field" | "weighting" | "study" | "project";
 type DatasetInfo = { rows: number; variables: string[] };
 
 const PANEL_MIN = 360;
@@ -263,8 +265,8 @@ export function App() {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     const order: WorkspaceTab[] = open
-      ? ["outputs", "viewer", "live", "weighting", "study", "project"]
-      : ["outputs", "live", "weighting", "study", "project"];
+      ? ["outputs", "viewer", "live", "field", "weighting", "study", "project"]
+      : ["outputs", "live", "field", "weighting", "study", "project"];
     const step = event.key === "ArrowRight" ? 1 : -1;
     const next = order[(order.indexOf(tab) + step + order.length) % order.length];
     setTab(next);
@@ -716,6 +718,25 @@ export function App() {
                 <span className="hidden @3xl:inline">Live quality</span>
               </button>
               <button
+                aria-controls="panel-field"
+                aria-selected={tab === "field"}
+                className={clsx(
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
+                  tab === "field" ? "bg-sunken text-ink" : "text-muted hover:text-ink",
+                )}
+                aria-label="Fieldwork"
+                id="tab-field"
+                title="Fieldwork"
+                onClick={() => setTab("field")}
+                onKeyDown={onTabKey}
+                role="tab"
+                tabIndex={tab === "field" ? 0 : -1}
+                type="button"
+              >
+                <Activity aria-hidden className="h-4 w-4" />
+                <span className="hidden @3xl:inline">Fieldwork</span>
+              </button>
+              <button
                 aria-controls="panel-weighting"
                 aria-selected={tab === "weighting"}
                 className={clsx(
@@ -807,6 +828,25 @@ export function App() {
                   onOpenDashboard={(survey) => setDashboard({ survey })}
                   onProgrammed={async () => {
                     await refreshProject(project);
+                  }}
+                  projectId={project.id}
+                />
+              )}
+            </div>
+            <div
+              aria-labelledby="tab-field"
+              className={clsx("@container min-h-0 flex-1 overflow-y-auto bg-canvas", tab !== "field" && "hidden")}
+              id="panel-field"
+              role="tabpanel"
+            >
+              {tab === "field" && (
+                <FieldPanel
+                  onChanged={async () => {
+                    const all = await listProjects();
+                    setProjects(all);
+                    const current = all.find((item) => item.id === project.id) ?? project;
+                    setProject(current);
+                    await refreshProject(current);
                   }}
                   projectId={project.id}
                 />

@@ -162,6 +162,41 @@ export const SHOTS = [
     marks: [text("Started", { exact: true }), text("Flagged", { exact: true }), text("Bot-like", { exact: true, nth: 0 }), text("Flags", { exact: true })],
   },
   {
+    id: "field_pull",
+    steps: [{ project: Q }, { tab: "Fieldwork" }, expand],
+    marks: [
+      text("Decipher survey path", { exact: true }),
+      text("Pull automatically", { exact: true }),
+      text("Check after", { exact: true }),
+      text("Load completes as the project dataset when they change"),
+      role("button", "Pull now"),
+      text("Last pull", { exact: false, nth: 0 }),
+    ],
+  },
+  {
+    id: "field_status",
+    steps: [{ project: Q }, { tab: "Fieldwork" }, expand, { scrollBy: ["#panel-field", 330] }],
+    marks: [
+      text("First-completes check", { exact: true }),
+      text("Completes", { exact: true, nth: 0 }),
+      text("Incidence", { exact: true, nth: 0 }),
+      text("Interview length (median)"),
+      text("Drop-off", { exact: true }),
+      text("Checks on the latest pull"),
+    ],
+  },
+  {
+    id: "field_detail",
+    steps: [{ project: Q }, { tab: "Fieldwork" }, expand, { scroll: text("Completes by day") }],
+    marks: [
+      text("Quota fill", { exact: true }),
+      role("button", "Add cell"),
+      text("Where people stop"),
+      text("Completes by day"),
+      role("button", "Save targets"),
+    ],
+  },
+  {
     id: "quality_dashboard",
     steps: [{ project: Q }, { tab: "Live quality" }, { click: role("button", "Open dashboard") }, { wait: 5000 }],
     marks: [{ placeholder: "Find a survey" }, text("All surveys", { exact: true }), text("Starts over time"), text("Why respondents were flagged"), role("link", "Export CSV", { side: "right" })],

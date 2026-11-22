@@ -56,7 +56,7 @@ flowchart TB
     api --> openai
     api -. "when OpenAI fails" .-> anthropic
     autocoder --> openai
-    api -- "upload XML, read data" --> decipher
+    api -- "upload XML (approval),<br/>pull data and quotas (read only)" --> decipher
     api -- "quote, launch, refresh" --> prolific
     api -- "read results" --> bot
     api -- "read freely, write after approval" --> tools
@@ -70,6 +70,7 @@ flowchart TB
 | Backend to model providers | Questionnaire text, variable labels, aggregated results, open-end batches | No respondent-level numbers are needed for any computed result |
 | Backend to sandbox | A checked analysis script and the data it needs | `--network none`, no API keys, restricted imports and file access |
 | Backend to Decipher, Prolific, MCP tools | Survey XML, sample orders, files and messages | Every write waits for an approval card or button |
+| Decipher to backend | Respondent rows, quota state and SPSS files from Fieldwork pulls | Read-only GET calls, on **Pull now** or a schedule the researcher sets |
 | Respondents to bot-detection API | Behaviour events from the survey page | Signed survey token; the API stores only allowed event types |
 
 ---
@@ -83,7 +84,7 @@ flowchart TB
     subgraph api["api/ HTTP routes"]
         routes["routes.py<br/>projects, chat, tasks, artifacts, files, SSE"]
         r_lib["routes_library<br/>datasets, downloads"]
-        r_more["routes_sample, routes_live_quality,<br/>routes_weighting, routes_connectors,<br/>routes_learning, routes_jobs"]
+        r_more["routes_sample, routes_live_quality, routes_field,<br/>routes_weighting, routes_todos, routes_tracking,<br/>routes_translation, routes_segmentation, routes_business,<br/>routes_connectors, routes_learning, routes_jobs"]
     end
 
     subgraph agents["agents/ model-facing logic"]
@@ -95,11 +96,11 @@ flowchart TB
     end
 
     subgraph services["services/ use cases"]
-        svc["questionnaire_import, decipher_program, program_review,<br/>sample_quote, synthetic_run, live_quality, cleaning_run,<br/>weighting_run, tabspec_run, execute, analysis_run,<br/>coding_run, autocode_run, report_plan_run, report_run"]
+        svc["questionnaire_import, decipher_program, program_review,<br/>programmer_todos, logic_qa_run, xml_compare,<br/>sample_quote, synthetic_run, live_quality, field_monitor, decipher_data,<br/>cleaning_run, weighting_run, tabspec_run, execute, analysis_run,<br/>coding_run, autocode_run, report_plan_run, report_run,<br/>tracking, translation, segmentation_run, proposal_run, signoff, data_delivery"]
     end
 
     subgraph engines["engines/ deterministic code, no model calls"]
-        eng["crosstab, significance, weighting, tabbook_excel,<br/>decipher_* (XML, repair, preview, tracking), flow,<br/>synthetic_sim, cleaning_*, coding_agg, analysis/*,<br/>report/* (compute, pptx_build), spss, charts"]
+        eng["crosstab, significance, weighting, tabbook_excel,<br/>decipher_* (XML, repair, preview, tracking, compare), logic_qa, flow,<br/>field_monitor, synthetic_sim, cleaning_*, coding_agg, analysis/*,<br/>segmentation, proposal, pii, report/* (compute, pptx_build), spss, charts"]
     end
 
     subgraph data["data access"]
@@ -257,6 +258,8 @@ flowchart TB
     quote -- "Confirm (approval)" --> sample["Real fieldwork"]
     xml --> synth["Synthetic respondents<br/>personas, quotas, simulated in code"]
     dsurvey --> live["Live quality<br/>bot and fraud verdicts"]
+    dsurvey -- "pull (read only)" --> field["Fieldwork<br/>quotas, incidence, length, drop-off"]
+    field --> data
     sample --> data
     synth --> data["Dataset<br/>Parquet snapshot, versioned"]
     data --> clean["Cleaning<br/>keep, review, remove"]
@@ -379,7 +382,9 @@ erDiagram
     }
 ```
 
-**Artifact types:** `questionnaire`, `decipher_survey`, `sample_purchase`, `synthetic_data`, `cleaning`, `weighting`, `tabspec`, `crosstab`, `analysis`, `chart`, `codeframe`, `coding`, `report_plan`, `report`, `spec_review`, `note`.
+**Artifact types:** `questionnaire`, `decipher_survey`, `sample_purchase`, `synthetic_data`, `cleaning`, `weighting`, `tabspec`, `crosstab`, `analysis`, `chart`, `codeframe`, `coding`, `report_plan`, `report`, `spec_review`, `translation`, `segmentation`, `proposal`, `signoff`, `data_delivery`, `note`.
+
+**State kept as files:** the Fieldwork monitor (settings, latest snapshot, first-completes check, pull history) is `field/monitor.json` in the project's storage, with the latest pulled rows beside it. A pull's SPSS file is stored like an upload and registered as a dataset.
 
 **Concurrent edits:** chat and the editors both write through the revision API with `expected_version`. A mismatch returns HTTP 409, and the editor reloads the newer version.
 
@@ -507,6 +512,23 @@ When **Add tracking** is on, programming injects `assets/live_quality_tracker.js
 
 When the Decipher export is uploaded, `services/quality_merge.py` joins each record's `QOS_SESSION` (falling back to `QOS_RESPONDENT`) to the Live quality rows and writes the verdict, scores and one 0/1 variable per flag as `LQ_*` columns in the same dataset. **Refresh flags** (`POST /projects/{id}/live-quality/merge`) re-applies the current rules as a new dataset version. An unreachable service never fails the upload.
 
+### Fieldwork (Decipher data pull and field monitor)
+
+The **Fieldwork** tab pulls a survey's data from Decipher on a schedule (off, 15 or 30 minutes, hourly, every 4 hours, daily) or on **Pull now**. Every call is a read; nothing in Decipher changes.
+
+| Call | Used for |
+|---|---|
+| `GET surveys/{path}/data?format=json&cond=everything` | Every respondent, partials included, with `status`, `qtime`, `markers` and `date` |
+| `GET surveys/{path}/quota` | Quota cells (markers) and stopped cells. A survey without quotas answers 400 "No quotas defined", read as none |
+| `GET surveys/{path}/files/survey.xml` | Question order, for a survey programmed outside the project |
+| `GET surveys/{path}/data?format=spss16&cond=qualified` | The completes as SPSS, loaded as a dataset when the count changes |
+
+- `services/decipher_data.py` is the client; `engines/field_monitor.py` works everything out in code from the rows: counts by status (1 terminated, 2 overquota, 3 complete, 4 partial), incidence ((completes + overquotas) / screened), median interview length and quartiles, drop-off by question (Decipher's `_v2_last_<label>` marker on each partial, or the question after the last answered one), quota fill (Decipher cells counted from each complete's markers, plus cells the researcher defines on answers), and completes by day.
+- Targets come from the latest proposal (completes × markets, incidence, length) and can be overridden on the tab.
+- Checks: length over 120% or under 60% of costed, incidence under 80% of costed, drop-off over 20%, one question holding a quarter or more of drop-outs, a question no complete answered, one coded answer given by everyone, quota cells over target or still empty. The **first-completes check** runs once, automatically, on the first pull at or above the chosen count (default 50) and is kept for the record.
+- Pulled SPSS goes through the same path as an upload (`ingest_spss`, Live quality `LQ_*` merge). It becomes the active dataset only when the active one is an earlier pull, so cleaned or weighted versions are never replaced. A manual pull also queues the report plan's data stage; scheduled pulls don't.
+- State lives in `field/monitor.json` in the project's storage; the latest rows are kept beside it so a changed target or cell is worked out again without another pull. `services/field_monitor.run_schedule` runs in the app's lifespan and checks once a minute for due monitors.
+
 ### Prolific
 
 Quotes are free and run live. Launching a study spends money and recruits people, so it needs an explicit confirmation.
@@ -554,6 +576,8 @@ flowchart LR
 | Frontend | `cd frontend; npm run dev` | 5173 |
 | Connector stand-in (demo only) | `cd backend; .venv\Scripts\python.exe -m tests.mock_mcp_server --port 8765 --token demo-token` | 8765 |
 
+The backend also runs the Fieldwork schedule: once a minute it pulls any monitor whose schedule is due, so scheduled pulls happen only while it is running.
+
 Configuration lives in `backend/.env` (copy `.env.example`). Only `OPENAI_API_KEY` is required; Decipher, Prolific, Anthropic, bot-detection and connector credentials each turn on their own feature.
 
 ---
@@ -563,7 +587,8 @@ Configuration lives in `backend/.env` (copy `.env.example`). Only `OPENAI_API_KE
 - **Weighted advanced analyses:** driver analysis, segmentation and the tests in planned analyses run unweighted. Crosstabs, tab books and the deck use the project weight.
 - **Complex survey designs:** stratified or clustered standard errors are out of scope; weighted tests use the effective base.
 - **MaxDiff and conjoint** raise `unsupported_method` rather than being approximated.
-- **Decipher loops and quotas** are left as programmer to-dos.
+- **Decipher quotas** are left as programmer to-dos. Loops are programmed (see the Logic test limit below).
+- **Fieldwork:** scheduled pulls run only while the backend is running, and pull every respondent each time rather than only new ones. Decipher's quota response doesn't always carry cell limits, so targets for Decipher cells may need entering on the tab. The first-completes check shows in the app only; it isn't sent to Slack or email. Some surveys that Decipher can't export (it answers HTTP 500) show that error rather than data.
 - **Logic test:** it simulates the XML locally rather than driving Decipher's own test link, doesn't run exec code, doesn't simulate select-all grids cell by cell, and doesn't go inside loops (looped questions are listed as not checked; the survey preview and synthetic data also treat a loop as one step).
 - **Languages:** each language builds as its own survey XML; a single Decipher survey holding several languages is not generated.
 - **Segmentation** is K-means on complete cases, unweighted.

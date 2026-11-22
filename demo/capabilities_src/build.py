@@ -335,6 +335,7 @@ story += [
             "Plans the logic: who sees each question, piped rows, number ranges, totals, terminates, rotations, hidden and derived variables, sums and range midpoints, A–Z lists, images and country-specific rows.",
             "A reviewer reads each question's instructions next to its XML, and the planner fixes what's missing. This repeats until nothing is left or nothing more changes, re-reading only what changed.",
             "House rules are applied in code: None and Don't know are exclusive and anchored, Other gets a text box, piped rows are matched by wording, and lists named in the notes are copied.",
+            "Also programs <b>loops</b> (a block asked once per brand or category, from a fixed list or the answers chosen earlier), autopunches copied from other questions, ZIP code, digit and email checks, decimals, how many items to rank, and straight-lining flags.",
             "Shows each question's logic in plain words, with <b>Edit logic</b> to change it in a form. What it can't settle goes to the <b>To-dos</b> tab, where each one can be fixed with AI (and re-checked) or marked done.",
             "A <b>Logic test</b> runs simulated respondents through the XML and checks every base and terminate against the questionnaire, showing the answers behind each problem. <b>Compare XML</b> lines up each question with a hand-edited or reference XML, side by side.",
             "Preview the survey as a respondent. Upload to Decipher only when a person confirms; if Decipher rejects the file, the structure it names is repaired. Live surveys are never replaced.",
@@ -343,8 +344,9 @@ story += [
     stage_card(
         "03",
         "Fieldwork and sample",
-        "Price real sample, or generate realistic test data before fieldwork starts.",
+        "Price real sample, generate realistic test data, and follow fieldwork as it happens.",
         [
+            "<b>Fieldwork:</b> pulls the survey's data straight from Decipher on a schedule or on demand, reading only. Shows quota fill, incidence and interview length against what the proposal costed, and drop-off by question. A first-completes check runs automatically after the first 50 completes (or the number you choose), and completes load as the project dataset.",
             "Prolific quotes: audience, quota cells, eligibility, reward and total. Nothing is bought until a person confirms the total.",
             "Synthetic respondents that walk the programmed survey's routing, terminates and quotas, with personas and linked attitudes, delivered as an SPSS file.",
             "<b>Tracking studies:</b> start the next wave with the questionnaire, its planned logic, tab spec, weighting and report plan already in place, and see which questionnaire changes break the trend.",
@@ -445,9 +447,9 @@ story += [
     Paragraph("Today's limits and what's next", h2),
     *bullets(
         [
-            "Decipher loops (a block repeated per brand) are next for programming. Quotas and sample-source logic are left for the programmer as to-dos.",
+            "Quotas and sample-source logic are left for the programmer as to-dos. Fieldwork reads quota fill from Decipher but never changes quotas.",
             "Each language is built as its own survey XML; one Decipher survey holding several languages isn't generated yet.",
-            "The Logic test simulates the XML locally rather than driving Decipher's own test link, and doesn't check logic that depends on select-all grids.",
+            "The Logic test simulates the XML locally rather than driving Decipher's own test link, and doesn't check select-all grids or the questions inside loops.",
             "Advanced analyses, including segmentation, run unweighted. Tables, tab books and the deck are weighted.",
             "Prolific is the connected sample panel today; other panels are not yet connected.",
             "Images, embedded spreadsheets and comments inside Word questionnaires aren't read.",
@@ -517,8 +519,8 @@ story += [
     tiles(
         [
             ("14", "client questionnaires in the benchmark, kept private and out of the codebase"),
-            ("85.4%", "of checks matched on the first set of 7 surveys (November 2026)"),
-            ("85.2%", "on the 3 newest surveys, up from 79.3% when first measured"),
+            ("85.7%", "of checks matched on the first set of 7 surveys (November 2026)"),
+            ("84.9%", "on the 3 newest surveys, up from 79.3% when first measured"),
         ]
     ),
     Spacer(1, 8),
@@ -527,7 +529,7 @@ story += [
         "November, the 3 newest surveys surfaced new layouts and patterns, such as question ids written as \"BM1.\", "
         "derived variables built from other derived variables, and lists described only in the notes (\"same list as "
         "Q1\"). Each was fixed, added to the tests, and re-measured. Across the 10 surveys of the first and newest "
-        "sets, the to-dos left for a programmer fell from 880 to 749.",
+        "sets, the to-dos left for a programmer fell from 880 to 670, as loops, autopunches and text checks were added.",
         body,
     ),
     Paragraph("The team stays in charge of what it learns", h2),

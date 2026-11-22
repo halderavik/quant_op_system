@@ -42,8 +42,8 @@ Some steps take a few minutes, so run the demo across several projects:
 | **Demo – Live** | Empty at the start. You type every prompt in front of the audience. | Acts 1 to 7, including 5b |
 | **Demo – Backup** | The full study run end to end the day before, with the same prompts. | Showing finished outputs while a live task runs, and as the fallback if a step fails |
 | **Demo – Import** | The BrewCo questionnaire, downloaded as Word from Backup and imported the day before. | Act 1b: the imported questionnaire, its source text, and its planned logic |
-| **Demo – Quality** | A 6-question BrewCo survey, uploaded to Decipher with bot and fraud tracking the day before. | Act 3b: the room takes the survey on their phones |
-| **BrewCo Live Quality Check** | The same 6-question survey, already tested on 16–17 November. It has 15 sessions, 5 of them bots. | Act 3b fallback, and showing what a real bot looks like |
+| **Demo – Quality** | A 6-question BrewCo survey, uploaded to Decipher with bot and fraud tracking the day before. | Act 3b: the room takes the survey on their phones. Act 3c: its data pulled back from Decipher |
+| **BrewCo Live Quality Check** | The same 6-question survey, already tested on 16–17 November. It has 15 sessions, 5 of them bots. | Act 3b fallback, showing what a real bot looks like, and the Act 3c Fieldwork fallback (24 test respondents pulled from Decipher) |
 | **Demo – Wave 2** | The second wave of the BrewCo study, started from Demo – Backup the day before, with its own 600 synthetic respondents and a Spanish translation. | Act 8c: wave changes, trend tables and languages |
 
 **Rule of thumb:**
@@ -392,6 +392,26 @@ Open **Demo – Quality**, then its **Live quality** tab.
 **Fallback:**
 - **Results don't appear within a minute of people finishing:** open **BrewCo Live Quality Check** and walk through its 15 recorded sessions.
 - **The room can't reach the survey** (blocked Wi-Fi or a corporate phone): ask people to use mobile data, or go straight to the fallback.
+
+---
+
+### Act 3c – Fieldwork: the data comes straight back from Decipher (3 min, optional)
+
+Stay in **Demo – Quality**, after the room has finished the survey, and open its **Fieldwork** tab. If the survey path box is empty, paste the path from the survey link under **Live quality** (the part after `/survey/`, such as `selfserve/563/261144`).
+
+**Say:**
+> "Normally someone downloads the data from Decipher and uploads it here. Now Quant OS pulls it, and while the survey is in field it tells us how fieldwork is going."
+
+**Do:**
+1. Press **Pull now**. It only reads from Decipher; nothing there changes.
+2. Point at the four tiles: **Completes** against the target, **Incidence**, **Interview length** and **Drop-off**. When the project has a proposal, these are compared with what was costed.
+   > "If incidence comes in well under what we costed, we know on day one, not when the sample bill arrives."
+3. Scroll to **Where people stop**: the question each person was on when they left, as Decipher records it.
+4. Show **Quota fill**, and add a cell live: name `Daily coffee drinkers`, variable `Q1`, code `1`, target `20`.
+5. Show **Pull automatically** (every 15 minutes up to once a day) and **Check after**: the first-completes check runs by itself at that many completes and stays on the tab.
+6. Note the header now shows a dataset: the completes loaded as the project's data, with the Live quality flags added.
+
+**Fallback:** open **BrewCo Live Quality Check**'s Fieldwork tab. It has 24 real test respondents (12 completes), a first-completes check, two quota cells and targets already set.
 
 ---
 
@@ -789,11 +809,11 @@ Each item below says why it isn't in the demo, what to show instead, and a line 
   - 14 client questionnaires, each imported from Word and programmed;
   - each result was compared with the XML a programmer built by hand for the same survey;
   - the comparison covers question types, answer rows and columns, wording, who sees each question, terminates, piping, ranges and randomisation;
-  - on 21 November 2026 the first set of 7 surveys matched at 85.4%, and the 3 newest at 85.2% (up from 79.3% when first measured). A second set of 4 matched 89.8% when last measured;
-  - across the first and newest sets, the to-dos left for a programmer fell from 880 to 749.
+  - on 22 November 2026 the first set of 7 surveys matched at 85.7%, and the 3 newest at 84.9% on average (up from 79.3% when first measured). A second set of 4 matched 89.8% when last measured;
+  - across the first and newest sets, the to-dos left for a programmer fell from 880 to 670 as loops, autopunches and text checks were added.
 - **What it doesn't do yet:**
-  - it doesn't build Decipher loops, where a block is repeated per brand;
   - quotas and sample-source logic are left for the programmer;
+  - loops are programmed, but the Logic test doesn't simulate the questions inside them;
   - hand-programmed surveys also add hidden helper variables that aren't in the questionnaire, and word some answer lists differently. These count against the score even when the survey works.
   
   These are left as clear to-dos in the XML, not guessed.
@@ -840,7 +860,7 @@ Each item below says why it isn't in the demo, what to show instead, and a line 
 
 - **MaxDiff and conjoint:** refused on purpose, rather than approximated.
 - **Panels other than Prolific:** not connected yet.
-- **Decipher loops and quotas:** left as programmer to-dos, as described above.
+- **Decipher quotas:** left as programmer to-dos, as described above. The Fieldwork tab reads quota fill but never changes quotas.
 - **Weighted advanced analyses:** driver analysis, segmentation (including the Segments tool) and the significance tests in Act 6 run unweighted. Crosstabs, tab books and the deck are weighted.
 - **One Decipher survey in several languages:** each language is built as its own survey XML.
 - **Driving Decipher's own test link:** the Logic test simulates the XML locally instead.
