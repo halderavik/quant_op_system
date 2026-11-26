@@ -315,6 +315,7 @@ export function ArtifactEditor({
               setDraft(next);
               setState("unsaved");
             }}
+            projectId={projectId}
           />
         )}
         {artifact.type === "report" && <ReportViewer content={draft} />}

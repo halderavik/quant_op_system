@@ -394,10 +394,12 @@ story += [
     Paragraph("What the Word file needs", h2),
     *bullets(
         [
-            "<b>A question id at the start of each question:</b> S1., Q12a., CAT11_US, C3_DEAT, or a table cell "
-            "labelled QID, Q# or Question number (\"| QID | BM1. |\"). Ids are how the file is split and how notes "
-            "such as \"ASK IF S3=1\" are tied to questions. A file with fewer than five ids isn't treated as a "
-            "questionnaire.",
+            "<b>A question id at the start of each question:</b> S1., Q12a., CAT11_US, C3_DEAT, a table cell "
+            "labelled QID, Q#, Q Name or Question number (\"| Q Name | SURVLANG_CA |\"), or an id alone in a table "
+            "cell (\"| qAGE |\"). Plain Word numbering works too: 1., 2., 3. become Q1, Q2, Q3, and numbering that "
+            "starts again at 1 under a heading takes the heading's letter (\"Classification\" gives C1, C2). Ids are "
+            "how the file is split and how notes such as \"ASK IF S3=1\" are tied to questions. A file with fewer "
+            "than five ids isn't treated as a questionnaire.",
             "<b>Answer codes as you want them programmed.</b> Codes are kept exactly as written, including 98, 99 "
             "and gaps in the sequence.",
             "<b>Programmer notes in the usual places:</b> in capitals, brackets or a separate instruction line next "
@@ -461,20 +463,25 @@ story += [
             ],
             [
                 "Who sees it",
-                "Conditions on any earlier answers, with and, or and not; bases from derived groups",
+                "Conditions on any earlier answers, with and, or and not; bases from derived groups; a condition on "
+                "a grid row (\"Q2.2=3\"). A condition on a question asked later is left off, with a to-do, rather "
+                "than hiding the question from everyone",
                 "\"ASK IF S3=1 OR 2\", \"ASK THOSE AWARE OF 2+ BRANDS\"",
             ],
             [
                 "Rows and columns",
                 "Rows piped from earlier answers (chosen, not chosen, rated top two), per-answer conditions, "
                 "lists copied from earlier questions, randomizing rows and columns, anchors, keep-together groups, "
-                "same order as another question, alphabetical order",
-                "\"SHOW BRANDS SELECTED AT Q3\", \"RANDOMIZE, KEEP 98 AND 99 AT BOTTOM\", \"SAME ORDER AS Q5\"",
+                "same order as another question, alphabetical order. A copied list keeps the question's own None and "
+                "Not sure, always shown. A scale laid out across one table row is programmed as columns, and a scale "
+                "written high to low is labelled by code (c5 = 5)",
+                "\"SHOW BRANDS SELECTED AT Q3\", \"[INSERT PROVIDERS AWARE OF Q.47]\", \"RANDOMIZE, KEEP 98 AND 99 AT "
+                "BOTTOM\", \"SAME ORDER AS Q5\"",
             ],
             [
                 "Checks",
                 "Ranges, totals, minimum and maximum answers, minimum and maximum characters, US ZIP codes "
-                "(leading zeros kept), exact digit counts, email, rank how many, custom checks, soft checks that "
+                "(a 5-digit text box, leading zeros kept, even when the file asks for a number), exact digit counts, email, rank how many, custom checks, soft checks that "
                 "ask the respondent to confirm, no-answer codes",
                 "\"MUST SUM TO 100%\", \"RANGE 0-7\", \"5 DIGITS\", \"RANK TOP 3\", \"MIN 10 CHARACTERS\"",
             ],
@@ -513,7 +520,8 @@ story += [
             [
                 "Hidden variables",
                 "Groups from conditions (segments, aware counts), sums, range midpoints, counts of answers chosen, "
-                "and straight-lining flags on grids",
+                "straight-lining flags on grids, and the first answer given across questions (age from S1, T1 or "
+                "B1). A name written with a leading underscore keeps its name without it",
                 "\"HIDDEN: HEAVY USER = 3+ TIMES\", \"FLAG_SL: SAME ANSWER TO EVERY ATTRIBUTE\"",
             ],
         ],
@@ -601,7 +609,7 @@ story += [
     Spacer(1, 10),
     Paragraph("How accurate is it?", h2),
     Paragraph(
-        "We measure programming against surveys our own programmers built by hand. For 14 client questionnaires "
+        "We measure programming against surveys our own programmers built by hand. For 24 client questionnaires "
         "we have both the Word file and the finished Decipher XML. Quant OS programs each Word file from scratch, "
         "and the comparison engine (the same one behind <b>Compare XML</b>) checks the two files question by "
         "question: questions present, wording, logic and behaviour.",
@@ -613,6 +621,7 @@ story += [
             ["First 7 surveys", "85.7% on average", "All XML valid. To-dos down from 345 to 290 in the latest release."],
             ["Three newer surveys", "81.6%, 85.0%, 88.1%", "All XML valid."],
             ["Second set of 4", "89.8%", "When last measured."],
+            ["Third set of 10", "89.2% on average (84.4% to 94.0%)", "25 November 2026. At first only 4 of the 10 imported; all 10 do now."],
         ],
         [0.26, 0.24, 0.5],
     ),
@@ -620,7 +629,9 @@ story += [
     Paragraph(
         "The gap to 100% is mostly not mistakes. Hand-built surveys name their helper variables differently, "
         "lay some questions out with custom styles, and include things the Word file never said (quotas, timers, "
-        "panel redirects). Each release is checked against the same surveys, so a change that makes any of them "
+        "panel redirects). Programmers also depart from the file: recoding Other to 98 and None to 99, fixing a typo "
+        "in a condition, adding shuffles, or working from a newer version. Quant OS follows the file and flags what's "
+        "unclear, so those differences are expected. Each release is checked against the same surveys, so a change that makes any of them "
         "worse doesn't ship.",
         body,
     ),
@@ -676,8 +687,8 @@ story += [
             ],
             [
                 "Loops in testing",
-                "Loops are programmed, but the Logic test, the preview and synthetic data skip looped questions, with "
-                "a note. The Logic test also skips select-all grids.",
+                "Loops are programmed, but the Logic test and the preview skip looped questions, with a note. "
+                "Synthetic data does ask each loop once per item. The Logic test also skips select-all grids.",
                 "Check loops in Decipher's own test mode.",
             ],
             [

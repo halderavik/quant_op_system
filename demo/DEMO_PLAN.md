@@ -8,7 +8,15 @@
 
 **Study used throughout:** the BrewCo home coffee machine brand health study. Its brief is in [brief.md](brief.md).
 
-**New since the last version of this runbook (21 November):**
+**New since the last version of this runbook (25 November):**
+- a **dataset menu** under the project name. It lists every dataset by where it came from (**Synthetic**, **Decipher pull**, **Uploaded**) with its row count and time, and the one chosen there is what tables, analysis and reports use (Acts 3, 3c and 8);
+- the report plan says which dataset it was fitted to, and warns when the project has since switched to another one (Act 8);
+- a deck built from synthetic data says so on the title slide, the approach slide and every chart's base note (Act 8);
+- synthetic respondents now go through each loop once per item, with the data named the way Decipher stores it (`Q10_1`, `Q10_2`…);
+- the Word import reads more layouts: question names in a "Q Name" table row, an id alone in a table cell, and plain 1., 2., 3. numbering (Act 1b);
+- a third set of 10 client questionnaires measured against our programmers' XML, at 89.2% (section 6).
+
+**Added on 21 November:**
 - on the Decipher survey, three new tabs (Act 2):
   - **To-dos**: what programming couldn't do on its own, with **Fix with AI** (the reviewer re-checks the fix) and **Mark done**;
   - **Logic test**: simulated respondents run through the XML and are checked against the questionnaire's bases and terminates;
@@ -96,6 +104,8 @@ Some steps take a few minutes, so run the demo across several projects:
    - the report: 66 slides, 53 of them with native charts or tables.
    
    Open it once before the demo to check it loads.
+
+   Its deck was made before decks from synthetic data were labelled. Type `Generate the report` in Backup once (5–7 min), so the title slide and base notes Act 8 shows say **Synthetic data**. Check the dataset menu under the project name reads **Synthetic · 600 rows** first; if it shows another dataset, choose the synthetic one.
 
    It was built before the logic panel and the upload confirmation existed, and its questionnaire has no planned logic yet. Type `Program this questionnaire in Decipher` in Backup once more and time it; put the time in the table above. This fills in its programming logic panel and **Edit logic**, which Act 2 shows while the live run works. At the end, press **Keep XML only**, not **Upload to Decipher**: Backup already has its survey.
 2. **Build Demo – Import, and time it.**
@@ -351,6 +361,9 @@ Generate 600 synthetic respondents from the Decipher survey, following the sampl
 
 **Show:** the synthetic data card, with its **Personas**, **Traits that link answers** and **Quotas** (target vs. achieved), plus the **SPSS .sav** download.
 
+**Then point at the dataset menu** under the project name. It now reads **Synthetic · 600 rows**.
+> "Every table, analysis and the report use the dataset chosen here. When real fieldwork comes back, it's added next to the synthetic one, and we switch with one click."
+
 > Alternative if you have a real file: drag a `.sav` into the chat with the upload button instead. Every later step works the same.
 
 ---
@@ -409,7 +422,7 @@ Stay in **Demo – Quality**, after the room has finished the survey, and open i
 3. Scroll to **Where people stop**: the question each person was on when they left, as Decipher records it.
 4. Show **Quota fill**, and add a cell live: name `Daily coffee drinkers`, variable `Q1`, code `1`, target `20`.
 5. Show **Pull automatically** (every 15 minutes up to once a day) and **Check after**: the first-completes check runs by itself at that many completes and stays on the tab.
-6. Note the header now shows a dataset: the completes loaded as the project's data, with the Live quality flags added.
+6. Open the dataset menu under the project name: the completes are listed as **Decipher pull**, loaded with the Live quality flags added. A pull becomes the dataset in use only when there's no dataset yet or the one in use is an earlier pull, so a cleaned or weighted version is never replaced.
 
 **Fallback:** open **BrewCo Live Quality Check**'s Fieldwork tab. It has 24 real test respondents (12 completes), a first-completes check, two quota cells and targets already set.
 
@@ -599,7 +612,8 @@ Or, with the question number: `Auto-code the open ends in Q27` (Backup's number)
 **Open the Report plan card.** It has been updating quietly since Act 1.
 
 **Show:**
-1. **Stage and data facts:** the sample size (600, synthetic, cleaning skipped), the **Skip data cleaning** option, the weight (**QOS_WEIGHT**, from Act 5b), and the base on each slide.
+1. **Stage and data facts:** the sample size (600, synthetic, cleaning skipped), **Fitted to Synthetic · 600 rows**, the **Skip data cleaning** option, the weight (**QOS_WEIGHT**, from Act 5b), and the base on each slide.
+   > "The plan says which data it was built on. If we switch to real fieldwork in the dataset menu, it warns us, and Generate report refits it first."
 2. **Objectives the deck must answer**, and how the sections follow the story: objectives and approach, then who we spoke to, then one chapter per objective, then what drives results, then takeaways.
 3. **One slide:** what goes on it, which questions, the banner, the statistic or analysis method, and any filter.
 4. **Edit live:**
@@ -617,7 +631,9 @@ Or, with the question number: `Auto-code the open ends in Q27` (Backup's number)
 > "The executor runs every slide. Question slides go through the table engine, analysis slides call the analytics agent, and open-end slides call the coding agent. A writer agent drafts each headline, but any sentence that quotes a number the slide didn't compute is thrown out."
 
 **Open Backup's PowerPoint** in PowerPoint:
-- The title slide, then **What this study set out to answer**, then the sample profile.
+- The title slide. Its subtitle reads **Synthetic data: simulated respondents, not real fieldwork**, and so does every chart's base note.
+  > "A deck from test data can't be mistaken for real results, even if one slide is copied into another deck."
+- Then **What this study set out to answer**, then the sample profile.
 - The brand funnel, the image chapter including the brand image map, and NPS by brand.
 - Driver importance and the segments.
 - **Key takeaways.**
@@ -762,12 +778,12 @@ Open **Demo – Wave 2** (built the day before), then **Study tools**.
   - Any other MCP server can be added by URL.
 - **Can the agent post or delete things on its own?** No. Tools that only read run straight away. Anything that uploads, posts or changes something waits on an approval card, which shows the exact file or message.
 - **How accurate is the Decipher programming?** See *How good the programming is* in section 6.
-- **Can it read our questionnaires as they're written?** Yes, if each question has an id such as S1, Q3a or CAT11_US, in the text or in a "QID" table row (with or without a full stop, as in "BM1."). Without ids, a file can only be used as a reference to draft a new questionnaire. Images, embedded spreadsheets and Word comments aren't read.
+- **Can it read our questionnaires as they're written?** Yes, if each question has an id. That can be S1, Q3a or CAT11_US in the text, a "QID" or "Q Name" table row, an id alone in a table cell, or plain Word numbering (1., 2., 3.; a list that starts again at 1 under a heading such as "Classification" becomes C1, C2). Without ids, a file can only be used as a reference to draft a new questionnaire. Images, embedded spreadsheets and Word comments aren't read.
 - **How do we know the survey logic is right before fieldwork?** The Logic test runs simulated respondents through the XML and checks each one against the questionnaire's bases and terminates. The questionnaire side is worked out separately from the XML builder, so a building mistake shows up as a disagreement. It doesn't replace a programmer's check on Decipher's own test link, and it doesn't check logic that depends on select-all grids.
 - **What happens to the to-dos?** They're on the survey's To-dos tab. **Fix with AI** plans that question again and has the reviewer check the result; **Mark done** is for what a programmer handled in Decipher. A to-do someone asks the AI to fix counts as an instruction from then on, so the reviewer doesn't flag the fix as going beyond the questionnaire.
 - **Can it run trackers and multi-country studies?** Yes. A new wave starts with the previous wave's questionnaire, logic, tab spec, weighting and report plan, and lists what changed. Trend tables test each wave against the one before. Each language is translated, reviewed, signed off, and built as its own survey XML. One Decipher survey holding several languages isn't generated yet.
 - **How is the segmentation chosen?** Each solution is scored on separation, stability on a different 80% of the sample, and the smallest segment's size. The recommendation is the best-separated one with every segment at least 5% and stability of at least 0.6. The researcher can pick another.
-- **What's next?** Repeated question blocks (loops) in Decipher, fieldwork monitoring (quota fill, incidence and drop-off by question), then MaxDiff and conjoint.
+- **What's next?** Quotas in the Decipher XML, one Decipher survey holding several languages, then MaxDiff and conjoint.
 
 ---
 
@@ -806,19 +822,21 @@ Each item below says why it isn't in the demo, what to show instead, and a line 
 
 - **Why not live:** the evidence is real client questionnaires and the XML our programmers built from them. They can't go on screen, and each check takes 4–20 minutes per survey.
 - **What was measured:**
-  - 14 client questionnaires, each imported from Word and programmed;
+  - 24 client questionnaires, each imported from Word and programmed;
   - each result was compared with the XML a programmer built by hand for the same survey;
   - the comparison covers question types, answer rows and columns, wording, who sees each question, terminates, piping, ranges and randomisation;
   - on 22 November 2026 the first set of 7 surveys matched at 85.7%, and the 3 newest at 84.9% on average (up from 79.3% when first measured). A second set of 4 matched 89.8% when last measured;
+  - on 25 November 2026 a third set of 10 matched at 89.2% on average (84.4% to 94.0%). At first only 4 of the 10 could be imported at all; the importer now reads their layouts;
   - across the first and newest sets, the to-dos left for a programmer fell from 880 to 670 as loops, autopunches and text checks were added.
 - **What it doesn't do yet:**
   - quotas and sample-source logic are left for the programmer;
   - loops are programmed, but the Logic test doesn't simulate the questions inside them;
-  - hand-programmed surveys also add hidden helper variables that aren't in the questionnaire, and word some answer lists differently. These count against the score even when the survey works.
+  - hand-programmed surveys also add hidden helper variables that aren't in the questionnaire, and word some answer lists differently. These count against the score even when the survey works;
+  - most of what's left is the programmer departing from the Word file: recoding "Other" to 98 and "None" to 99, fixing a typo in a condition, adding a shuffle the file doesn't ask for, or working from a newer version of the file. Following the file is right there, so it's not a target to chase.
   
   These are left as clear to-dos in the XML, not guessed.
 - **Say:**
-  > "On real client questionnaires it passes about 85 to 90 percent of the checks against what our programmers built, and we rerun that comparison after every change. What it can't do yet, it leaves as a to-do for a programmer, so a person still checks every survey before it goes live."
+  > "On real client questionnaires it passes about 85 to 94 percent of the checks against what our programmers built, and we rerun that comparison after every change. What it can't do yet, it leaves as a to-do for a programmer, so a person still checks every survey before it goes live."
 
   Don't name the clients or the surveys.
 

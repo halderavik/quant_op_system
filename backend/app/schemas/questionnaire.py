@@ -237,8 +237,9 @@ class Computation(BaseModel):
 
     # sum: add the answers; midpoint: the middle of the chosen answer's range ("25-34" is 29.5);
     # count: how many rows were chosen (or given a number above zero) across the sources;
-    # straightline: 1 when every row of a grid or number list got the same answer, else 0.
-    kind: Literal["sum", "midpoint", "count", "straightline"]
+    # straightline: 1 when every row of a grid or number list got the same answer, else 0;
+    # first: the answer of the first source the respondent answered ("age from S1, T1 or B1").
+    kind: Literal["sum", "midpoint", "count", "straightline", "first"]
     sources: list[str] = Field(default_factory=list)
     # For a sum or count over one list: only these rows (all rows when empty).
     rows: list[int | str] = Field(default_factory=list)

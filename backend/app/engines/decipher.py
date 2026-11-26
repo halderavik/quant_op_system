@@ -12,8 +12,11 @@ from app.schemas.questionnaire import DerivedVariable, Module, Questionnaire
 
 _COND_REF = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:r\d+|c\d+|ival|val|any|count)\b")
 _ROW_NAME = re.compile(r"^(?:r|c|ch)\d+$")
+# Reason: Q6.r2 or Q6.r2.c1; the rows and columns a condition or exec reads must exist.
+_CELL_REF = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)((?:\.(?:r|c|ch)\d\w*)+)\b")
 # Reason: row, column, and choice labels are unique inside one question, not across the survey.
 _SCOPED_TAGS = {"row", "col", "choice", "looprow", "loopvar", "noanswer"}
+_QUESTION_TAGS = {"radio", "checkbox", "number", "float", "text", "textarea", "select"}
 
 
 def compile_decipher(document: Questionnaire) -> DecipherProgram:
@@ -339,7 +342,7 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
 def _emit_computed(
     parent: ET.Element, variable: DerivedVariable, build: SurveyBuild
 ) -> CoverageItem:
-    """Program a computed number (a total, a count, or a range midpoint) as a hidden question.
+    """Program a computed number (a total, a count, a copied answer, or a range midpoint) as a hidden question.
 
     Args:
         parent: Survey or block.
@@ -391,6 +394,26 @@ def _emit_computed(
             )
             if len(compute.sources) > 1:
                 todos.append("only the first source is checked for straight-lining")
+    elif compute.kind == "first":
+        picks = []
+        for source in compute.sources:
+            question = build.questions.get(source)
+            label = build.labels.get(source)
+            if question is None or label is None:
+                todos.append(f"{source} is not a question in this survey")
+            elif question.type == "numeric" and not question.matrix_items:
+                picks.append(f"{label}.val")
+            elif question.type == "single_select" and not question.matrix_items:
+                picks.append(f"(int({label}.selected.value) if {label}.any else None)")
+            else:
+                todos.append(f"cannot copy the answer of {source} ({question.type})")
+        if picks:
+            code = (
+                f"for answer in [{', '.join(picks)}]:\n"
+                f"    if answer is not None:\n"
+                f"        {name}.val = answer\n"
+                f"        break"
+            )
     elif compute.kind == "count":
         terms = []
         for source in compute.sources:
@@ -655,6 +678,27 @@ def _xml_issues(xml: str, items: list[CoverageItem]) -> list[str]:
         if len(scoped) != len(set(scoped)):
             parent = element.get("label") or element.tag
             issues.append(f"Labels inside {parent} must be unique.")
+    for element in root.iter():
+        if element.tag not in _QUESTION_TAGS:
+            continue
+        for tag in ("row", "col", "choice"):
+            group = [child for child in element if child.tag == tag]
+            valued = [child for child in group if child.get("value") is not None]
+            if valued and len(valued) != len(group):
+                # Reason: Decipher rejects a question where only some rows or columns have a value.
+                issues.append(
+                    f"In {element.get('label')}, some {tag}s have a value and others don't; "
+                    "Decipher needs all or none."
+                )
+    for loop in root.iter("loop"):
+        # Reason: Decipher copies a loop's body once per item; a question label without the
+        # item in it is then defined several times and the upload is rejected.
+        for element in loop.iter():
+            if element.tag in _QUESTION_TAGS and "[loopvar:" not in (element.get("label") or ""):
+                issues.append(
+                    f"{element.get('label')} is inside loop {loop.get('label')}, so its label needs "
+                    "[loopvar: label] or Decipher defines it once per item."
+                )
     known = set(labels)
     for item in items:
         if item.label not in known:
@@ -674,4 +718,45 @@ def _xml_issues(xml: str, items: list[CoverageItem]) -> list[str]:
                 continue
             seen.add(name)
             issues.append(f"Condition refers to unknown question {name}.")
+    issues.extend(_cell_issues(root))
+    return issues
+
+
+def _cell_issues(root: ET.Element) -> list[str]:
+    """Rows and columns a condition or exec names that the question doesn't have.
+
+    Decipher accepts such a survey, then stops it with "Fatal error when executing
+    user-defined code" when a respondent reaches the reference.
+
+    Args:
+        root: Parsed survey.
+
+    Returns:
+        One issue per missing row or column.
+    """
+    parts: dict[str, set[str]] = {}
+    for element in root.iter():
+        if element.tag in _QUESTION_TAGS and element.get("label"):
+            parts[element.get("label") or ""] = {
+                child.get("label") or "" for child in element if child.tag in _SCOPED_TAGS
+            }
+    issues: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for element in root.iter():
+        code = [element.get(name) for name in ("cond", "rowCond", "colCond", "choiceCond")]
+        if element.tag in {"exec", "validate"}:
+            code.append(element.text)
+        for text in filter(None, code):
+            for match in _CELL_REF.finditer(text):
+                name = match.group(1)
+                if name not in parts:
+                    continue
+                for cell in match.group(2).strip(".").split("."):
+                    if cell in parts[name] or (name, cell) in seen:
+                        continue
+                    seen.add((name, cell))
+                    issues.append(
+                        f"{name}.{cell} is used in a condition or exec, but {name} has no row or "
+                        f"column {cell}; Decipher stops the survey when a respondent reaches it."
+                    )
     return issues

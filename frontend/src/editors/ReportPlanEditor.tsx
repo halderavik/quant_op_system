@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { datasetOptionLabel, listDatasets, type DatasetEntry } from "../api";
 import { Badge, Button } from "../ui";
 import type { Tone } from "../outputs";
 
@@ -42,6 +43,7 @@ type Plan = {
     cleaning_summary?: string;
     weight_variable?: string;
     synthetic?: boolean;
+    dataset_id?: string | null;
   };
   cleaning?: "auto" | "skip" | "run";
   notes?: string[];
@@ -84,13 +86,30 @@ export function ReportPlanEditor({
   onChange,
   onAsk,
   dirty,
+  projectId,
 }: {
   content: Record<string, unknown>;
   onChange: (next: Record<string, unknown>) => void;
   onAsk?: (text: string) => void;
   dirty: boolean;
+  projectId?: string;
 }) {
   const plan = content as Plan;
+  const [datasets, setDatasets] = useState<DatasetEntry[]>([]);
+  useEffect(() => {
+    if (!projectId) return;
+    let live = true;
+    listDatasets(projectId)
+      .then((items) => live && setDatasets(items))
+      .catch(() => live && setDatasets([]));
+    return () => {
+      live = false;
+    };
+  }, [projectId, plan.data?.dataset_id]);
+  const fittedTo = datasets.find((item) => item.id === plan.data?.dataset_id);
+  const inUse = datasets.find((item) => item.active);
+  // Reason: the plan keeps the numbers of the data it was fitted to until it is updated.
+  const stale = Boolean(plan.data?.dataset_id && inUse && inUse.id !== plan.data.dataset_id);
   const sections = plan.sections ?? [];
   const removed = new Set(plan.removed_slide_ids ?? []);
   const [open, setOpen] = useState<string>("");
@@ -182,6 +201,13 @@ export function ReportPlanEditor({
             {skipCleaning ? "cleaning skipped" : `${plan.data.removed_by_cleaning ?? 0} removed in cleaning`}, {plan.data.final_n} in the
             final sample
             {plan.data.weight_variable ? `, weighted by ${plan.data.weight_variable}` : ", unweighted"}.
+            {fittedTo && <span className="block text-xs text-muted">Fitted to {datasetOptionLabel(fittedTo)}.</span>}
+          </p>
+        )}
+        {stale && inUse && (
+          <p className="mt-2 rounded border border-warn-line bg-warn-soft px-2 py-1.5 text-warn" role="status">
+            The project now uses {datasetOptionLabel(inUse)}. Click Update with data to refit the plan to it;
+            Generate report also refits first.
           </p>
         )}
         <label className="mt-2 flex items-start gap-2 text-ink-2">

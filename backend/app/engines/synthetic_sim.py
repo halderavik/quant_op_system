@@ -173,6 +173,11 @@ def _interview(
     index = 0
     while index < len(specs):
         spec = specs[index]
+        if _tracking(spec):
+            # Reason: Live quality's hidden questions and in-survey bot check are filled by the
+            # tracker script in a real browser; simulated respondents are people, so they stay blank.
+            index += 1
+            continue
         shown = _shown(spec, facts, warned)
         if spec.kind == "goto" and shown:
             if index in jumps or spec.target not in index_of:
@@ -346,13 +351,28 @@ def _triangular_cdf(x: float, low: float, high: float, mode: float) -> float:
     return 1 - (high - x) ** 2 / ((high - low) * (high - mode)) if high > mode else 1.0
 
 
+def _tracking(spec: Spec) -> bool:
+    """A Live quality element (QOS_*): tracker fields, the privacy notice, or the bot check."""
+    return (spec.label or "").upper().startswith("QOS_")
+
+
 def _shown(spec: Spec, facts: dict[str, Any], warned: set[str]) -> bool:
-    """Evaluate a step's condition. A condition the evaluator cannot read counts as shown."""
+    """Evaluate a step's condition.
+
+    A question whose condition can't be read is shown to everyone. A terminate whose
+    condition can't be read doesn't fire: ending every respondent there would stop the
+    whole sample.
+    """
     if not spec.cond:
         return True
     try:
         return condition_holds(spec.cond, facts)
     except ConditionError:
+        if spec.kind == "term":
+            warned.add(
+                f"{spec.label}: the terminate condition {spec.cond} could not be read, so it never fired."
+            )
+            return False
         warned.add(
             f"{spec.label}: the condition {spec.cond} could not be read, so everyone was shown it."
         )

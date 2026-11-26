@@ -65,13 +65,15 @@ def test_a_fixed_loop_holds_its_questions_and_replaces_the_placeholder() -> None
     xml = _xml(_doc(q5, q6, q7))
     loop = re.search(r'<loop label="L_Q5"[^>]*>.*?</loop>', xml, re.S).group(0)
     assert 'vars="item"' in loop and 'randomizeChildren="1"' in loop
-    assert 'label="Q5"' in loop and 'label="Q6"' in loop and 'label="Q7"' not in loop
+    # Decipher copies the body once per item, so looped labels carry the item (Q5_1, Q5_2).
+    assert 'label="Q5_[loopvar: label]"' in loop and 'label="Q6_[loopvar: label]"' in loop
+    assert 'label="Q7"' not in loop and 'label="Q7"' in xml
     assert "How often do you buy [loopvar: item]?" in loop
     assert re.findall(r'<looprow label="(\d)">\s*<loopvar name="item">(\w+)</loopvar>', loop) == [
         ("1", "Coffee"),
         ("2", "Tea"),
     ]
-    assert xml.count('label="Q6"') == 1  # not emitted again outside the loop
+    assert xml.count('label="Q6_[loopvar: label]"') == 1 and 'label="Q6"' not in xml
 
 
 def test_a_loop_over_chosen_answers_skips_the_extras() -> None:
@@ -263,3 +265,109 @@ def test_loop_items_with_repeated_codes_are_numbered_by_position() -> None:
     assert program.validation_status != "failed", program.issues
     assert re.findall(r'<looprow label="(\d)">', program.xml) == ["1", "2", "3"]
     assert any("repeat codes" in w for w in program.warnings)
+
+
+def test_conditions_inside_a_loop_use_the_looped_label() -> None:
+    from app.schemas.expression import Comparison
+
+    q5 = Question(
+        id="Q5",
+        type="single_select",
+        text="Do you buy [CAT]?",
+        options=[Option(code=1, label="Yes"), Option(code=2, label="No")],
+        programming=ProgrammingSpec(
+            loop=LoopSpec(
+                questions=["Q6"],
+                items=[Option(code=1, label="Coffee"), Option(code=2, label="Tea")],
+                placeholder="[CAT]",
+            )
+        ),
+    )
+    q6 = Question(
+        id="Q6",
+        type="text",
+        text="Why do you buy [CAT]?",
+        display_if=Comparison(op="eq", ref="Q5", value=1),
+    )
+    program = compile_decipher(_doc(q5, q6))
+    assert program.validation_status != "failed", program.issues
+    assert 'cond="Q5_[loopvar: label].r1"' in program.xml
+    labels = {item.question_id: item.label for item in program.items}
+    assert labels["Q6"] == "Q6_[loopvar: label]"
+
+
+def test_the_xml_check_catches_a_plain_label_inside_a_loop() -> None:
+    from app.engines.decipher import _xml_issues
+
+    xml = (
+        '<survey><loop label="L1" vars="item"><block label="B1">'
+        '<radio label="Q6"><title>x</title><row label="r1">a</row></radio></block>'
+        '<looprow label="1"><loopvar name="item">A</loopvar></looprow></loop></survey>'
+    )
+    assert any("Q6 is inside loop L1" in issue for issue in _xml_issues(xml, []))
+
+
+def test_a_dont_know_column_beside_a_numbered_scale_gives_every_column_a_value() -> None:
+    from app.engines.decipher_expr import col_labels
+
+    scale = [Option(code=i, label=str(i)) for i in range(1, 6)] + [Option(code=99, label="Don't know")]
+    labels = col_labels(scale)
+    assert labels["1"] == ("c1", "1") and labels["5"] == ("c5", "5") and labels["99"] == ("c99", "99")
+    plain = col_labels([Option(code=i, label=str(i)) for i in range(1, 6)])
+    assert all(value is None for _, value in plain.values())  # house style: c1..c5 need no value
+
+
+def test_the_xml_check_catches_rows_with_only_some_values() -> None:
+    from app.engines.decipher import _xml_issues
+
+    xml = (
+        '<survey><radio label="Q1"><title>x</title><col label="c1">a</col>'
+        '<col label="c99" value="99">b</col><row label="r1">r</row></radio></survey>'
+    )
+    assert any("some cols have a value" in issue for issue in _xml_issues(xml, []))
+
+
+def test_a_grid_row_named_by_a_code_in_its_wording_gets_its_position_label() -> None:
+    trips = Question(
+        id="Q6",
+        type="matrix",
+        text="Trips to the US each holiday season",
+        matrix_items=["2024 holiday season", "2025 holiday season", "2026 holiday season"],
+        options=[Option(code=0, label="No trips"), Option(code=1, label="1 trip")],
+    )
+    bought = Question.model_validate(
+        {
+            "id": "Q7",
+            "type": "single_select",
+            "text": "Did you buy alcohol there?",
+            "options": [{"code": 1, "label": "Yes"}, {"code": 2, "label": "No"}],
+            "display_if": {
+                "kind": "bool",
+                "op": "or",
+                "args": [
+                    {"kind": "cmp", "op": "eq", "ref": "Q6", "value": 1, "row": 2024},
+                    {"kind": "cmp", "op": "eq", "ref": "Q6", "value": 1, "row": 2},
+                ],
+            },
+        }
+    )
+    xml = _xml(_doc(trips, bought))
+    # Reason: the questionnaire named the 2024 row by its year; the grid's rows are r1..r3.
+    assert "Q6.r1.c1 or Q6.r2.c1" in xml
+    assert "r2024" not in xml
+
+
+def test_the_xml_check_catches_a_condition_on_a_row_that_does_not_exist() -> None:
+    from app.engines.decipher import _xml_issues
+
+    xml = (
+        '<survey><radio label="Q6"><title>x</title><col label="c1">a</col>'
+        '<row label="r1">2024</row><row label="r2">2025</row></radio>'
+        '<radio label="Q7" cond="Q6.r2024.c1 or Q6.r2.c1"><title>y</title>'
+        '<row label="r1">Yes</row></radio>'
+        '<exec>if Q6.r1.c9: pass</exec></survey>'
+    )
+    issues = _xml_issues(xml, [])
+    assert any("Q6.r2024" in issue for issue in issues)
+    assert any("Q6.c9" in issue for issue in issues)
+    assert not any("Q6.r2 " in issue or "Q6.r1 " in issue for issue in issues)

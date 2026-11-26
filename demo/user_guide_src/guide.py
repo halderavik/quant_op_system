@@ -282,7 +282,7 @@ story += [
         [
             "<b>New project.</b> Type a name and press + to create a project.",
             "<b>Hide projects panel</b> gives the chat and workspace more room. <b>Show projects panel</b>, at the top left of the chat, brings it back.",
-            "<b>Dataset.</b> The active dataset's size. Uploading a new .sav, cleaning or weighting can make a new version.",
+            "<b>Dataset menu.</b> The dataset that tables, analysis and reports use, with where it came from (Synthetic, Decipher pull or Uploaded), its rows and variables. Choose another one here; uploading a .sav, a Decipher pull, cleaning or weighting adds one.",
             "<b>Variables.</b> Search the dataset's variables by name or label, to find the right one for a request.",
             "<b>Quality dashboard:</b> live bot and fraud results across all your tracked surveys (Part 3).",
             "<b>Connectors:</b> Google Drive, Slack, Microsoft 365 or any MCP server (Part 7). The badge shows how many are on.",
@@ -333,7 +333,7 @@ story += [
     *steps(
         [
             "<b>From a brief:</b> paste the brief into the chat, or attach it. The questionnaire agent drafts screeners, the brand funnel, grids, NPS and open ends, mapped to each objective. A validator checks every skip and terminate before the draft is saved.",
-            "<b>From a client's file:</b> attach the Word, PDF or text questionnaire and type <i>Use this questionnaire</i>. It's imported exactly as written: every question, answer and instruction is checked word for word against the file. Each question needs an id such as S1 or Q3a.",
+            "<b>From a client's file:</b> attach the Word, PDF or text questionnaire and type <i>Use this questionnaire</i>. It's imported exactly as written: every question, answer and instruction is checked word for word against the file. Each question needs an id: S1 or Q3a in the text, a \"QID\" or \"Q Name\" table row, an id alone in a table cell, or plain 1., 2., 3. numbering.",
         ]
     ),
     Spacer(1, 4),
@@ -461,8 +461,8 @@ PART3 = chapter(
         "synthetic",
         "Synthetic respondents",
         [
-            "<b>SPSS .sav download.</b> The data also becomes the project's active dataset, so tables and analysis work straight away.",
-            "<b>Completes, screen-outs, incidence and variables.</b> Respondents walk the programmed survey's routing, terminates and quotas.",
+            "<b>SPSS .sav download.</b> The data also becomes the project's active dataset, listed as Synthetic in the dataset menu, so tables and analysis work straight away.",
+            "<b>Completes, screen-outs, incidence and variables.</b> Respondents walk the programmed survey's routing, terminates and quotas, and each loop once per item (Q10_1, Q10_2…).",
             "<b>Personas</b> and the traits that link answers, such as people who like a brand rating it higher everywhere. Quotas show target against achieved.",
         ],
         crop=0.8,
@@ -664,7 +664,7 @@ PART5 = chapter(
         "report_plan",
         "The report plan",
         [
-            "<b>Stage:</b> drafted from the questionnaire, then fitted to the data, with the sample, weight and cleaning facts.",
+            "<b>Stage:</b> drafted from the questionnaire, then fitted to the data, with the sample, weight and cleaning facts, and which dataset it was fitted to. If the project has since switched dataset, a note says so; Update with data or Generate report refits it.",
             "<b>Skip data cleaning,</b> ticked by default for synthetic data.",
             "<b>Update with data</b> fits each slide to the real variables and bases.",
             "<b>Generate report</b> builds the deck.",
@@ -676,7 +676,7 @@ PART5 = chapter(
         "report",
         "The client deck",
         [
-            "<b>PowerPoint</b> download. Charts are native PowerPoint charts, so Edit Data works on each one.",
+            "<b>PowerPoint</b> download. Charts are native PowerPoint charts, so Edit Data works on each one. A deck from synthetic data says so on the title slide, the approach slide and every chart's base note.",
             "<b>The slides,</b> listed with their headlines and bullets. Headlines are written only from computed results; a sentence quoting a number the slide didn't compute is dropped.",
         ],
         crop=0.75,
@@ -862,7 +862,7 @@ PART8 = chapter(
             "<b>Edits make versions.</b> Saving makes a new version, and outputs built on the old one are marked Stale.",
             "<b>Plain words or question numbers.</b> Requests can name questions by meaning (\"likelihood to recommend\") or by number (Q18). If it's unclear which you mean, it asks.",
             "<b>Your data stays protected.</b> Models see the questionnaire, variable labels and aggregated results, not respondent rows.",
-            "<b>What isn't built:</b> MaxDiff and conjoint are refused rather than approximated, and Decipher loops and quotas are left as programmer to-dos.",
+            "<b>What isn't built:</b> MaxDiff and conjoint are refused rather than approximated, and Decipher quotas are left as programmer to-dos.",
         ]
     ),
 ]

@@ -132,6 +132,51 @@ export async function getDataset(datasetId: string) {
   );
 }
 
+export type DatasetSource = "synthetic" | "decipher" | "upload";
+
+export type DatasetEntry = {
+  id: string;
+  source: DatasetSource;
+  label: string;
+  filename: string | null;
+  rows: number;
+  variables: number;
+  version: number;
+  created_at: string | null;
+  active: boolean;
+};
+
+export async function listDatasets(projectId: string): Promise<DatasetEntry[]> {
+  return parse(await fetch(`/api/projects/${projectId}/datasets`));
+}
+
+export async function chooseDataset(
+  projectId: string,
+  datasetId: string,
+): Promise<{ dataset: DatasetEntry; summary: string }> {
+  return parse(
+    await fetch(`/api/projects/${projectId}/datasets/active`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataset_id: datasetId }),
+    }),
+  );
+}
+
+/** "Synthetic · 500 rows · Nov 24, 12:12", the way the dataset picker lists one. */
+export function datasetOptionLabel(entry: DatasetEntry): string {
+  const when = entry.created_at
+    ? new Date(entry.created_at).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "";
+  const rows = `${entry.rows.toLocaleString()} ${entry.rows === 1 ? "row" : "rows"}`;
+  return [entry.label, rows, when].filter(Boolean).join(" · ");
+}
+
 export function downloadUrl(fileId: string): string {
   return `/api/files/${fileId}/download`;
 }

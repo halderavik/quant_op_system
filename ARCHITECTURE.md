@@ -84,7 +84,7 @@ flowchart TB
     subgraph api["api/ HTTP routes"]
         routes["routes.py<br/>projects, chat, tasks, artifacts, files, SSE"]
         r_lib["routes_library<br/>datasets, downloads"]
-        r_more["routes_sample, routes_live_quality, routes_field,<br/>routes_weighting, routes_todos, routes_tracking,<br/>routes_translation, routes_segmentation, routes_business,<br/>routes_connectors, routes_learning, routes_jobs"]
+        r_more["routes_datasets, routes_sample, routes_live_quality, routes_field,<br/>routes_weighting, routes_todos, routes_tracking,<br/>routes_translation, routes_segmentation, routes_business,<br/>routes_connectors, routes_learning, routes_jobs"]
     end
 
     subgraph agents["agents/ model-facing logic"]
@@ -92,11 +92,12 @@ flowchart TB
         router["router.py + intent.py<br/>request to intent contract"]
         resolver["variable_resolver.py<br/>plain words to columns"]
         sdk["sdk.py run_structured<br/>provider routing, backup, cache"]
+        missing["missing_roles.py<br/>says what a request names that the data lacks"]
         specialists["specialists<br/>questionnaire, analysis planner and coder,<br/>coding, synthetic, cleaning, report planner and writer,<br/>weighting research, connector agent"]
     end
 
     subgraph services["services/ use cases"]
-        svc["questionnaire_import, decipher_program, program_review,<br/>programmer_todos, logic_qa_run, xml_compare,<br/>sample_quote, synthetic_run, live_quality, field_monitor, decipher_data,<br/>cleaning_run, weighting_run, tabspec_run, execute, analysis_run,<br/>coding_run, autocode_run, report_plan_run, report_run,<br/>tracking, translation, segmentation_run, proposal_run, signoff, data_delivery"]
+        svc["questionnaire_import, decipher_program, program_review,<br/>programmer_todos, logic_qa_run, xml_compare,<br/>sample_quote, synthetic_run, live_quality, field_monitor, decipher_data,<br/>cleaning_run, weighting_run, datasets, tabspec_run, execute, analysis_run,<br/>coding_run, autocode_run, report_plan_run, report_run,<br/>tracking, translation, segmentation_run, proposal_run, signoff, data_delivery"]
     end
 
     subgraph engines["engines/ deterministic code, no model calls"]
@@ -328,6 +329,8 @@ The **Study tools** workspace tab holds three tools. The Decipher viewer has a f
 
 SQLite (WAL mode) holds the records; files hold the content. Respondent data is stored as Parquet snapshots, and each change (cleaning, weighting, synthetic data) writes a new dataset version and makes it active.
 
+`projects.active_dataset_id` names the dataset that crosstabs, tab books, analysis and reports use. `services/datasets.py` lists a project's datasets with their source, worked out from the stored file name: `synthetic-data.sav` is **Synthetic**, `decipher-…` is a **Decipher pull**, anything else is **Uploaded**. The dataset menu under the project name calls `GET /projects/{id}/datasets` and `PUT /projects/{id}/datasets/active`; a dataset from another project is refused. A Decipher pull becomes active only when there is none yet or the active one is an earlier pull. The report plan stores the `dataset_id` it was fitted to, so the editor can warn when the active dataset has changed, and `report_run` labels a deck from synthetic data on its title slide, approach slide and every chart's base note.
+
 ```mermaid
 erDiagram
     projects ||--o{ conversations : has
@@ -425,6 +428,10 @@ flowchart LR
 
 ## 8. Integrations
 
+### Word questionnaires
+
+`engines/docx_questionnaire.py` renders the Word file as text (tables as `| cell |` rows, red text marked) and finds the question ids: written ids (S1, Q3a, CAT11_US), "QID" or "Q Name" table rows, an id alone in a one-cell row, or plain 1., 2., 3. numbering, which is rewritten as Q1, Q2 (a restart at 1 under a short heading takes its initial, so "Classification" gives C1). `services/questionnaire_import.py` splits the text at those ids, has the model copy each part (`SectionImport`), and checks every word against the file (`check_exact`). A part whose model answer fails schema validation is split in half at a question and read again. `schemas/expression.Comparison` reads a grid row written into a reference ("Q2.2", "Q2.r2") as question plus row.
+
 ### Decipher
 
 ```mermaid
@@ -461,11 +468,19 @@ Some programming conventions are applied in code, not left to the planner:
   - A question whose own answers are only None, Don't know or Other gets the source list first, followed by its own answers.
   - The source comes from the plan, or from a note such as "[Same list as X]", "[PIPE IN … from X]" or "[SHOW X LIST]".
   - When the source is a grid, its rows are copied, numbered by position.
-- **Scale columns:** a Don't know or N/A point coded apart from the scale (97, 98, or 9 after a 5-point scale) is labelled by its code (`c97`), and only the scale points are numbered.
+- **Scale columns:** a Don't know or N/A point coded apart from the scale (97, 98, or 9 after a 5-point scale) is labelled by its code (`c97`), and only the scale points are numbered. A scale written high to low is labelled by code (`c5` has value 5), as in our programmers' recent surveys.
+- **Horizontal scales** (`decipher_expr.horizontal_scale`): a single choice of 3–12 answers whose Word excerpt lays every answer across one table row is programmed as `<col>`s, and its terminates and conditions use the column labels.
+- **Instructions in the wording** (`decipher_markup.split_instruction`): a trailing "(Please select one.)" or "Select all that apply." becomes the `<comment>` when the question has no instruction of its own.
+- **ZIP codes** asked as a number become a `zip5` text box, so leading zeros survive.
+- **Labels** (`decipher_expr.safe_label`): a leading underscore is dropped ("_HID_FLAG" is `HID_FLAG`); only a leading digit gets the `Q_` prefix. The importer renames such derived variables, and every reference to them, when it merges the file's parts.
+- **Conditions on a later question** (`decipher_markup.later_refs`): a show-if that names a question asked after this one would never be true, so it is left off and the question gets a to-do to confirm its base.
+- **Always-shown extras:** when a question copies another's list with `rowCond`, its own None / Not sure answers that the source lacks are added as `or row.label in [...]`, so they always show. Their codes follow the copied list when the file didn't give codes.
+- **Column notes:** a "not shown to respondents" note that sits in a table header (a row with four or more cells) hides that column, not the question.
 - **Grids with repeated codes** (either/or pairs coded 1, 2 each) get position-numbered columns and a warning, so the XML stays valid.
 - **Derived variables:**
   - A variable computed after another derived variable is emitted right behind it.
   - A variable whose conditions fail the logic check keeps its codes; only the conditions become a to-do.
+  - A **first** variable (`compute.kind = "first"`) takes the answer of the first source question answered, such as age from S1, T1 or B1.
   - A **count** variable (`compute.kind = "count"`) counts the answers chosen across its source questions, or the number rows above zero. A base such as "ask if 2 or more routes" then compares it with `>= 2`.
   - When a fix needs a variable the questionnaire only describes in words, the planner may define it during a fix round (`merge_derived`). A fix never replaces a variable that already has values.
 
@@ -502,7 +517,7 @@ The Decipher survey viewer has three tabs: **Overview**, **To-dos** and **Compar
   - **Fix with AI** plans the chosen questions again with their to-dos as problems, then has the reviewer check those questions. Whatever is still found stays a to-do, and to-dos that weren't chosen are kept. The chosen to-dos are saved in `programming.requested` and shown to the reviewer as "requested by the person", so from then on they count as instructions rather than as going beyond the questionnaire.
   - Each action saves a new questionnaire version and rebuilds the XML without uploading. XML programmed elsewhere and uploaded here is never replaced.
 - **Compare XML** (`services/xml_compare.py`, `POST /projects/{id}/decipher/compare`):
-  - Lines up each question of the generated XML with a pasted or chosen reference XML, using the benchmark's `compare_questionnaire` checks.
+  - Lines up each question of the generated XML with a pasted or chosen reference XML, using the benchmark's `compare_questionnaire` checks. A reference may be a survey body without its `<survey>` element; `<insert source=…>` lists are expanded, and text held in a resource file (`${res.…}`) is not scored.
   - Shows both XMLs as written, side by side, with a line diff.
   - The reference is used for that one comparison and is never stored.
 
@@ -548,7 +563,7 @@ The connector agent picks tools from connected MCP servers: Google Drive (offici
 | Tab book cover note | Written from the settings actually used, so the note and the letters agree | `engines/tabbook_excel.py` |
 | Weighting | Rim weighting (raking) with weight caps (default 0.3–3); respondents with no category keep their own share; efficiency, effective base and design effect reported | `engines/weighting.py` |
 | Census targets | Model web search; each reference checked against pages the search opened; targets show their arithmetic and stay editable | `agents/weighting_research.py`, `services/weighting_run.py` |
-| Synthetic data | The model writes personas and answer patterns; Python draws every respondent, walks routing and enforces quotas | `engines/synthetic_sim.py` |
+| Synthetic data | The model writes personas and answer patterns; Python draws every respondent, walks routing and enforces quotas. Loops are expanded once per item (`Q10_1`, `Q10_2`…, with the item's condition), Live quality `QOS_*` elements are left blank, and a terminate whose condition can't be read never fires | `engines/synthetic_sim.py`, `engines/synthetic_survey.py` |
 | Report text | Sentences that quote a number not in the computed results are dropped | `agents/report_writer.py`, validator |
 
 ---
@@ -589,7 +604,7 @@ Configuration lives in `backend/.env` (copy `.env.example`). Only `OPENAI_API_KE
 - **MaxDiff and conjoint** raise `unsupported_method` rather than being approximated.
 - **Decipher quotas** are left as programmer to-dos. Loops are programmed (see the Logic test limit below).
 - **Fieldwork:** scheduled pulls run only while the backend is running, and pull every respondent each time rather than only new ones. Decipher's quota response doesn't always carry cell limits, so targets for Decipher cells may need entering on the tab. The first-completes check shows in the app only; it isn't sent to Slack or email. Some surveys that Decipher can't export (it answers HTTP 500) show that error rather than data.
-- **Logic test:** it simulates the XML locally rather than driving Decipher's own test link, doesn't run exec code, doesn't simulate select-all grids cell by cell, and doesn't go inside loops (looped questions are listed as not checked; the survey preview and synthetic data also treat a loop as one step).
+- **Logic test:** it simulates the XML locally rather than driving Decipher's own test link, doesn't run exec code, doesn't simulate select-all grids cell by cell, and doesn't go inside loops (looped questions are listed as not checked; the survey preview also treats a loop as one step). Synthetic data does expand loops.
 - **Languages:** each language builds as its own survey XML; a single Decipher survey holding several languages is not generated.
 - **Segmentation** is K-means on complete cases, unweighted.
 - **Sandbox fallback:** without Docker, generated scripts run in a labelled subprocess, which is not a secure sandbox.

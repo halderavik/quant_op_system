@@ -21,6 +21,9 @@ def safe_label(raw: str, used: set[str]) -> str:
         A label that starts with a letter and is not in ``used``.
     """
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", raw)
+    # "_HID_FLAG" is HID_FLAG; only a leading digit needs the Q_ prefix.
+    if not _LABEL.match(cleaned) and _LABEL.match(cleaned.lstrip("_")):
+        cleaned = cleaned.lstrip("_")
     if not _LABEL.match(cleaned):
         cleaned = f"Q_{cleaned}".strip("_") or "Q_item"
     candidate = cleaned
@@ -30,6 +33,56 @@ def safe_label(raw: str, used: set[str]) -> str:
         number += 1
     used.add(candidate)
     return candidate
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def horizontal_scale(question: Question) -> bool:
+    """Whether a single choice is laid out across one table row in the file.
+
+    Programmers show such a scale ("| 1=Very unlikely | 2 | 3 | 4 | 5=Very likely |")
+    as columns rather than rows.
+
+    Args:
+        question: Question with its ``source_excerpt``.
+
+    Returns:
+        True for a single choice with 3 to 12 answers that one table row of the
+        excerpt lists in order, cell by cell.
+    """
+    spec = question.programming
+    if (
+        question.type not in {"single_select", "rating"}
+        or question.matrix_items
+        or not 3 <= len(question.options) <= 12
+        or not question.source_excerpt
+        or any(option.open_text for option in question.options)
+        or question.randomize_options
+        or (
+            spec is not None
+            and (
+                spec.dropdown
+                or spec.noanswer_codes
+                or spec.option_conditions
+            )
+        )
+    ):
+        return False
+    labels = [_plain(option.label) for option in question.options]
+    if not all(labels):
+        return False
+    for line in question.source_excerpt.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [_plain(cell) for cell in line.strip().strip("|").split("|")]
+        cells = [cell for cell in cells if cell]
+        if len(cells) == len(labels) and all(
+            label in cell for label, cell in zip(labels, cells, strict=True)
+        ):
+            return True
+    return False
 
 
 def punch_maps(
@@ -58,6 +111,10 @@ def punch_maps(
                 rows[question.id] = {
                     code: "ch" + label[1:] for code, label in rows[question.id].items()
                 }
+            elif horizontal_scale(question):
+                rows[question.id] = {
+                    code: "c" + label[1:] for code, label in rows[question.id].items()
+                }
             cols[question.id] = {}
     for variable in document.derived_variables:
         if variable.values and variable.id not in rows:
@@ -70,8 +127,8 @@ def col_labels(options: list) -> dict[str, tuple[str, str | None]]:
     """Scale column labels and values, as Decipher programmers write them.
 
     Ascending whole-number codes name the columns (c0 ... c10) and need no value;
-    other codes keep position labels (c1 ... c5) with the code as the value, as in
-    a 5-to-1 agreement scale. A Don't know or Not applicable point coded apart from
+    a scale in another order, such as 5-to-1 agreement, is also named after its codes
+    (c5 ... c1) with the code as the value; negative codes keep position labels. A Don't know or Not applicable point coded apart from
     the scale (97, 98, or 9 after a 5-point scale) is named after its code (c97),
     and only the scale points are numbered.
 
@@ -94,10 +151,19 @@ def col_labels(options: list) -> dict[str, tuple[str, str | None]]:
     labels: dict[str, tuple[str, str | None]] = {}
     if values == sorted(values) and min(values, default=0) >= 0:
         labels.update({code: (f"c{int(code)}", None) for code in scale})
+    elif min(values, default=0) >= 0:
+        # Reason: a 5-to-1 scale is named after its codes (c5 has value 5), as current
+        # programmers write it, so a column label always means the same answer.
+        labels.update({code: (f"c{int(code)}", code) for code in scale})
     else:
         labels.update({code: (f"c{index}", code) for index, code in enumerate(scale, start=1)})
     for code in apart:
         labels[code] = (f"c{int(code)}", code)
+    if any(value is not None for _, value in labels.values()):
+        # Reason: Decipher rejects columns where only some carry a value ("Element does not
+        # have a value assigned but some of the other elements of this type do"). With a
+        # Don't know coded 99 beside c1..c5, programmers give every column its code.
+        labels = {code: (label, value or code) for code, (label, value) in labels.items()}
     return {code: labels[code] for code in codes}
 
 
@@ -151,6 +217,34 @@ def grid_row_labels(question: Question, questions: dict[str, Question]) -> dict[
         taken.add(label)
         labels[str(index)] = label
     return labels
+
+
+def grid_row(question: Question, rows: dict[str, str], row: object) -> str:
+    """The Decipher row label for a grid row a condition names.
+
+    Conditions usually name a grid row by position ("row 2"). Some questionnaires
+    name it by a code in the row's wording instead, such as "Q6 row 2024" for the
+    row "2024 holiday season"; the grid's rows are still r1, r2, r3, and writing
+    ``Q6.r2024`` makes Decipher fail when the respondent reaches that question.
+
+    Args:
+        question: Grid question.
+        rows: Row position to row label.
+        row: Row the condition names.
+
+    Returns:
+        Row label such as r2.
+    """
+    key = str(row)
+    if key in rows:
+        return rows[key]
+    word = re.compile(rf"(?<![\w.]){re.escape(key)}(?![\w.])")
+    found = [
+        rows.get(str(index), f"r{index}")
+        for index, item in enumerate(question.matrix_items, start=1)
+        if word.search(item)
+    ]
+    return found[0] if len(found) == 1 else f"r{key}"
 
 
 def piped_row_labels(question: Question, questions: dict[str, Question]) -> dict[str, str]:
@@ -401,6 +495,9 @@ def _ref_comparison(
     def side(label: str, ref: str, row: object) -> str:
         if row is None:
             return f"{label}.ival"
+        source = questions.get(ref)
+        if source is not None and source.type in {"grid", "matrix"}:
+            return f"{label}.{grid_row(source, rows.get(ref, {}), row)}.ival"
         return f"{label}.{rows.get(ref, {}).get(str(row), f'r{row}')}.ival"
 
     op = _COMPARE.get(expr.op) or {"eq": "==", "ne": "!="}.get(expr.op, "==")
@@ -430,7 +527,7 @@ def _row_comparison(
         Decipher condition text.
     """
     if question.type in {"grid", "matrix"}:
-        row = rows.get(str(expr.row), f"r{expr.row}")
+        row = grid_row(question, rows, expr.row)
         if expr.op == "answered":
             return f"{name}.{row}.any"
         if expr.op == "not_answered":

@@ -286,3 +286,67 @@ def test_shared_trait_links_answers_and_personas_fit_quota_cells() -> None:
     older = frame[frame["S3"] >= 50]
     assert (older["SYN_PERSONA"] == "Older").mean() > 0.9
     assert abs((frame["SYN_PERSONA"] == "Older").mean() - 0.5) < 0.1
+
+
+def test_live_quality_tracking_does_not_end_synthetic_respondents() -> None:
+    """The bot check's terminate reads QOS_EARLY.val.strip(); simulated people never trip it."""
+    from app.engines.decipher_tracking import add_tracking
+
+    document = Questionnaire(
+        id="t",
+        title="Tracked",
+        questions=[
+            Question(
+                id=f"Q{i}",
+                type="single_select",
+                text=f"Question {i}?",
+                options=[Option(code=1, label="Yes"), Option(code=2, label="No")],
+            )
+            for i in range(1, 5)
+        ],
+    )
+    program = compile_decipher(document)
+    xml = add_tracking(
+        program.xml,
+        "Synthetic-Tracked",
+        "https://example.test/api/v1",
+        rules={"terminate": True, "after_page": 1, "privacy_text": "We record how you answer."},
+    )
+    assert "QOS_bot_term" in xml
+    specs = parse_survey(xml, [item.model_dump() for item in program.items])
+    simulation = simulate(specs, [], [], {}, 50, seed=7)
+    assert len(simulation.respondents) == 50
+    assert all(not any(name.startswith("QOS_") for name in person.values) for person in simulation.respondents)
+
+
+def test_loops_are_simulated_once_per_item_with_decipher_names() -> None:
+    """A looped question becomes Q4_1, Q4_2..., asked only for the items chosen at Q3."""
+    from app.schemas.questionnaire import LoopSpec, ProgrammingSpec
+
+    brands = [Option(code=1, label="Alpha"), Option(code=2, label="Beta")]
+    document = Questionnaire(
+        id="t",
+        title="Loop",
+        questions=[
+            Question(id="Q3", type="multi_select", text="Which brands do you own?", options=brands),
+            Question(
+                id="Q4",
+                type="single_select",
+                text="How likely are you to recommend [BRAND]?",
+                options=[Option(code=i, label=str(i)) for i in range(0, 11)],
+                programming=ProgrammingSpec(loop=LoopSpec(source="Q3", placeholder="[BRAND]")),
+            ),
+        ],
+    )
+    program = compile_decipher(document)
+    specs = parse_survey(program.xml, [item.model_dump() for item in program.items])
+    looped = {spec.label: spec for spec in specs if spec.label.startswith("Q4_")}
+    assert set(looped) == {"Q4_1", "Q4_2"}
+    assert looped["Q4_1"].title == "How likely are you to recommend Alpha?"
+    assert looped["Q4_2"].cond == "(Q3.r2)" and looped["Q4_1"].names == ["Q4_1"]
+    assert [row.code for row in looped["Q4_1"].rows][:3] == ["0", "1", "2"]
+    simulation = simulate(specs, [], [], {}, 40, seed=2)
+    for person in simulation.respondents:
+        for item in ("1", "2"):
+            owns = person.values.get(f"Q3r{item}") == 1
+            assert (f"Q4_{item}" in person.values) == owns

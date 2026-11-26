@@ -321,7 +321,7 @@ story += [
         "Draft a new questionnaire from a brief, or bring in one the client has already written.",
         [
             "Drafts screeners, funnel, image grids, NPS and open ends mapped to each research objective, and shows which questions answer which objective.",
-            "Imports a finished Word, PDF or text questionnaire <b>exactly as written</b>. Every question, answer and instruction is checked word for word against the file; anything that doesn't match is read again or reported, never quietly changed.",
+            "Imports a finished Word, PDF or text questionnaire <b>exactly as written</b>. Every question, answer and instruction is checked word for word against the file; anything that doesn't match is read again or reported, never quietly changed. Reads question ids in the text, in \"QID\" or \"Q Name\" table rows, or plain 1., 2., 3. numbering.",
             "<b>Show in the file</b> opens the passage each question came from, with its wording highlighted.",
             "Edit in the questionnaire editor or by chat. Export to Word or PDF with programming notes kept separate.",
             "<b>Languages:</b> translates what respondents see into each market's language, keeping brand names and piping as written. A reviewer edits and signs off each language; if the questionnaire changes, only the changed text is translated again.",
@@ -348,7 +348,8 @@ story += [
         [
             "<b>Fieldwork:</b> pulls the survey's data straight from Decipher on a schedule or on demand, reading only. Shows quota fill, incidence and interview length against what the proposal costed, and drop-off by question. A first-completes check runs automatically after the first 50 completes (or the number you choose), and completes load as the project dataset.",
             "Prolific quotes: audience, quota cells, eligibility, reward and total. Nothing is bought until a person confirms the total.",
-            "Synthetic respondents that walk the programmed survey's routing, terminates and quotas, with personas and linked attitudes, delivered as an SPSS file.",
+            "Synthetic respondents that walk the programmed survey's routing, terminates, quotas and loops, with personas and linked attitudes, delivered as an SPSS file.",
+            "A <b>dataset menu</b> lists the project's data by source (synthetic, Decipher pull, uploaded) and chooses the one tables, analysis and reports use.",
             "<b>Tracking studies:</b> start the next wave with the questionnaire, its planned logic, tab spec, weighting and report plan already in place, and see which questionnaire changes break the trend.",
         ],
     ),
@@ -410,6 +411,7 @@ story += [
         [
             "The report plan follows the study's objectives: who we spoke to, one chapter per objective, drivers, takeaways. Each slide lists its questions, banner, statistic and base, and is fully editable.",
             "Generates a PowerPoint with native, editable charts and tables. Headlines are written from computed results only.",
+            "The plan shows which dataset it was fitted to and warns when the project switches to another. A deck from synthetic data says so on its title slide and every chart's base note.",
         ],
     ),
     stage_card(
@@ -518,15 +520,18 @@ story += [
     Spacer(1, 4),
     tiles(
         [
-            ("14", "client questionnaires in the benchmark, kept private and out of the codebase"),
-            ("85.7%", "of checks matched on the first set of 7 surveys (November 2026)"),
-            ("84.9%", "on the 3 newest surveys, up from 79.3% when first measured"),
+            ("24", "client questionnaires in the benchmark, kept private and out of the codebase"),
+            ("89.2%", "of checks matched on the newest set of 10 surveys (25 November 2026)"),
+            ("85.7%", "on the first set of 7 surveys; a second set of 4 matched 89.8%"),
         ]
     ),
     Spacer(1, 8),
     Paragraph(
-        "A second set of 4 surveys matched 89.8% when last measured. New questionnaires feed this loop too. In "
-        "November, the 3 newest surveys surfaced new layouts and patterns, such as question ids written as \"BM1.\", "
+        "New questionnaires feed this loop too. When the newest set of 10 arrived, only 4 could be imported; the "
+        "others used layouts the importer hadn't seen (question names in a table row, plain 1, 2, 3 numbering). All 10 "
+        "now import and program. Most of the remaining gap is the programmer departing from the Word file, such as "
+        "recoding Other to 98 or fixing a typo in a condition, so the target is to follow the file exactly and flag "
+        "what's unclear. Earlier, the 3 newest surveys of the first set surfaced patterns such as question ids written as \"BM1.\", "
         "derived variables built from other derived variables, and lists described only in the notes (\"same list as "
         "Q1\"). Each was fixed, added to the tests, and re-measured. Across the 10 surveys of the first and newest "
         "sets, the to-dos left for a programmer fell from 880 to 670, as loops, autopunches and text checks were added.",

@@ -173,8 +173,10 @@ def _question(result: Similarity, ref: _Q, ours: _Q, respondents: list[dict[str,
         or {ref.tag, ours.tag} <= {"number", "float"}
     )
     result.add("Questions", ref.label, "type", same_tag, f"{ours.tag} instead of {ref.tag}")
-    ratio = _text_ratio(_title(ref.node), _title(ours.node))
-    result.add("Wording", ref.label, "question text", ratio >= 0.9, f"{ratio:.0%} similar")
+    title = ref.node.find("title")
+    if title is None or not _unseen(title):
+        ratio = _text_ratio(_title(ref.node), _title(ours.node))
+        result.add("Wording", ref.label, "question text", ratio >= 0.9, f"{ratio:.0%} similar")
     _rows_cols(result, "Questions", ref, ours)
     _behaviour(result, ref, ours)
     if ref.cond or ours.cond:
@@ -231,7 +233,7 @@ def _rows_cols(result: Similarity, area: str, ref: _Q, ours: _Q) -> None:
                 f"ours {[_value(our_map[k]) for k in our_map][:8]} vs reference {[_value(ref_map[k]) for k in ref_map][:8]}",
             )
         if area == "Questions":
-            common = [k for k in ref_map if k in our_map]
+            common = [k for k in ref_map if k in our_map and not _unseen(ref_map[k])]
             if common:
                 ratios = [_text_ratio(_text(ref_map[k]), _text(our_map[k])) for k in common]
                 low = [k for k, r in zip(common, ratios) if r < 0.9]
@@ -271,6 +273,9 @@ def _behaviour(result: Similarity, ref: _Q, ours: _Q) -> None:
             and mine[1] is None
             and (theirs[0] or "1") == (mine[0] or "1")
         ):
+            continue
+        if name == "exclusive rows" and "checkbox" not in {ref.tag, ours.tag}:
+            # Reason: a single choice is exclusive already; Decipher ignores the flag there.
             continue
         result.add(
             "Behaviour", ref.label, name, theirs == mine, f"ours {mine} vs reference {theirs}"
@@ -548,6 +553,18 @@ def _text(node: ET.Element) -> str:
     raw = re.sub(r"\$\{[^}]*\}|\[pipe:[^\]]*\]", " ", raw)
     raw = re.sub(r"<[^>]+>", " ", raw)
     return " ".join(raw.split()).lower()
+
+
+# ${res.Q5c7M}: text kept in a resource file that is not part of the survey XML.
+_RESOURCE = re.compile(r"\$\{\s*res\.\w+\s*\}")
+
+
+def _unseen(node: ET.Element) -> bool:
+    """Whether the reference's text is only resource placeholders, so its wording is unknown."""
+    raw = html.unescape("".join(node.itertext()))
+    return (
+        bool(_RESOURCE.search(raw)) and not re.sub(r"<[^>]+>", "", _RESOURCE.sub("", raw)).strip()
+    )
 
 
 def _title(node: ET.Element) -> str:

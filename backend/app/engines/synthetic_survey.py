@@ -93,10 +93,16 @@ def parse_survey(
         raise AppError(f"The survey XML is not well-formed ({exc}).", "bad_xml") from exc
     punches = _punches(items)
     by_label = _questions_by_label(items, questions or [])
-    specs = [_spec(node, punches.get(node.get("label") or "", {})) for node in _flatten(root)]
+    origin = _expand_loops(root)
+    specs = [
+        _spec(node, punches.get(origin.get(id(node), node.get("label") or ""), {}))
+        for node in _flatten(root)
+    ]
+    looped = {node.get("label") for node in root.iter() if id(node) in origin}
     for spec in specs:
         if spec.answered:
-            spec.names = _names(spec, by_label.get(spec.label))
+            # Reason: a looped copy (Q10_1) is named from its own label, not the questionnaire's.
+            spec.names = _names(spec, None if spec.label in looped else by_label.get(spec.label))
             spec.open_names = {
                 row.label: _safe(f"{spec.label}r{row.code}oe")
                 for row in spec.rows
@@ -107,6 +113,72 @@ def parse_survey(
         raise AppError("The survey XML has no questions to answer.", "bad_xml")
     _dedupe_names(specs)
     return specs
+
+
+_LOOPVAR = re.compile(r"\[loopvar:\s*(\w+)\s*\]")
+
+
+def _expand_loops(root: ET.Element) -> dict[int, str]:
+    """Replace each loop with one copy of its questions per item, as Decipher stores them.
+
+    A looped question labelled ``Q10_[loopvar: label]`` becomes ``Q10_1``, ``Q10_2``...
+    (a label without the loop variable gets ``_<item>`` added). Every ``[loopvar: x]``
+    in wording and conditions is filled in for the item, and the item's condition
+    (for example, only brands chosen at Q9) and the loop's own condition are added to
+    each copied question's condition.
+
+    Args:
+        root: Survey root, changed in place.
+
+    Returns:
+        The original label of every copied element, keyed by ``id()`` of the copy, so
+        answer codes can be looked up from the coverage report.
+    """
+    import copy
+
+    origin: dict[int, str] = {}
+    parents = {child: parent for parent in root.iter() for child in parent}
+    for loop in [node for node in root.iter("loop")]:
+        parent = parents.get(loop)
+        if parent is None:
+            continue
+        rows = [child for child in loop if child.tag == "looprow"]
+        body = [child for child in loop if child.tag not in {"looprow", "title", "comment"}]
+        copies: list[ET.Element] = []
+        for row in rows:
+            values = {"label": row.get("label") or ""}
+            for variable in row.findall("loopvar"):
+                values[variable.get("name") or ""] = (variable.text or "").strip()
+            guards = [cond for cond in (loop.get("cond"), row.get("cond")) if cond]
+            for element in body:
+                clone = copy.deepcopy(element)
+                for node, source in zip(clone.iter(), element.iter(), strict=True):
+                    _fill_loopvars(node, values)
+                    if node.tag in _ANSWERED and source.get("label"):
+                        origin[id(node)] = source.get("label")
+                        if node.get("label") == source.get("label"):
+                            node.set("label", f"{source.get('label')}_{values['label']}")
+                        if guards:
+                            own = node.get("cond")
+                            node.set("cond", " and ".join(f"({c})" for c in [*guards, *([own] if own else [])]))
+                copies.append(clone)
+        index = list(parent).index(loop)
+        parent.remove(loop)
+        for offset, clone in enumerate(copies):
+            parent.insert(index + offset, clone)
+    return origin
+
+
+def _fill_loopvars(node: ET.Element, values: dict[str, str]) -> None:
+    """Fill ``[loopvar: x]`` in one element's text, tail and attributes."""
+
+    def fill(text: str | None) -> str | None:
+        return _LOOPVAR.sub(lambda m: values.get(m.group(1), m.group(0)), text) if text else text
+
+    node.text = fill(node.text)
+    node.tail = fill(node.tail)
+    for key, value in list(node.attrib.items()):
+        node.set(key, fill(value) or "")
 
 
 def _mark_endings(specs: list[Spec]) -> None:

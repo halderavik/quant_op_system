@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from app.engines.decipher_expr import combined_condition, safe_label, translate
 from app.schemas.decipher import CoverageItem, Punch
+from app.schemas.expression import Comparison
 from app.schemas.questionnaire import Option, ProgrammingSpec, Question
 
 # Reason: Decipher's ss:, html:, and builder: attributes must be declared for the file
@@ -121,14 +122,23 @@ def _question_element(
                 "positive": f"{source}[row].ival gt 0",
             }[spec.row_condition.mode]
         )
+        own = _own_rows(question, build.questions.get(spec.row_condition.source), build)
+        if own and spec.row_condition.mode != "not_selected":
+            # Reason: answers the source list does not have (Not sure, None of these)
+            # are always shown; only the copied items follow the earlier answer.
+            row_cond = f"({row_cond}) or row.label in {own!r}"
         _check_piped_rows(question, build)
     _autofill(parent, tag, question, build)
+    later = later_refs(question, build)
+    # Reason: a condition on a question asked later is never true when this one is reached,
+    # so it would hide the question from everyone; ask it and leave the base to the programmer.
+    shown = question.model_copy(update={"display_if": None}) if later else question
     node = add_element(
         parent,
         tag,
         label=build.labels[question.id],
         optional="0" if question.required else "1",
-        cond="0" if spec.hidden else _with_piped_base(_condition(question, build), question, build),
+        cond="0" if spec.hidden else _with_piped_base(_condition(shown, build), question, build),
         shuffle=",".join(shuffle) or None,
         shuffleBy=shuffle_by,
         sortRows="asc,survey" if spec.sort_alphabetically else None,
@@ -137,6 +147,14 @@ def _question_element(
     )
     _titles(node, question, build)
     _validations(node, question, build)
+    if later:
+        note = (
+            f"the file asks this only when {', '.join(later)} is answered, but "
+            f"{'it comes' if len(later) == 1 else 'they come'} later in the survey. "
+            "Asked of everyone until the base is confirmed."
+        )
+        node.append(ET.Comment(f" PROGRAMMER TODO: {_comment_body(note)} "))
+        _warn(build, f"{question.id}: {note}")
     for note in spec.unresolved:
         node.append(ET.Comment(f" PROGRAMMER TODO: {_comment_body(note)} "))
         _warn(build, f"{question.id}: {note}")
@@ -161,15 +179,47 @@ def _titles(node: ET.Element, question: Question, build: "SurveyBuild | None" = 
         question: Question.
         build: Shared build state, for piping.
     """
-    title = add_element(node, "title", _piped(question.text, question, build))
+    text, instruction = split_instruction(question.text, question.instruction)
+    title = add_element(node, "title", _piped(text, question, build))
     for image in spec_of(question).images:
         name = image_file(image)
         ET.SubElement(title, "br")
         ET.SubElement(title, "img", {"src": f"[rel {name}]", "width": "auto"})
         if build is not None:
             _warn(build, f"{question.id}: upload {name} to the survey's static files ({image})")
-    if question.instruction:
-        add_element(node, "comment", _piped(question.instruction, question, build))
+    if instruction:
+        add_element(node, "comment", _piped(instruction, question, build))
+
+
+# "(Please select one.)", "Select all that apply.", "Please type your answer below."
+_TRAILING_INSTRUCTION = re.compile(
+    r"\s*(\(\s*(?:please\s+)?(?:select|choose|check|mark|tick|rank|enter|type|write)\b[^()]*\)|"
+    r"(?<=[?:])\s*(?:please\s+)?(?:select|choose|check|mark|tick)\s+(?:one|all|up\s+to|only|the|your)\b[^?]*)\s*$",
+    re.I,
+)
+
+
+def split_instruction(text: str, instruction: str | None) -> tuple[str, str | None]:
+    """Move a respondent instruction at the end of the wording to the instruction line.
+
+    Programmers show "(Please select one.)" or "Select all that apply." under the
+    question rather than in it. Nothing moves when the question already has an
+    instruction or the wording would be left empty.
+
+    Args:
+        text: Question wording.
+        instruction: The question's own instruction line.
+
+    Returns:
+        Wording and instruction.
+    """
+    if instruction:
+        return text, instruction
+    match = _TRAILING_INSTRUCTION.search(text or "")
+    if not match or not text[: match.start()].strip():
+        return text, instruction
+    moved = match.group(1).strip().strip("()").strip()
+    return text[: match.start()].rstrip(), moved[:1].upper() + moved[1:]
 
 
 _IMAGE_FILE = re.compile(r"[\w.-]+\.(?:png|jpe?g|gif|webp|svg|mp4)$", re.I)
@@ -357,6 +407,12 @@ def _option_rows(
     conditions = {str(item.code): item.when for item in spec.option_conditions}
     noanswer = {str(code) for code in spec.noanswer_codes}
     taken: set[str] = set()
+    # Reason: values go on every row or none; Decipher rejects a mix.
+    values = values and all(
+        str(option.code).lstrip("-").isdigit()
+        for option in question.options
+        if str(option.code) not in {str(code) for code in spec.noanswer_codes}
+    )
     for index, option in enumerate(question.options, start=1):
         row_label = labels.get(str(option.code), f"r{index}")
         if row_label in taken:
@@ -522,6 +578,24 @@ def _term(
     add_element(parent, "term", description, label=label, cond=condition)
 
 
+def later_refs(question: Question, build: SurveyBuild) -> list[str]:
+    """Questions the show-if condition names that are asked after this one."""
+    here = build.order.get(question.id)
+    if here is None or question.display_if is None:
+        return []
+    found: list[str] = []
+    pending = [question.display_if]
+    while pending:
+        expr = pending.pop()
+        if isinstance(expr, Comparison):
+            for ref in (expr.ref, expr.value_ref):
+                if ref and build.order.get(ref, -1) > here and ref not in found:
+                    found.append(ref)
+        else:
+            pending.extend(expr.args)
+    return sorted(found, key=lambda ref: build.order[ref])
+
+
 def _condition(question: Question, build: SurveyBuild) -> str | None:
     """Return the show-if condition for a question.
 
@@ -543,6 +617,38 @@ def _condition(question: Question, build: SurveyBuild) -> str | None:
     )
 
 
+def _own_rows(question: Question, source: Question | None, build: "SurveyBuild") -> list[str]:
+    """Row labels of extra answers the piping source does not list: Not sure, None of these, Other."""
+    if source is None or source.type in {"grid", "matrix"} or not question.options:
+        return []
+    # Reason: an Other copied from the source follows it; None and Don't know never do.
+    listed = {
+        _plain_words(option.label)
+        for option in source.options
+        if not _NO_ITEM_ANSWER.search(option.label or "")
+    }
+    labels = build.rows.get(question.id, {})
+    return [
+        labels.get(str(option.code), f"r{option.code}")
+        for option in question.options
+        if _plain_words(option.label) not in listed and _EXTRA_ANSWER.search(option.label or "")
+    ]
+
+
+_NO_ITEM_ANSWER = re.compile(
+    r"\b(?:none|nothing|not sure|unsure|don.?t know|do not know|prefer not|n/?a|not applicable)\b",
+    re.I,
+)
+_EXTRA_ANSWER = re.compile(
+    r"\b(?:none|nothing|not sure|unsure|don.?t know|do not know|prefer not|other|n/?a|not applicable)\b",
+    re.I,
+)
+
+
+def _plain_words(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
 def _check_piped_rows(question: Question, build: SurveyBuild) -> None:
     """Warn about piped rows the source question does not have; rowCond cannot show them."""
     piped = spec_of(question).row_condition
@@ -556,7 +662,10 @@ def _check_piped_rows(question: Question, build: SurveyBuild) -> None:
         named = [(own.get(str(i)), item) for i, item in enumerate(question.matrix_items, start=1)]
     else:
         named = [(own.get(str(o.code)), o.label) for o in question.options]
-    missing = [text for label, text in named if label and label not in source_rows]
+    always = set(_own_rows(question, build.questions.get(piped.source), build))
+    missing = [
+        text for label, text in named if label and label not in source_rows and label not in always
+    ]
     if missing:
         listed = "; ".join(f'"{text[:40]}"' for text in missing[:5])
         more = f" and {len(missing) - 5} more" if len(missing) > 5 else ""

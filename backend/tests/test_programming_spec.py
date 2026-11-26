@@ -139,8 +139,8 @@ def test_house_style_xml_carries_the_programming() -> None:
     assert s3.find("noanswer").get("label") == "r99" and s3.get("verify") == "range(1,120)"
     q1 = root.find(".//radio[@label='Q1']")
     assert [(c.get("label"), c.get("value")) for c in q1.findall("col")][:2] == [
-        ("c1", "5"),
-        ("c2", "4"),
+        ("c5", "5"),
+        ("c4", "4"),
     ]
     q2 = root.find(".//radio[@label='Q2']")
     assert q2.find("col").get("label") == "c0" and q2.get("cond") == "HV_READER.r1"
@@ -458,7 +458,8 @@ def test_list_from_a_derived_variable_keeps_the_none_answer():
         (99, "None of the above"),
     ]
     xml = compile_decipher(result).xml
-    assert 'rowCond="TOTALAWARE[row]"' in xml
+    # The question's own None of the above is shown whatever was picked at the source.
+    assert "rowCond=\"(TOTALAWARE[row]) or row.label in ['r99']\"" in xml
 
 
 def test_list_from_leaves_a_question_with_its_own_list_alone():

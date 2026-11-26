@@ -146,8 +146,8 @@ async def _run_one(item: dict, results_dir: Path, reuse: bool) -> dict:
             if not check.passed
         ]
         outcome["open_todos"] = [text for text in todos if not OUT_OF_SCOPE.search(text)]
-    except AppError as exc:
-        outcome["error"] = exc.message
+    except Exception as exc:  # noqa: BLE001 - one survey failing must not stop the others
+        outcome["error"] = exc.message if isinstance(exc, AppError) else f"{type(exc).__name__}: {exc}"
         if outcome["import"] == "not run":
             outcome["import"] = "failed"
     outcome["seconds"] = round(time.monotonic() - started)

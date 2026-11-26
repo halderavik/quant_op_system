@@ -66,7 +66,8 @@ def question_order(xml: str) -> list[str]:
         return []
     labels: list[str] = []
     for node in root.iter():
-        label = node.get("label")
+        # Reason: a looped question is labelled Q6_[loopvar: label]; its data fields are Q6_1, Q6_2...
+        label = re.sub(r"_?\[loopvar:\s*\w+\]", "", node.get("label") or "")
         if node.tag not in QUESTION_TAGS or not label or label in labels:
             continue
         where = node.get("where") or ""

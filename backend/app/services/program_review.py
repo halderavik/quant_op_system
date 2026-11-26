@@ -309,6 +309,8 @@ def _label_guess(question_id: str, snippets: dict[str, str]) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", question_id)
     if cleaned in snippets:
         return cleaned
+    if cleaned.lstrip("_") in snippets:
+        return cleaned.lstrip("_")
     prefixed = f"Q_{cleaned}"
     return prefixed if prefixed in snippets else cleaned
 

@@ -131,6 +131,11 @@ async def run_report(
         f"objectives and sample to insights and takeaways. Every chart is a native PowerPoint chart you can edit. "
         f"{len(skipped)} planned slides were not included; the appendix lists why."
     )
+    if plan.data.synthetic:
+        summary += (
+            " The data is synthetic, so the title slide, the approach slide and every chart's "
+            "base note say so."
+        )
     return {
         "summary": summary,
         "status": "completed_with_warnings" if skipped else "completed",
@@ -370,6 +375,25 @@ def _analysis_facts(result: dict[str, Any]) -> list[dict[str, Any]]:
     return facts[:40]
 
 
+SYNTHETIC_SUBTITLE = "Synthetic data: simulated respondents, not real fieldwork"
+SYNTHETIC_APPROACH = (
+    "Synthetic data: {n} simulated respondents generated to test the survey and analysis. "
+    "These are not real fieldwork results; do not use them for decisions."
+)
+
+
+def _subtitle(plan: ReportPlan) -> str:
+    """The title-slide subtitle; it says so when the respondents are synthetic."""
+    return SYNTHETIC_SUBTITLE if plan.data.synthetic else "Study findings"
+
+
+def _base_text(plan: ReportPlan, text: str) -> str:
+    """A chart's base note, marked synthetic so a slide copied out of the deck still says so."""
+    if not plan.data.synthetic:
+        return text
+    return f"Synthetic data. {text}" if text else "Synthetic data."
+
+
 def _deck(
     plan: ReportPlan,
     results: dict[str, dict[str, Any]],
@@ -399,7 +423,7 @@ def _deck(
             )
         for slide in content_slides:
             if slide.kind == "title":
-                slides.append({"type": "title", "title": plan.title, "subtitle": "Study findings"})
+                slides.append({"type": "title", "title": plan.title, "subtitle": _subtitle(plan)})
             elif slide.id == "objectives":
                 slides.append(
                     {
@@ -461,7 +485,7 @@ def _deck(
                         "subtitle": f"{slide.title}. {slide.purpose}"[:220],
                         "chart": chart,
                         "bullets": bullets[:4],
-                        "base_text": result.get("base_text", ""),
+                        "base_text": _base_text(plan, result.get("base_text", "")),
                         "notes": result.get("notes", ""),
                     }
                 )
@@ -471,17 +495,19 @@ def _deck(
                             "type": "chart",
                             "title": extra.get("title") or f"{slide.title}: detail",
                             "chart": extra,
-                            "base_text": result.get("base_text", ""),
+                            "base_text": _base_text(plan, result.get("base_text", "")),
                         }
                     )
     del facts
-    return {"title": plan.title, "subtitle": "Study findings", "slides": slides}
+    return {"title": plan.title, "subtitle": _subtitle(plan), "slides": slides}
 
 
 def _approach(plan: ReportPlan, questionnaire: Questionnaire | None) -> list[str]:
     facts = plan.data
     lines = []
-    if facts.final_n is not None:
+    if facts.synthetic:
+        lines.append(SYNTHETIC_APPROACH.format(n=facts.final_n or facts.raw_n or 0))
+    elif facts.final_n is not None:
         lines.append(
             f"Online survey, {facts.final_n} respondents in the final sample{' (' + plan.audience + ')' if plan.audience else ''}."
         )

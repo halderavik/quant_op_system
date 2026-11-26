@@ -383,11 +383,19 @@ class Orchestrator:
                 "missing_roles",
             )
         if contract.missing_required:
+            from app.agents.missing_roles import missing_message
+
+            questionnaire = artifacts.latest_of_type(task.project_id, "questionnaire")
+            detail = missing_message(
+                list(contract.missing_required),
+                contract.user_request,
+                list(dataset_names),
+                list((questionnaire.content or {}).get("questions") or []) if questionnaire else [],
+            )
             names = ", ".join(f"`{name}`" for name in dataset_names[:12])
-            detail = f" I still need: {', '.join(contract.missing_required)}."
             if names and "dependent" in contract.missing_required:
                 detail += f" The available fields include {names}."
-            raise AppError(detail.strip(), "missing_roles")
+            raise AppError(detail, "missing_roles")
         text = contract.user_request
         if contract.intent in {"report_plan", "run_report"}:
             return await self._report(db, task, contract.intent, text)

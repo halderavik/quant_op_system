@@ -98,9 +98,41 @@ def _parse(xml: str) -> ET.Element:
     """Parse survey XML, removing undeclared prefixes and builder-only markup."""
     text = re.sub(r"^\s*<\?xml[^>]*\?>", "", xml.strip())
     text = re.sub(r"\s+xmlns(:\w+)?=\"[^\"]*\"", "", text)
-    text = re.sub(r"(\s)[a-zA-Z]+:([A-Za-z][\w.-]*\s*=)", r"\1\2", text)
+    text = re.sub(r"(\s)[a-zA-Z]\w*:([A-Za-z][\w.-]*\s*=)", r"\1\2", text)
     text = re.sub(r"<(/?)(?:ss|html|builder):", r"<\1", text)
-    return ET.fromstring(text)
+    if not re.match(r"\s*<survey[\s>]", text):
+        # Reason: a survey body copied out of Decipher has no <survey> root around it.
+        text = f"<survey>{text}</survey>"
+    root = ET.fromstring(text)
+    _expand_inserts(root)
+    return root
+
+
+def _expand_inserts(root: ET.Element) -> None:
+    """Replace each <insert source="list"/> with the rows of that <define>, as Decipher does."""
+    defines = {node.get("label"): node for node in root.iter("define") if node.get("label")}
+    if not defines:
+        return
+    for parent in list(root.iter()):
+        children = list(parent)
+        if not any(child.tag == "insert" for child in children):
+            continue
+        expanded: list[ET.Element] = []
+        for child in children:
+            source = defines.get(child.get("source")) if child.tag == "insert" else None
+            if source is None:
+                expanded.append(child)
+                continue
+            for item in source:
+                copy = ET.fromstring(ET.tostring(item))
+                copy.tail = None
+                if child.get("as") == "cols" and copy.tag == "row":
+                    copy.tag = "col"
+                    copy.set("label", re.sub(r"^r", "c", copy.get("label") or ""))
+                if "value" in (child.get("strip") or ""):
+                    copy.attrib.pop("value", None)
+                expanded.append(copy)
+        parent[:] = expanded
 
 
 _PARENTS: dict[int, dict[ET.Element, ET.Element]] = {}

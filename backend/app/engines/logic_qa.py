@@ -366,6 +366,12 @@ def derived_value(
                 if len(cells) > 1 and None not in cells and len(set(map(str, cells))) == 1
                 else 0.0
             )
+        if compute.kind == "first":
+            for source in compute.sources:
+                current = answers.get(source)
+                if current is not None and not isinstance(current, (list, dict)):
+                    return _number(current)
+            return None
         total = 0.0
         for source in compute.sources:
             current = answers.get(source)

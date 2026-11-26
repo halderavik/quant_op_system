@@ -25,6 +25,7 @@ from app.repositories.records import (
     ProjectRepository,
 )
 from app.schemas.synthetic import PersonaCount, SurveyPlan, SyntheticReport, TraitLink
+from app.services.datasets import SYNTHETIC_FILENAME
 from app.services.execute import ingest_spss
 from app.services.storage import Storage
 from app.services.stored_files import _write_export
@@ -32,7 +33,7 @@ from app.services.stored_files import _write_export
 logger = logging.getLogger(__name__)
 
 _MAX_SIZE = 5000
-_FILENAME = "synthetic-data.sav"
+_FILENAME = SYNTHETIC_FILENAME
 _MEDIA = "application/x-spss-sav"
 _REQUEST_SIZE = re.compile(
     r"(\d[\d,]*)\s+(?:synthetic\s+|simulated\s+|dummy\s+|fake\s+|test\s+)?"

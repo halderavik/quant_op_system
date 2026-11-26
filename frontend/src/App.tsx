@@ -29,13 +29,17 @@ import {
   type ChatMessage,
   type Connector,
   type ConnectorAction,
+  type DatasetEntry,
   type Project,
   type TaskStage,
+  chooseDataset,
   createProject,
+  datasetOptionLabel,
   getDataset,
   listArtifacts,
   listConnectorActions,
   listConnectors,
+  listDatasets,
   listMessages,
   listProjects,
   cancelTask,
@@ -85,6 +89,8 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [dataset, setDataset] = useState<DatasetInfo | null>(null);
   const [datasetLoading, setDatasetLoading] = useState(false);
+  const [datasets, setDatasets] = useState<DatasetEntry[]>([]);
+  const [switchingDataset, setSwitchingDataset] = useState(false);
   const projectRef = useRef<string | null>(null);
   const [variableQuery, setVariableQuery] = useState("");
   const [taskId, setTaskId] = useState<string | null>(null);
@@ -130,15 +136,17 @@ export function App() {
 
   async function refreshProject(current: Project): Promise<Artifact[]> {
     if (!current.conversation_id) return [];
-    const [nextMessages, nextArtifacts, full, nextActions] = await Promise.all([
+    const [nextMessages, nextArtifacts, full, nextActions, nextDatasets] = await Promise.all([
       listMessages(current.conversation_id),
       listArtifacts(current.id),
       fetch(`/api/projects/${current.id}`).then((response) => response.json()),
       listConnectorActions(current.id).catch(() => [] as ConnectorAction[]),
+      listDatasets(current.id).catch(() => [] as DatasetEntry[]),
     ]);
     setMessages(nextMessages);
     setArtifacts(nextArtifacts);
     setActions(nextActions);
+    setDatasets(nextDatasets);
     // The dataset summary can be slow for large files; load it without
     // holding back the transcript and outputs.
     if (full.active_dataset_id) {
@@ -188,6 +196,7 @@ export function App() {
     setArtifacts([]);
     setMessages([]);
     setDataset(null);
+    setDatasets([]);
     setActions([]);
     setError("");
     setNotice("");
@@ -206,8 +215,24 @@ export function App() {
     setMessages([]);
     setArtifacts([]);
     setDataset(null);
+    setDatasets([]);
     setRailOpen(false);
     show(null);
+  }
+
+  async function onChooseDataset(datasetId: string) {
+    if (!project || switchingDataset) return;
+    setSwitchingDataset(true);
+    setError("");
+    try {
+      const outcome = await chooseDataset(project.id, datasetId);
+      setNotice(outcome.summary);
+      await refreshProject(project);
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setSwitchingDataset(false);
+    }
   }
 
   async function onSend(override?: string, start?: () => Promise<{ task_id: string }>) {
@@ -428,9 +453,33 @@ export function App() {
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold">{project?.name ?? "No project selected"}</h2>
             <p className="flex items-center gap-1 truncate text-xs text-muted">
-              {project && dataset ? (
+              {project && datasets.length > 1 ? (
+                <>
+                  <Database aria-hidden className="h-3 w-3 shrink-0" />
+                  <label className="sr-only" htmlFor="dataset-picker">
+                    Dataset used for tables, analysis and reports
+                  </label>
+                  <select
+                    className="min-w-0 max-w-full truncate rounded border border-line bg-surface py-0 pl-1 pr-6 text-xs text-ink disabled:opacity-60"
+                    disabled={switchingDataset || busy}
+                    id="dataset-picker"
+                    onChange={(event) => onChooseDataset(event.target.value)}
+                    title="Dataset used for tables, analysis and reports"
+                    value={datasets.find((item) => item.active)?.id ?? ""}
+                  >
+                    {!datasets.some((item) => item.active) && <option value="">Choose a dataset</option>}
+                    {datasets.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {datasetOptionLabel(item)}
+                      </option>
+                    ))}
+                  </select>
+                  {dataset && <span className="shrink-0">· {dataset.variables.length} variables</span>}
+                </>
+              ) : project && dataset ? (
                 <>
                   <Database aria-hidden className="h-3 w-3" />
+                  {datasets[0] ? `${datasets[0].label} · ` : ""}
                   {dataset.rows.toLocaleString()} rows · {dataset.variables.length} variables
                 </>
               ) : project && datasetLoading ? (

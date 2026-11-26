@@ -244,3 +244,15 @@ def test_decipher_responses_without_quotas_or_with_server_errors(settings: Setti
     with pytest.raises(DecipherRequestError) as raised:
         client.rows("selfserve/1a/123456")
     assert "internal error (HTTP 500)" in raised.value.message and "test-key" not in raised.value.message
+
+
+def test_looped_questions_match_their_per_item_fields() -> None:
+    xml = (
+        '<survey><radio label="S1"><title>a</title></radio><loop label="L" vars="item"><block label="B">'
+        '<radio label="Q6_[loopvar: label]"><title>b</title></radio></block></loop></survey>'
+    )
+    order = question_order(xml)
+    assert order == ["S1", "Q6"]
+    partial = {"status": 4, "S1": 1, "Q6_1": "", "Q6_2": ""}
+    summary = summarize([partial], order)
+    assert summary["dropoff"][0]["question"] == "Q6"

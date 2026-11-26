@@ -269,27 +269,28 @@ def test_derived_variables_computed_after_other_derived_variables_are_emitted() 
 
 
 def test_dont_know_columns_are_named_by_their_code() -> None:
-    """A 6-to-1 scale with Other 96 and Don't know 97 numbers only the scale points."""
+    """A 6-to-1 scale is named after its codes, and a Don't know 97 after its own."""
     from app.engines.decipher_expr import col_labels
 
     descending = [Option(code=c, label=f"Point {c}") for c in (6, 5, 4, 3, 2, 1)]
     labels = col_labels([*descending, Option(code=97, label="Don't know")])
-    assert labels["6"] == ("c1", "6") and labels["1"] == ("c6", "1")
+    assert labels["6"] == ("c6", "6") and labels["1"] == ("c1", "1")
     assert labels["97"] == ("c97", "97")
     ascending = col_labels(
         [Option(code=98, label="Not familiar")] + [Option(code=c, label=str(c)) for c in (1, 2, 3)]
     )
+    # Decipher rejects columns where only some have a value, so c1..c3 get theirs too.
     assert ascending == {
         "98": ("c98", "98"),
-        "1": ("c1", None),
-        "2": ("c2", None),
-        "3": ("c3", None),
+        "1": ("c1", "1"),
+        "2": ("c2", "2"),
+        "3": ("c3", "3"),
     }
     after_five = col_labels(
         [Option(code=c, label=str(c)) for c in (5, 4, 3, 2, 1)]
         + [Option(code=9, label="Don't know")]
     )
-    assert after_five["9"] == ("c9", "9") and after_five["5"] == ("c1", "5")
+    assert after_five["9"] == ("c9", "9") and after_five["5"] == ("c5", "5")
 
 
 def test_list_named_in_the_notes_is_copied_before_the_questions_own_extras() -> None:

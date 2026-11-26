@@ -3,7 +3,7 @@
 import re
 import xml.etree.ElementTree as ET
 
-from app.engines.decipher_expr import col_labels, safe_label
+from app.engines.decipher_expr import col_labels, horizontal_scale, safe_label
 from app.engines.decipher_markup import (
     SurveyBuild,
     _comment_body,
@@ -68,6 +68,8 @@ def emit_question(parent: ET.Element, question: Question, build: SurveyBuild) ->
     if question.type in {"grid", "matrix"}:
         return _grid(parent, question, build)
     if question.type == "numeric":
+        if _is_zip(question):
+            return _textarea(parent, _as_zip_text(question), build)
         return _numeric(parent, question, build)
     if question.type == "text":
         return _textarea(parent, question, build)
@@ -103,6 +105,13 @@ def _choice(parent: ET.Element, question: Question, build: SurveyBuild) -> Cover
     if multi and spec.max_choices:
         node.set("atmost", str(spec.max_choices))
     punches = _option_rows(node, question, build, values=not multi)
+    if not multi and horizontal_scale(question):
+        # Reason: a scale laid out across the page is programmed as columns; the
+        # label map already names them c1 ... c5 for conditions and terminates.
+        for child in node:
+            if child.tag == "row":
+                child.tag = "col"
+                child.attrib.pop("randomize", None)
     _terms_and_gotos(parent, question, build, punches)
     return _item(question, build, "checkbox" if multi else "radio", "programmed", [], punches)
 
@@ -112,6 +121,8 @@ def _dropdown(parent: ET.Element, question: Question, build: SurveyBuild) -> Cov
     node = _question_element(parent, "select", question, build)
     labels = build.rows.get(question.id, {})
     punches: list[Punch] = []
+    # Reason: values go on every choice or none; Decipher rejects a mix.
+    numbered = all(str(option.code).lstrip("-").isdigit() for option in question.options)
     for index, option in enumerate(question.options, start=1):
         label = labels.get(str(option.code), f"ch{index}")
         code = str(option.code)
@@ -120,7 +131,7 @@ def _dropdown(parent: ET.Element, question: Question, build: SurveyBuild) -> Cov
             "choice",
             option.label,
             label=label,
-            value=code if code.lstrip("-").isdigit() else None,
+            value=code if numbered else None,
         )
         punches.append(Punch(code=code, label=option.label, row_label=label))
     _terms_and_gotos(parent, question, build, punches)
@@ -196,6 +207,27 @@ def _grid(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
         _warn(build, warnings[-1])
     _terms_and_gotos(parent, question, build, punches)
     return _item(question, build, tag, status, warnings, punches)
+
+
+_ZIP_WORDING = re.compile(r"\bzip(?:\s*code)?\b", re.I)
+
+
+def _is_zip(question: Question) -> bool:
+    """A single number entry that asks for a US ZIP code, which must keep its leading zeros."""
+    if question.matrix_items:
+        return False
+    spec = spec_of(question)
+    return spec.text_format == "zip5" or (
+        spec.text_format is None and bool(_ZIP_WORDING.search(question.text or ""))
+    )
+
+
+def _as_zip_text(question: Question) -> Question:
+    """The ZIP question as a one-line text box with the 5-digit check; Prefer not to answer stays."""
+    spec = spec_of(question).model_copy(
+        update={"text_format": "zip5", "single_line": True, "min_value": None, "max_value": None}
+    )
+    return question.model_copy(update={"type": "text", "programming": spec})
 
 
 def _numeric(parent: ET.Element, question: Question, build: SurveyBuild) -> CoverageItem:
@@ -647,9 +679,19 @@ def emit_loop(
         _titles(node, owner, build)
     block = add_element(node, "block", label=safe_label(f"BLK_{label}", build.used))
     items: list[CoverageItem] = []
+    # Reason: Decipher copies the loop body once per item, so each looped question's label
+    # carries the item ("Q6_[loopvar: label]" becomes Q6_1, Q6_2...), as our programmers write
+    # it. A plain label is defined once per item and rejected as a duplicate. References to it
+    # inside the loop use the same label; the plain label is restored for the rest of the survey.
+    plain = {question.id: build.labels[question.id] for question in body}
     for question in body:
-        items.append(emit_question(block, _with_loop_var(question, loop.placeholder), build))
-        add_element(block, "suspend")
+        build.labels[question.id] = looped_label(plain[question.id])
+    try:
+        for question in body:
+            items.append(emit_question(block, _with_loop_var(question, loop.placeholder), build))
+            add_element(block, "suspend")
+    finally:
+        build.labels.update(plain)
     warnings: list[str] = []
     source = build.questions.get(loop.source or "")
     source_label = build.labels.get(loop.source or "")
@@ -721,6 +763,14 @@ def emit_loop(
     elif items:
         items[0] = items[0].model_copy(update={"warnings": [*items[0].warnings, *warnings]})
     return items
+
+
+LOOP_ITEM = "[loopvar: label]"
+
+
+def looped_label(label: str) -> str:
+    """The label of a question inside a loop: ``Q6`` becomes ``Q6_[loopvar: label]``."""
+    return label if LOOP_ITEM in label else f"{label}_{LOOP_ITEM}"
 
 
 def _loop_label(code: object) -> str:

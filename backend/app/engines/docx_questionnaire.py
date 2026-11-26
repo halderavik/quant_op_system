@@ -43,10 +43,10 @@ QUESTION_ID = re.compile(
 )
 
 # A table row that labels the id in its own cell: "| QID | S1 |", "| QID | BM1. |", or
-# "| Question ID | HID_COUNTRY |".
+# "| Question ID | HID_COUNTRY |", or "| Q Name | SURVLANG_CA |".
 # The label makes any id-like word safe to take, including ones without digits.
 LABELLED_ID = re.compile(
-    r"^\|\s*(?:QID|Q\s?ID|Q\s?#|Question\s+(?:ID|No\.?|Number))\s*:?\s*\|\s*([A-Za-z][A-Za-z0-9_]{0,40})[.:]?\s*\|",
+    r"^\|\s*(?:QID|Q\s?ID|Q\s?#|Q\s?Name|Question\s+(?:ID|No\.?|Number|Name))\s*:?\s*\|\s*([A-Za-z][A-Za-z0-9_]{0,40})[.:]?\s*\|",
     re.I,
 )
 
@@ -72,7 +72,8 @@ def question_id_of(text: str) -> str | None:
     numbered = NUMBERED_QUESTION.match(stripped)
     if numbered:
         return f"Q{numbered.group(1)}"
-    alone = CAMEL_ID.match(stripped)
+    # Reason: an id can sit alone in a one-cell table row ("| qAGE |").
+    alone = CAMEL_ID.match(re.sub(r"^\|\s*([^|]*?)\s*\|$", r"\1", stripped))
     return alone.group(1) if alone else None
 
 
@@ -114,7 +115,59 @@ def questionnaire_text(data: bytes) -> str:
             lines.append("[TABLE]")
             lines.extend(_table(Table(child, document), numbering))
             lines.append("[/TABLE]")
-    return "\n".join(lines)
+    return "\n".join(_label_numbered_questions(lines))
+
+
+_NUMBERED_LINE = re.compile(r"^(\d{1,3})([a-z]?)[.)]\s*(?=\S)")
+
+
+def _label_numbered_questions(lines: list[str]) -> list[str]:
+    """Give plainly numbered questions an explicit id: "12. ..." becomes "Q12. ...".
+
+    Only applies to a questionnaire whose questions are numbered 1, 2, 3 with no
+    ids. A numbered line is a question when it continues the count, so questions
+    that end without a question mark are found too. When the count starts again
+    at 1 under a new heading (such as Classification), that part takes the
+    heading's first letter: C1, C2.
+
+    Args:
+        lines: Rendered lines.
+
+    Returns:
+        The lines, with ids in front of the numbered questions.
+    """
+    if sum(1 for line in lines if NUMBERED_QUESTION.match(line)) < 5:
+        return lines
+    out: list[str] = []
+    prefix, last, heading = "Q", 0, ""
+    seen: set[str] = set()
+    in_table = False
+    for line in lines:
+        if line in {"[TABLE]", "[/TABLE]"}:
+            in_table = line == "[TABLE]"
+            out.append(line)
+            continue
+        match = None if in_table else _NUMBERED_LINE.match(line)
+        if match is None:
+            stripped = line.strip()
+            if not in_table and 0 < len(stripped) <= 60 and stripped[-1] not in ".?:!":
+                heading = stripped
+            out.append(line)
+            continue
+        number, letter = int(match.group(1)), match.group(2)
+        follows = number == last + 1 or bool(letter and number == last)
+        restart = number == 1 and last > 1 and bool(heading)
+        if not follows and not restart:
+            out.append(line)
+            continue
+        if restart:
+            initial = re.sub(r"[^A-Za-z]", "", heading)[:1].upper() or "Q"
+            prefix = initial if f"{initial}1" not in seen else initial * 2
+        last, heading = number, ""
+        key = f"{prefix}{number}{letter}"
+        seen.add(key)
+        out.append(f"{key}. {line[match.end():]}")
+    return out
 
 
 def question_ids(text: str) -> list[str]:

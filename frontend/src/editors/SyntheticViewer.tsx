@@ -35,9 +35,8 @@ export function SyntheticViewer({ content }: { content: Record<string, unknown> 
             : "No model was used, so answers are drawn uniformly."}
         </p>
         <p className="text-ink-2">
-          {content.dataset_active
-            ? "This is the active dataset, so analysis and tables use it."
-            : "Real data stays the active dataset. Switch datasets to analyse this file."}{" "}
+          {/* Reason: dataset_active was true when the file was made; the person may have switched since. */}
+          Choose which dataset tables, analysis and reports use from the dataset menu under the project name.{" "}
           Seed {String(content.seed ?? "")}.
         </p>
       </div>

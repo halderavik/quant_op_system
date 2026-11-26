@@ -13,8 +13,9 @@ from app.agents.model_router import ModelRouter
 from app.agents.orchestrator import Orchestrator
 from app.api.deps import get_db
 from app.api.routes_business import router as business_router
-from app.api.routes_field import router as field_router
 from app.api.routes_connectors import router as connectors_router
+from app.api.routes_datasets import router as datasets_router
+from app.api.routes_field import router as field_router
 from app.api.routes_jobs import router as jobs_router
 from app.api.routes_learning import router as learning_router
 from app.api.routes_library import router as library_router
@@ -42,6 +43,7 @@ router.include_router(learning_router)
 router.include_router(connectors_router)
 router.include_router(live_quality_router)
 router.include_router(field_router)
+router.include_router(datasets_router)
 router.include_router(todos_router)
 router.include_router(tracking_router)
 router.include_router(translation_router)
@@ -214,7 +216,10 @@ def update_project(project_id: str, body: ProjectUpdate, db: Session = Depends(g
     if body.name is not None:
         project.name = body.name
     if body.active_dataset_id is not None:
-        project.active_dataset_id = body.active_dataset_id
+        from app.services.datasets import set_active
+
+        # Reason: only a dataset of this project may become its active one.
+        set_active(db, project_id, body.active_dataset_id)
     if body.default_weight_variable is not None:
         project.default_weight_variable = body.default_weight_variable
     if body.study_context is not None:

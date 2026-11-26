@@ -389,22 +389,39 @@ def merge(front: QuestionnaireFrame, parts: list[SectionImport], filename: str) 
                 questions.append(question)
                 target.question_ids.append(question.id)
         for variable in part.derived_variables:
-            derived.append(variable.model_copy(update={"id": _unique(variable.id, used)}))
+            # "_HID_FLAG" in the file is the flag HID_FLAG; a label cannot start with "_".
+            plain = variable.id.lstrip("_") or variable.id
+            derived.append(variable.model_copy(update={"id": _unique(plain, used)}))
     modules = [module for module in modules if module.question_ids]
-    return Questionnaire(
-        id=f"import-{uuid.uuid4().hex[:8]}",
-        title=_title(front.title, filename),
-        objectives=[
-            Objective(id=f"O{index}", description=text)
-            for index, text in enumerate(front.objectives, start=1)
-        ],
-        modules=modules,
-        questions=questions,
-        sample_notes=front.sample_notes,
-        programming_notes=front.programming_notes,
-        estimated_minutes=front.estimated_minutes,
-        derived_variables=derived,
+    return _same_names(
+        Questionnaire(
+            id=f"import-{uuid.uuid4().hex[:8]}",
+            title=_title(front.title, filename),
+            objectives=[
+                Objective(id=f"O{index}", description=text)
+                for index, text in enumerate(front.objectives, start=1)
+            ],
+            modules=modules,
+            questions=questions,
+            sample_notes=front.sample_notes,
+            programming_notes=front.programming_notes,
+            estimated_minutes=front.estimated_minutes,
+            derived_variables=derived,
+        )
     )
+
+
+def _same_names(document: Questionnaire) -> Questionnaire:
+    """Point references to "_HID_FLAG" at the renamed variable HID_FLAG, wherever they are."""
+    names = {variable.id for variable in document.derived_variables}
+    taken = names | {question.id for question in document.questions}
+    renamed = {f"_{name}": name for name in names if f"_{name}" not in taken}
+    if not renamed:
+        return document
+    data = document.model_dump_json()
+    for old, new in renamed.items():
+        data = data.replace(f'"{old}"', f'"{new}"')
+    return Questionnaire.model_validate_json(data)
 
 
 def _title(title: str, filename: str) -> str:
@@ -590,7 +607,37 @@ async def _section(
     problems: list[str] | None = None,
     lessons: list[dict] | None = None,
 ) -> SectionImport:
-    """Transcribe one section, optionally with the problems of the last attempt."""
+    """Transcribe one section, optionally with the problems of the last attempt.
+
+    When the model's answer for a long section cannot be read (cut off or malformed),
+    the section is split in two at a question and each half is read on its own.
+    """
+    try:
+        return await _section_once(settings, header, body, session_id, problems, lessons)
+    except AppError as exc:
+        if type(exc.__cause__).__name__ != "ModelBehaviorError":
+            raise
+        _, halves = split_sections(body, max(1, len(body) // 2))
+        if len(halves) < 2:
+            raise
+        parts = [
+            await _section(settings, header, half, session_id, problems, lessons) for half in halves
+        ]
+        return SectionImport(
+            modules=[module for part in parts for module in part.modules],
+            derived_variables=[item for part in parts for item in part.derived_variables],
+        )
+
+
+async def _section_once(
+    settings: Settings,
+    header: str,
+    body: str,
+    session_id: str,
+    problems: list[str] | None = None,
+    lessons: list[dict] | None = None,
+) -> SectionImport:
+    """One transcription call for one section."""
     expected = ", ".join(question_ids(body))
     prompt = (
         f"CONTEXT (start of the file, reference only):\n{header[:HEADER_CHARS]}\n\n"
