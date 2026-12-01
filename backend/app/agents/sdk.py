@@ -43,10 +43,17 @@ async def run_structured(
     Returns:
         Parsed structured output.
     """
+    from app.learning.bandits import choose_model
+    from app.learning.provenance import record_call
+    from app.learning.rules import with_rules
     from app.services import call_cache
 
     cache = cache and getattr(settings, "model_call_cache", False)
-    model = settings.model_for(role)
+    # Reason: agents get the rules people taught them, scoped to this project. Cached
+    # calls draw them repeatably, so a retry builds the same cache key.
+    instructions = with_rules(name, instructions, prompt, stable=cache)
+    # Reason: when a person listed candidate models for this role, a Thompson draw picks one.
+    model = choose_model(settings, role, settings.model_for(role))
     if role in STATELESS_ROLES:
         # Reason: each coding batch or synthetic slice carries everything it needs; on
         # OpenAI a shared session would feed earlier batches into later ones.
@@ -55,6 +62,7 @@ async def run_structured(
     if cache and hasattr(output_type, "model_validate_json"):
         saved = call_cache.load(settings.storage_root, key, output_type)
         if saved is not None:
+            record_call(name=name, role=role, model=model, instructions=instructions, cached=True)
             return saved
     try:
         answer = await _run_model(
@@ -71,6 +79,24 @@ async def run_structured(
         record_model_note(note)
         answer = await _run_model(
             settings, backup, name, instructions, prompt, output_type, session_id
+        )
+        record_call(
+            name=name,
+            role=role,
+            model=backup,
+            instructions=instructions,
+            backup=True,
+            prompt=prompt,
+            output=answer,
+        )
+    else:
+        record_call(
+            name=name,
+            role=role,
+            model=model,
+            instructions=instructions,
+            prompt=prompt,
+            output=answer,
         )
     if cache and hasattr(answer, "model_dump"):
         call_cache.save(settings.storage_root, key, answer)
@@ -302,7 +328,9 @@ async def _run_openai(
         from agents import set_tracing_disabled
 
         set_tracing_disabled(True)
-    from agents import Agent, Runner, SQLiteSession
+    from agents import Agent, Runner
+
+    from app.agents.session_memory import BoundedSession
 
     agent = Agent(
         name=name,
@@ -310,7 +338,8 @@ async def _run_openai(
         model=model,
         output_type=output_type,
     )
-    session = SQLiteSession(session_id, settings.session_db_path) if session_id else None
+    # Reason: replay only recent turns plus a short summary, so long chats stay cheap.
+    session = BoundedSession(session_id, settings.session_db_path) if session_id else None
     try:
         result = await Runner.run(agent, prompt, session=session)
     except Exception as exc:

@@ -24,6 +24,12 @@ __all__ = [
 ]
 
 
+def _fit_name(name: str, limit: int = 300) -> str:
+    """Shorten an artifact name to fit its column, ending with an ellipsis when cut."""
+    name = name or ""
+    return name if len(name) <= limit else name[: limit - 1].rstrip() + "…"
+
+
 def _now() -> datetime:
     """Return the current UTC time.
 
@@ -215,6 +221,8 @@ class ArtifactRepository:
         Returns:
             New revision.
         """
+        # Reason: the column holds 300 characters; PostgreSQL rejects longer names.
+        name = _fit_name(name)
         if artifact_id:
             artifact = self.db.get(Artifact, artifact_id)
             if artifact is None:
@@ -262,6 +270,11 @@ class ArtifactRepository:
         self.db.flush()
         if artifact_type == "questionnaire":
             self.mark_stale(project_id, artifact.id, version)
+        if created_by != "user":
+            # Reason: keep what produced a system revision, so its outcome can be traced back.
+            from app.learning.provenance import record_revision_provenance
+
+            record_revision_provenance(self.db, artifact, revision)
         if created_by == "user" and parent:
             # Reason: a person changed what an agent or a person made; that is a learning signal.
             from app.learning.capture import record_revision

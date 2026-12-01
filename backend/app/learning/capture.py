@@ -183,8 +183,16 @@ def record_download(db: Session, stored: StoredFile) -> None:
         logger.exception("Learning capture failed for download %s", stored.id)
 
 
-def record_feedback(db: Session, artifact: Artifact, rating: str, note: str) -> LearningEvent:
-    """Record an explicit rating on an artifact. This one is not optional to the caller."""
+def record_feedback(
+    db: Session, artifact: Artifact, rating: str, note: str
+) -> LearningEvent | None:
+    """Record an explicit rating on an artifact.
+
+    Returns:
+        The stored event, or None when the project opted out of learning.
+    """
+    if not capture_enabled(db, artifact.project_id):
+        return None
     latest = _latest(db, artifact.id)
     event = LearningEvent(
         id=new_id(),
@@ -295,6 +303,8 @@ def _record_analysis(
     instruction = _own_words(request)
     if _FOLLOWUP_MARK in request or previous is not None:
         kind = "analysis_followup"
+        # Reason: a redo asked for on the result is a correction; a new analysis next in chat may not be.
+        payload["explicit_followup"] = _FOLLOWUP_MARK in request
         if previous is not None:
             payload["previous"] = {
                 "artifact_id": previous.artifact_id,

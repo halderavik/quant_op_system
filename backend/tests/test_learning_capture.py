@@ -182,6 +182,9 @@ def test_a_project_can_opt_out(client) -> None:
     client.post(
         f"/api/artifacts/{artifact_id}/revisions", json={"content": AFTER, "expected_version": 1}
     )
+    rated = client.post(f"/api/artifacts/{artifact_id}/feedback", json={"rating": "down"})
+    assert rated.status_code == 201
+    assert rated.json()["recorded"] is False
     assert _events(client, project["id"]) == []
 
 

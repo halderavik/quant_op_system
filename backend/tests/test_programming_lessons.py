@@ -178,3 +178,36 @@ def test_opted_out_projects_teach_nothing(client) -> None:
     finally:
         db.close()
     assert learned == 0
+
+
+def test_every_correction_reaches_the_rule_writer_in_batches(client, monkeypatch) -> None:
+    """A survey with more corrections than one call holds is sent in several calls."""
+    from app.learning import lessons
+
+    calls: list[int] = []
+
+    async def _fake_distill(_settings, pairs, _session_id, _stage="programming"):
+        calls.append(len(pairs))
+        return {index: f"Rule number {len(calls)}-{index}" for index in range(len(pairs))}
+
+    monkeypatch.setattr(lessons, "_distill", _fake_distill)
+    pairs = [
+        {
+            "stage": "programming",
+            "question_id": f"Q{index}",
+            "question_type": "single_select",
+            "field": "show_if",
+            "instruction": f"Note {index}",
+            "before": None,
+            "after": index,
+        }
+        for index in range(130)
+    ]
+    project = create_project(client, "Large")
+    db = client.app.state.session_factory()
+    try:
+        stored = asyncio.run(lessons._learn(db, _NoModel(), project["id"], pairs, "s"))
+    finally:
+        db.close()
+    assert calls == [60, 60, 10]
+    assert stored == 130

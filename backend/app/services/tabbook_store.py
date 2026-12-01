@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Text, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.engines.invariants import summarize, validate_export
@@ -215,7 +215,7 @@ def revision_for_list(db: Session, artifact_id: str) -> ListedRevision | None:
             ArtifactRevision.validation_status,
             ArtifactRevision.content_hash,
             ArtifactRevision.content_schema,
-            func.length(ArtifactRevision.content),
+            func.length(cast(ArtifactRevision.content, Text)),
         )
         .where(ArtifactRevision.artifact_id == artifact_id)
         .order_by(ArtifactRevision.version.desc())
@@ -224,14 +224,13 @@ def revision_for_list(db: Session, artifact_id: str) -> ListedRevision | None:
         return None
     size = int(row[6] or 0)
     if size > _LARGE_REVISION:
+        stored = cast(ArtifactRevision.content, Text)
+        # Reason: SQLite calls it instr(text, needle); PostgreSQL strpos(text, needle).
+        find = func.instr if db.get_bind().dialect.name == "sqlite" else func.strpos
         snippet = db.scalar(
-            select(
-                func.substr(
-                    ArtifactRevision.content,
-                    func.instr(ArtifactRevision.content, '"export_file_id"'),
-                    80,
-                )
-            ).where(ArtifactRevision.id == row[0])
+            select(func.substr(stored, find(stored, '"export_file_id"'), 80)).where(
+                ArtifactRevision.id == row[0]
+            )
         )
         content: dict[str, Any] = {
             "export_file_id": _export_id(snippet),

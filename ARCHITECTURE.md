@@ -424,6 +424,8 @@ flowchart LR
 | `general` | Everything else | Conversation session |
 | AutoCoder | Ad Hoc AutoCoder (`MODEL_AUTOCODER`, `gpt-5-mini`) | Its own |
 
+Conversation sessions (OpenAI models) are bounded by `agents/session_memory.BoundedSession`: each call replays the latest 12 user turns, fewer when they exceed 60,000 characters, and always starts at a user turn. Earlier requests are sent as one short summary (up to 4,000 characters, newest kept). A session with more than 200 stored items folds its oldest turns into a stored summary (`agent_session_summaries` in `sessions.db`), so neither the cost of a turn nor the file grows with the length of the conversation. Cached calls draw learned rules repeatably for the same prompt, so a retried import or translation gets the same instructions and hits the cache.
+
 ---
 
 ## 8. Integrations
@@ -579,6 +581,49 @@ flowchart LR
     distil --> lesson[("programming_lessons")]
     lesson --> next["Later projects<br/>rules added to the planning prompt"]
     lesson --> page["Learned rules page<br/>Progress tab, Stop"]
+```
+
+**Measuring (phase 1).** Every system revision stores what produced it in `revision_provenance` (agents, models, instruction hashes, rule ids, `policy_key`), collected per task by `learning/provenance.py` from `run_structured` and `lessons_block`. `learning/reward.py` turns history into a correction cost per agent draft: how much of it people changed, plus follow-ups and ratings, with downloads marking it kept. `learning/replay.py` reruns past programming plans under a policy and counts the logic corrections still needed against what people accepted, so a change to rules, prompts, or models is checked on real work before it ships.
+
+```mermaid
+flowchart LR
+    call["run_structured<br/>lessons_block"] --> trace["Task trace"]
+    trace --> prov[("revision_provenance<br/>policy_key")]
+    prov --> cost["reward.py<br/>correction cost per draft"]
+    events[("learning_events")] --> cost
+    cost --> groups["Cost by type, agent, policy"]
+    cost --> cases["Replay cases<br/>input, draft, accepted"]
+    cases --> replay["replay.py<br/>rerun under a policy"]
+    replay --> compare["Compare runs<br/>before a change ships"]
+```
+
+**Rules for every agent (phase 2).** At the start of each chat task, `learning/rules.py` writes the project's new corrections (edits to agent drafts, follow-ups that redo an analysis, "not helpful" ratings with a reason) into rules in `learned_rules`, then loads the active rules that apply to the project. `run_structured` adds the ones that fit each call for that agent. A rule applies to its source project first, to the same study type once two projects back it, and everywhere once three do; client- or survey-specific rules stay put. `rule_stats` holds each rule's attribution. Drafts where the bandit held a relevant rule back become the comparison group once there are 5 of them (a randomised test); before that, drafts of the same kind without the rule are used. A learned rule is retired when the bandit's posteriors are 90% sure it costs more than 5 points per draft (`bandits.prob_worse`), so retirement needs more evidence when samples are small.
+
+```mermaid
+flowchart LR
+    events[("learning_events<br/>edits, redo, ratings")] --> writer["Rule writer<br/>next chat task"]
+    writer --> rules[("learned_rules<br/>project → study type → house")]
+    rules --> pool["Task rule pool<br/>for this project"]
+    pool --> call["run_structured<br/>fitting rules per agent call"]
+    call --> prov[("revision_provenance")]
+    prov --> stats[("rule_stats<br/>cost with vs without")]
+    stats --> retire["Retire rules that hurt"]
+    retire --> rules
+```
+
+**Choosing and fine-tuning (phases 3 and 4).** `learning/bandits.py` shows each relevant rule by Thompson sampling against the agent's record without it, and, for roles with `MODEL_CANDIDATES`, picks the model once per task; both choices are recorded in provenance and scored by correction cost (`bandit_arms`). Analysis settings are never explored. With `LEARNING_STORE_PROMPTS`, brief-level agents' calls are kept masked in `call_records`; `learning/datasets.py` turns reviewed drafts into SFT and DPO files, filtered by shape and by automatic graders, for a person to download and upload.
+
+```mermaid
+flowchart LR
+    stats[("rule_stats<br/>bandit_arms")] --> ts["Thompson draw<br/>rules shown, model per role"]
+    ts --> call["run_structured"]
+    call --> prov[("revision_provenance<br/>decisions, held back")]
+    call -->|LEARNING_STORE_PROMPTS| calls[("call_records<br/>masked")]
+    prov --> cost["Correction cost"]
+    cost --> stats
+    calls --> data["datasets.py<br/>SFT and DPO, graded"]
+    cost --> data
+    data --> file["JSONL download<br/>person uploads"]
 ```
 
 ---

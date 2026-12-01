@@ -2,7 +2,18 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -180,6 +191,8 @@ class LearningEvent(Base):
     """
 
     __tablename__ = "learning_events"
+    # Reason: the rule writer asks for "not yet written up" events of a few kinds.
+    __table_args__ = (Index("ix_learning_events_pending", "distilled_at", "kind"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
@@ -196,6 +209,8 @@ class LearningEvent(Base):
     context: Mapped[dict] = mapped_column(JSON, default=dict)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Reason: set once the rule writer has handled the event (written up or judged a one-off).
+    distilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ConnectorAccount(Base):
@@ -265,3 +280,130 @@ class ProgrammingLesson(Base):
     source_project_id: Mapped[str] = mapped_column(String(36), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RevisionProvenance(Base):
+    """What produced one system-written revision: the model calls, prompts, and learned rules.
+
+    Lets the learning loop tie a good or bad outcome back to the choices that caused it.
+    Holds model ids, prompt hashes, and rule ids only, never prompt text or respondent data.
+    """
+
+    __tablename__ = "revision_provenance"
+
+    revision_id: Mapped[str] = mapped_column(ForeignKey("artifact_revisions.id"), primary_key=True)
+    artifact_id: Mapped[str] = mapped_column(String(36), index=True)
+    project_id: Mapped[str] = mapped_column(String(36), index=True)
+    task_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    # Reason: a short hash of the models, prompts, and rules used; equal keys mean the same policy.
+    policy_key: Mapped[str] = mapped_column(String(32), index=True, default="")
+    policy: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ReplayRun(Base):
+    """One replay of past accepted work under a policy, scored against what people accepted."""
+
+    __tablename__ = "replay_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    # Reason: the kind of work replayed, such as programming_plan.
+    suite: Mapped[str] = mapped_column(String(40), index=True)
+    # Reason: a named variant such as "current" or "no_lessons".
+    policy_name: Mapped[str] = mapped_column(String(80))
+    policy: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Reason: queued, running, completed, or failed.
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    split: Mapped[str] = mapped_column(String(20), default="holdout")
+    cases: Mapped[list] = mapped_column(JSON, default=list)
+    summary: Mapped[dict] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LearnedRule(Base):
+    """A rule for one agent, learned from how people corrected its work.
+
+    Programming and questionnaire-reading rules live in ``programming_lessons``; these
+    cover every other agent. A rule starts scoped to the project it came from and widens
+    only as other projects confirm it. Rows hold wording and settings, never respondent data.
+    """
+
+    __tablename__ = "learned_rules"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    # Reason: active rules are used; disabled (by a person) and retired (by attribution) are kept.
+    status: Mapped[str] = mapped_column(String(20), default="active", index=True)
+    # Reason: the artifact type the rule is for, such as questionnaire, analysis, or report.
+    stage: Mapped[str] = mapped_column(String(40), index=True)
+    rule: Mapped[str] = mapped_column(Text)
+    rule_key: Mapped[str] = mapped_column(String(200), index=True)
+    applies_when: Mapped[str] = mapped_column(Text, default="")
+    # Reason: project, study_type, or house; widened by evidence, never by one project.
+    scope: Mapped[str] = mapped_column(String(20), default="project")
+    # Reason: the model judged the rule specific to one client, brand, or survey.
+    specific: Mapped[bool] = mapped_column(Boolean, default=False)
+    projects: Mapped[list] = mapped_column(JSON, default=list)
+    study_types: Mapped[list] = mapped_column(JSON, default=list)
+    support: Mapped[int] = mapped_column(Integer, default=1)
+    example: Mapped[str] = mapped_column(Text, default="")
+    source_events: Mapped[list] = mapped_column(JSON, default=list)
+    retired_reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RuleStats(Base):
+    """Attribution for one rule: correction cost on drafts that used it versus drafts that did not."""
+
+    __tablename__ = "rule_stats"
+
+    rule_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    # Reason: learned (learned_rules) or programming (programming_lessons).
+    source: Mapped[str] = mapped_column(String(20), default="learned")
+    shown: Mapped[int] = mapped_column(Integer, default=0)
+    observed_with: Mapped[int] = mapped_column(Integer, default=0)
+    observed_without: Mapped[int] = mapped_column(Integer, default=0)
+    cost_with: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cost_without: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Reason: cost_with minus cost_without; below zero means the rule saves corrections.
+    delta: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BanditArm(Base):
+    """Reward so far for one option of a learned choice, such as one model for one agent role."""
+
+    __tablename__ = "bandit_arms"
+
+    # Reason: a decision such as "model:analysis".
+    decision: Mapped[str] = mapped_column(String(80), primary_key=True)
+    arm: Mapped[str] = mapped_column(String(120), primary_key=True)
+    pulls: Mapped[int] = mapped_column(Integer, default=0)
+    observed: Mapped[int] = mapped_column(Integer, default=0)
+    mean_cost: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CallRecord(Base):
+    """One model call kept for fine-tuning: instructions, prompt, and output.
+
+    Kept only when LEARNING_STORE_PROMPTS is on, only for agents whose prompts carry
+    briefs and questionnaires rather than respondent answers, with emails and phone
+    numbers masked.
+    """
+
+    __tablename__ = "call_records"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    task_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    revision_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(40))
+    model: Mapped[str] = mapped_column(String(120))
+    instructions: Mapped[str] = mapped_column(Text)
+    prompt: Mapped[str] = mapped_column(Text)
+    output: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -29,6 +29,7 @@ dependencies = [
     "python-pptx>=1.0.2",
     "mcp>=2.3.0",
     "cryptography>=44.0.0",
+    "psycopg[binary]>=3.2",
 ]
 
 [dependency-groups]

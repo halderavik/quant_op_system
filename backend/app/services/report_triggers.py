@@ -25,12 +25,19 @@ DATA_INTENT = "report_plan_data"
 async def quiet_refresh(
     settings: Settings, session_factory: Any, storage: Storage, project_id: str, stage: str = ""
 ) -> None:
-    """Redraft the plan with its own session; errors are logged only."""
+    """Redraft the plan with its own session and learning trace; errors are logged only."""
+    from app.learning.provenance import trace_scope
+    from app.learning.rules import load_task_policy
     from app.services.report_plan_run import refresh_plan
 
     db: Session = session_factory()
     try:
-        await refresh_plan(db, settings, project_id, stage=stage, storage=storage)
+        # Reason: the refresh is not the chat task that triggered it, so its revisions
+        # must not share that task's policy key.
+        with trace_scope(None, background="report_plan_refresh", stage=stage):
+            # Reason: a fresh trace has no rules; load the project's, as a chat task does.
+            load_task_policy(db, settings, project_id)
+            await refresh_plan(db, settings, project_id, stage=stage, storage=storage)
         db.commit()
     except Exception:
         db.rollback()

@@ -105,9 +105,19 @@ class Orchestrator:
     async def run(self, task_id: str) -> None:
         """Execute a queued task until it reaches a terminal status.
 
+        The task gets its own learning trace, which ends with it and leaves any
+        caller's trace as it was.
+
         Args:
             task_id: Task id.
         """
+        from app.learning.provenance import trace_scope
+
+        with trace_scope(task_id):
+            await self._run(task_id)
+
+    async def _run(self, task_id: str) -> None:
+        """Body of ``run``."""
         db: Session = self.session_factory()
         tasks = TaskRepository(db)
         try:
@@ -119,6 +129,10 @@ class Orchestrator:
             from app.agents.sdk import start_model_notes
 
             model_notes = start_model_notes()
+            from app.learning.provenance import start_trace
+
+            start_trace(task.id, intent=str((task.contract or {}).get("intent") or ""))
+            await self._prepare_rules(db, task)
             outcome = await self._dispatch(db, task)
             if model_notes and outcome.get("summary"):
                 outcome["summary"] = f"{outcome['summary']} {' '.join(model_notes)}"
@@ -776,6 +790,27 @@ class Orchestrator:
         """
         ProjectRepository(db).add_message(
             task.conversation_id, "assistant", content, task_id=task.id
+        )
+
+    async def _prepare_rules(self, db: Session, task: Task) -> None:
+        """Learn from the project's new corrections, then load the rules its agents will use.
+
+        Args:
+            db: Session.
+            task: Task row.
+        """
+        from app.learning.rules import prepare_task_rules
+
+        try:
+            session_id = ProjectRepository(db).conversation(task.conversation_id).sdk_session_id
+        except Exception:  # noqa: BLE001 - rules are optional
+            session_id = ""
+        await prepare_task_rules(
+            db,
+            self.settings,
+            task.project_id,
+            session_id,
+            lambda message: self._event(db, task, "running", {"message": message}),
         )
 
     async def _learn_from_approval(self, db: Session, task: Task) -> int:

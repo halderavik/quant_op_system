@@ -282,6 +282,8 @@ def active_lessons(
     ).all()
     return [
         {
+            "id": row.id,
+            "rule_key": row.rule_key,
             "rule": row.rule,
             "example": row.example_instruction,
             "field": row.field,
@@ -338,6 +340,9 @@ def lessons_block(lessons: list[dict[str, Any]], heading: str | None = None) -> 
     """Prompt text for chosen lessons; empty when there are none."""
     if not lessons:
         return ""
+    from app.learning.provenance import record_lessons
+
+    record_lessons(lessons)
     lines = [
         f'- {lesson["rule"]} (seen {lesson["support"]}x; example: "{lesson["example"][:160]}")'
         for lesson in lessons
@@ -433,6 +438,9 @@ async def learn_from_import(
         return 0
 
 
+LESSON_BATCH = 60
+
+
 async def _learn(
     db: Session, settings: Any, project_id: str, pairs: list[dict[str, Any]], session_id: str
 ) -> int:
@@ -443,10 +451,12 @@ async def _learn(
     count = 0
     for stage in ("extraction", "programming"):
         group = [pair for pair in pairs if pair.get("stage", "programming") == stage]
-        if not group:
-            continue
-        rules = await _distill(settings, group, session_id, stage)
-        count += len(store_lessons(db, group, rules, project_id))
+        # Reason: the rule writer reads at most LESSON_BATCH corrections per call; larger
+        # surveys are sent in several calls so no correction is dropped as a one-off.
+        for start in range(0, len(group), LESSON_BATCH):
+            batch = group[start : start + LESSON_BATCH]
+            rules = await _distill(settings, batch, session_id, stage)
+            count += len(store_lessons(db, batch, rules, project_id))
     return count
 
 
@@ -465,7 +475,7 @@ async def _distill(
         f"{'file text' if stage == 'extraction' else 'instruction'}: "
         f'"{pair["instruction"][:500]}"; {pair["field"]}: '
         f"{json.dumps(pair['before'], default=str)[:300]} -> {json.dumps(pair['after'], default=str)[:300]}"
-        for index, pair in enumerate(pairs[:60])
+        for index, pair in enumerate(pairs[:LESSON_BATCH])
     )
     try:
         result = await run_structured(

@@ -1,4 +1,4 @@
-"""SQLite engine factory with WAL and foreign keys."""
+"""Engine factory: SQLite (WAL and foreign keys) or PostgreSQL."""
 
 from pathlib import Path
 
@@ -30,21 +30,39 @@ def resolve_database_url(settings: Settings) -> str:
     return f"{prefix}{path.as_posix()}"
 
 
+def is_sqlite(url: str) -> bool:
+    """Whether a database URL points at SQLite."""
+    return url.startswith("sqlite")
+
+
+def engine_options(url: str) -> dict:
+    """Keyword arguments for ``create_engine`` that suit the URL's database.
+
+    Args:
+        url: Resolved database URL.
+
+    Returns:
+        SQLite allows use across threads; PostgreSQL checks pooled connections first.
+    """
+    if is_sqlite(url):
+        return {"connect_args": {"check_same_thread": False}}
+    return {"pool_pre_ping": True, "pool_size": 10, "max_overflow": 20}
+
+
 def make_engine(settings: Settings) -> Engine:
-    """Create a SQLite engine for the configured database URL.
+    """Create an engine for the configured database URL.
 
     Args:
         settings: Application settings.
 
     Returns:
-        Engine with WAL and foreign keys enabled on each connection.
+        Engine; on SQLite, WAL and foreign keys are enabled on each connection.
     """
     settings.storage_root.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(
-        resolve_database_url(settings),
-        connect_args={"check_same_thread": False},
-        future=True,
-    )
+    url = resolve_database_url(settings)
+    engine = create_engine(url, future=True, **engine_options(url))
+    if not is_sqlite(url):
+        return engine
 
     @event.listens_for(engine, "connect")
     def _enable_sqlite(dbapi_connection: object, _: object) -> None:

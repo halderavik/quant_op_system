@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     autocoder_concurrency: int = 8
     # Reason: records edits, follow-ups, downloads, and ratings for later lessons.
     learning_capture: bool = True
+    # Reason: Thompson sampling picks which learned rules to show (and models, if candidates are listed).
+    learning_bandits: bool = True
+    # Reason: "role=model_a|model_b;role2=..." lets the system learn which model suits a role. Empty: off.
+    model_candidates: str = ""
+    # Reason: keeps prompts and outputs of brief-level agents for fine-tuning exports. Off by default.
+    learning_store_prompts: bool = False
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     sandbox_image: str = "python:3.12-slim"
     sandbox_timeout_seconds: int = 60

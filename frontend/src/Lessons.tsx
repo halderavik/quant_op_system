@@ -1,4 +1,4 @@
-/** Learned rules: programming lessons taken from corrections people made before programming. */
+/** Learned rules: survey-programming lessons, rules for every other agent, and progress. */
 
 import { GraduationCap, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +9,8 @@ import {
   type ProgrammingLesson,
   type QualityPoint,
 } from "./api";
+import { AgentRulesView, CorrectionCostTable, ModelChoicesTable, TrainingDataTable } from "./AgentRules";
+import { attributionText } from "./learningRules";
 import { formatRate, trendSummaries } from "./learningTrend";
 import { Badge, Button, IconButton } from "./ui";
 
@@ -52,7 +54,7 @@ export function LessonsDialog({ onClose }: { onClose: () => void }) {
   const [filter, setFilter] = useState<Filter>("active");
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState<Stage>("all");
-  const [view, setView] = useState<"rules" | "progress">("rules");
+  const [view, setView] = useState<"rules" | "agents" | "progress">("rules");
   const [trend, setTrend] = useState<QualityPoint[] | null>(null);
 
   function showProgress() {
@@ -114,10 +116,9 @@ export function LessonsDialog({ onClose }: { onClose: () => void }) {
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold" id="lessons-title">Learned rules</h2>
             <p className="mt-0.5 text-sm text-muted">
-              Rules come from two places: the importer's own fixes when a part of a file was misread and then read
-              correctly, and the changes people make to the wording, answer lists, or logic before programming the survey
-              in Decipher. Later questionnaires are read, planned, and reviewed with the rules that fit them. Switch off a
-              rule that is wrong.
+              Agents learn from how people correct their work. Survey programming learns from the importer&apos;s own
+              fixes and from changes made before programming in Decipher; every other agent learns from edits to its
+              drafts, requests to redo an analysis, and &quot;not helpful&quot; ratings. Switch off a rule that is wrong.
             </p>
           </div>
           <IconButton label="Close learned rules" onClick={onClose}>
@@ -125,7 +126,7 @@ export function LessonsDialog({ onClose }: { onClose: () => void }) {
           </IconButton>
         </header>
         <div className="flex shrink-0 gap-1 border-b border-line px-5 pt-3" role="tablist">
-          {(["rules", "progress"] as const).map((tab) => (
+          {(["rules", "agents", "progress"] as const).map((tab) => (
             <button
               aria-selected={view === tab}
               className={
@@ -134,16 +135,17 @@ export function LessonsDialog({ onClose }: { onClose: () => void }) {
                   : "px-3 py-1.5 text-sm text-ink-2 hover:text-ink"
               }
               key={tab}
-              onClick={() => (tab === "progress" ? showProgress() : setView("rules"))}
+              onClick={() => (tab === "progress" ? showProgress() : setView(tab))}
               role="tab"
               type="button"
             >
-              {tab === "rules" ? "Rules" : "Progress"}
+              {tab === "rules" ? "Survey programming" : tab === "agents" ? "Other agents" : "Progress"}
             </button>
           ))}
         </div>
         {view === "progress" && <ProgressView error={error} trend={trend} />}
-        <div className={view === "progress" ? "hidden" : "flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-5 py-3"}>
+        {view === "agents" && <AgentRulesView />}
+        <div className={view !== "rules" ? "hidden" : "flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-5 py-3"}>
           <div className="flex gap-1" role="group" aria-label="Show rules">
             {(["active", "disabled", "all"] as Filter[]).map((value) => (
               <Button
@@ -181,7 +183,7 @@ export function LessonsDialog({ onClose }: { onClose: () => void }) {
             />
           </label>
         </div>
-        <div className={view === "progress" ? "hidden" : "min-h-0 flex-1 overflow-y-auto bg-canvas px-5 py-4"}>
+        <div className={view !== "rules" ? "hidden" : "min-h-0 flex-1 overflow-y-auto bg-canvas px-5 py-4"}>
           {error && (
             <p className="mb-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{error}</p>
           )}
@@ -235,6 +237,7 @@ export function LessonsDialog({ onClose }: { onClose: () => void }) {
                   <dt className="text-muted">Corrected to</dt>
                   <dd className="break-words font-mono text-ink">{shortValue(lesson.example_after?.value)}</dd>
                 </dl>
+                <p className="mt-1 text-xs text-muted">{attributionText(lesson.attribution)}</p>
               </li>
             ))}
           </ul>
@@ -250,6 +253,13 @@ function ProgressView({ trend, error }: { trend: QualityPoint[] | null; error: s
   const summaries = trendSummaries(trend);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-canvas px-5 py-4 text-sm">
+      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Every agent</h3>
+      <CorrectionCostTable />
+      <h3 className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">Model choices</h3>
+      <ModelChoicesTable />
+      <h3 className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">Fine-tuning data</h3>
+      <TrainingDataTable />
+      <h3 className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">Survey programming</h3>
       <p className="text-ink-2">
         Lower is better. Each import counts the parts of the file that had to be re-read; each approval counts what people
         changed before programming. Recent is the last 5 surveys; earlier is everything before them.

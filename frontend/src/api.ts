@@ -601,7 +601,94 @@ export type ProgrammingLesson = {
   example_after: { value?: unknown };
   support: number;
   updated_at: string;
+  attribution?: RuleAttribution | null;
 };
+
+/** Correction cost on reviewed drafts that used a rule, against drafts that did not. */
+export type RuleAttribution = {
+  shown: number;
+  observed_with: number;
+  observed_without: number;
+  cost_with: number | null;
+  cost_without: number | null;
+  delta: number | null;
+  /** Posterior chance the rule costs more than 5 points of a draft; retired at 0.9. */
+  prob_worse?: number | null;
+};
+
+export type LearnedRuleStatus = "active" | "disabled" | "retired";
+
+/** A rule learned for one agent from how people corrected its work. */
+export type LearnedRule = {
+  id: string;
+  status: LearnedRuleStatus;
+  stage: string;
+  rule: string;
+  applies_when: string;
+  scope: "project" | "study_type" | "house";
+  specific: boolean;
+  support: number;
+  projects: number;
+  study_types: string[];
+  example: string;
+  retired_reason: string;
+  created_at: string | null;
+  updated_at: string | null;
+  attribution: RuleAttribution | null;
+};
+
+export async function listLearnedRules(): Promise<LearnedRule[]> {
+  return parse(await fetch("/api/learning/rules"));
+}
+
+export async function setLearnedRuleStatus(
+  id: string,
+  status: "active" | "disabled",
+): Promise<{ id: string; status: string }> {
+  return parse(await fetch(`/api/learning/rules/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  }));
+}
+
+export type CostGroup = {
+  artifact_type: string;
+  episodes: number;
+  observed: number;
+  accepted_as_is: number;
+  mean_cost: number | null;
+  mean_edit_share: number | null;
+};
+
+export async function getCorrectionCost(): Promise<{ overall: (Omit<CostGroup, "artifact_type"> & { scope: string }) | null; groups: CostGroup[] }> {
+  return parse(await fetch("/api/learning/correction-cost"));
+}
+
+export type DatasetRow = {
+  stage: string;
+  agent: string;
+  sft: number;
+  dpo: number;
+  skipped: number;
+  recommended: number;
+  ready: boolean;
+};
+
+export async function getDatasetReadiness(): Promise<{ storing_prompts: boolean; agents: DatasetRow[] }> {
+  return parse(await fetch("/api/learning/datasets"));
+}
+
+/** Link that downloads one agent's fine-tuning file; nothing is uploaded anywhere. */
+export function datasetUrl(stage: string, kind: "sft" | "dpo"): string {
+  return `/api/learning/datasets/${encodeURIComponent(stage)}?kind=${kind}`;
+}
+
+export type BanditArmRow = { decision: string; arm: string; pulls: number; observed: number; mean_cost: number | null };
+
+export async function listBanditArms(): Promise<BanditArmRow[]> {
+  return parse(await fetch("/api/learning/bandits"));
+}
 
 export async function listProgrammingLessons(): Promise<ProgrammingLesson[]> {
   return parse(await fetch("/api/learning/programming-lessons?limit=1000"));
