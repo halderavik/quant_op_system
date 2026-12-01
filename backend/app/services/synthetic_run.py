@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.agents.synthetic_agent import model_ready, plan_sample, profile_questions
 from app.config import Settings
 from app.engines.invariants import summarize
+from app.engines.quota_targets import targets_from_plan
 from app.engines.sample_parse import parse_request
 from app.engines.synthetic_sim import check_quotas, simulate
 from app.engines.synthetic_spss import build_frame, check_file, write_sav
@@ -24,7 +25,14 @@ from app.repositories.records import (
     FileRepository,
     ProjectRepository,
 )
-from app.schemas.synthetic import PersonaCount, SurveyPlan, SyntheticReport, TraitLink
+from app.schemas.questionnaire import Questionnaire
+from app.schemas.synthetic import (
+    PersonaCount,
+    QuotaTarget,
+    SurveyPlan,
+    SyntheticReport,
+    TraitLink,
+)
 from app.services.datasets import SYNTHETIC_FILENAME
 from app.services.execute import ingest_spss
 from app.services.storage import Storage
@@ -82,9 +90,15 @@ async def run_synthetic(
     questionnaire = artifacts.latest_of_type(project_id, "questionnaire")
     questions = list((questionnaire.content or {}).get("questions") or []) if questionnaire else []
     specs = parse_survey(str(content.get("xml") or ""), list(content.get("items") or []), questions)
+    seeded, quota_total, seed_notes = _planned_quotas(questionnaire, content)
     requirement = _requirement(
         text, questionnaire, artifacts.latest_of_type(project_id, "sample_purchase")
     )
+    if seeded:
+        cells = "\n".join(
+            f"- {target.question} {target.label}: {target.share:.0%}" for target in seeded
+        )
+        requirement += f"\n\nQuotas already programmed (fit the personas to them):\n{cells}"
     session_id = ProjectRepository(db).conversation(conversation_id).sdk_session_id
     # Reason: the model calls can take minutes, so the chat must not wait on an open write.
     db.commit()
@@ -101,17 +115,33 @@ async def run_synthetic(
             warnings.append("The persona plan could not be drawn up, so answers are uniform.")
     else:
         warnings.append(
-            "No API key is set for the synthetic model, so every answer is drawn uniformly and no quotas were applied."
+            "No API key is set for the synthetic model, so every answer is drawn uniformly"
+            + (
+                " (the programmed quotas still apply)."
+                if seeded
+                else " and no quotas were applied."
+            )
         )
     size = _sample_size(
-        text, questionnaire, artifacts.latest_of_type(project_id, "sample_purchase"), plan
+        text,
+        questionnaire,
+        artifacts.latest_of_type(project_id, "sample_purchase"),
+        plan,
+        quota_total,
     )
     if size is None:
         raise AppError(
             "How many synthetic completes should I generate? For example: generate 600 synthetic respondents.",
             "clarification_needed",
         )
-    quotas, dropped = check_quotas(specs, plan.quotas)
+    if seeded:
+        # Reason: the programmed quota plan is what Decipher will enforce in the field,
+        # so the synthetic sample follows it rather than the model's own reading.
+        warnings.extend(seed_notes)
+        quotas, dropped = check_quotas(specs, seeded)
+    else:
+        warnings.extend(seed_notes)
+        quotas, dropped = check_quotas(specs, plan.quotas)
     warnings.extend(dropped)
     warnings.extend(plan.notes[:5])
     if plan.personas:
@@ -168,6 +198,7 @@ async def run_synthetic(
         profiled_questions=sum(spec.label in profiles for spec in answered),
         question_count=len(answered),
         answer_source=source,  # type: ignore[arg-type]
+        quota_source="none" if not quotas else "quota_plan" if seeded else "model",
         dataset_id=dataset.id,
         dataset_active=active,
         export_file_id=file_id,
@@ -227,14 +258,52 @@ def _requirement(text: str, questionnaire: Any, purchase: Any) -> str:
     return "\n\n".join(parts)
 
 
-def _sample_size(text: str, questionnaire: Any, purchase: Any, plan: SurveyPlan) -> int | None:
-    """Pick the number of completes: the request, then the quote, the notes, the plan.
+def _planned_quotas(
+    questionnaire: Any, survey: dict[str, Any]
+) -> tuple[list[QuotaTarget], int | None, list[str]]:
+    """Quota cells and the total from the questionnaire's programmed quota plan.
+
+    Args:
+        questionnaire: Latest questionnaire revision, or None.
+        survey: Decipher survey content, whose items map question ids to labels.
+
+    Returns:
+        Cells (empty when there is no plan to follow), the planned total, and notes.
+    """
+    if questionnaire is None:
+        return [], None, []
+    try:
+        document = Questionnaire.model_validate(questionnaire.content)
+    except ValueError:
+        return [], None, []
+    plan = document.quotas
+    if plan is None:
+        return [], None, []
+    label_of = {
+        str(item.get("question_id")): str(item.get("label"))
+        for item in survey.get("items") or []
+        if item.get("question_id") and item.get("label")
+    }
+    numeric = {question.id for question in document.questions if question.type == "numeric"}
+    targets, notes = targets_from_plan(plan, label_of, numeric)
+    return targets, plan.total, notes
+
+
+def _sample_size(
+    text: str,
+    questionnaire: Any,
+    purchase: Any,
+    plan: SurveyPlan,
+    quota_total: int | None = None,
+) -> int | None:
+    """Pick the number of completes: the request, the quote, the quota total, the notes, the plan.
 
     Args:
         text: User request.
         questionnaire: Latest questionnaire revision, or None.
         purchase: Latest sample quote revision, or None.
         plan: Model plan.
+        quota_total: Completes the programmed quota plan caps the survey at.
 
     Returns:
         Completes, capped, or None when no source states one.
@@ -246,6 +315,8 @@ def _sample_size(text: str, questionnaire: Any, purchase: Any, plan: SurveyPlan)
     size = int(match.group(1).replace(",", "")) if match else parse_request(text, []).sample_size
     if size is None and purchase is not None:
         size = int((purchase.content or {}).get("sample_size") or 0) or None
+    if size is None and quota_total:
+        size = quota_total
     if size is None and questionnaire is not None:
         for note in list((questionnaire.content or {}).get("sample_notes") or []):
             match = _NOTES_SIZE.search(str(note))
@@ -315,6 +386,11 @@ def _summary(report: SyntheticReport, status: str) -> str:
         f"({report.variable_count} variables). {report.terminated} simulated respondents screened out "
         f"({incidence:.0%} incidence). Personas: {personas}. "
         + (f"Quotas: {quotas}. " if quotas else "No quotas were applied. ")
+        + (
+            "The quotas follow the programmed quota plan. "
+            if report.quota_source == "quota_plan"
+            else ""
+        )
         + "The file is synthetic, not real fieldwork, and is ready to download as SPSS."
     )
     if report.dataset_active:

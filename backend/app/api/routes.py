@@ -13,6 +13,7 @@ from app.agents.model_router import ModelRouter
 from app.agents.orchestrator import Orchestrator
 from app.api.deps import get_db
 from app.api.routes_business import router as business_router
+from app.api.routes_choice import router as choice_router
 from app.api.routes_connectors import router as connectors_router
 from app.api.routes_datasets import router as datasets_router
 from app.api.routes_field import router as field_router
@@ -20,6 +21,7 @@ from app.api.routes_jobs import router as jobs_router
 from app.api.routes_learning import router as learning_router
 from app.api.routes_library import router as library_router
 from app.api.routes_live_quality import router as live_quality_router
+from app.api.routes_quotas import router as quotas_router
 from app.api.routes_sample import router as sample_router
 from app.api.routes_segmentation import router as segmentation_router
 from app.api.routes_todos import router as todos_router
@@ -45,6 +47,8 @@ router.include_router(live_quality_router)
 router.include_router(field_router)
 router.include_router(datasets_router)
 router.include_router(todos_router)
+router.include_router(quotas_router)
+router.include_router(choice_router)
 router.include_router(tracking_router)
 router.include_router(translation_router)
 router.include_router(segmentation_router)
@@ -262,6 +266,7 @@ def delete_project(
         Task,
         TaskEvent,
     )
+    from app.models.tables import CallRecord, ConnectorAction, LearningEvent, RevisionProvenance
 
     conversation_ids = [row.id for row in ProjectRepository(db).conversations(project_id)]
     task_ids = [row.id for row in db.query(Task).filter(Task.project_id == project_id)]
@@ -271,6 +276,25 @@ def delete_project(
     if conversation_ids:
         db.execute(delete(Message).where(Message.conversation_id.in_(conversation_ids)))
     db.execute(delete(Task).where(Task.project_id == project_id))
+    revision_ids = (
+        [
+            row.id
+            for row in db.query(ArtifactRevision.id).filter(
+                ArtifactRevision.artifact_id.in_(artifact_ids)
+            )
+        ]
+        if artifact_ids
+        else []
+    )
+    # Reason: learning records point at the project's revisions and tasks; they go with
+    # it, and stored model calls hold prompt text, so they must not outlive the project.
+    db.execute(delete(RevisionProvenance).where(RevisionProvenance.project_id == project_id))
+    if revision_ids:
+        db.execute(delete(CallRecord).where(CallRecord.revision_id.in_(revision_ids)))
+    if task_ids:
+        db.execute(delete(CallRecord).where(CallRecord.task_id.in_(task_ids)))
+    db.execute(delete(LearningEvent).where(LearningEvent.project_id == project_id))
+    db.execute(delete(ConnectorAction).where(ConnectorAction.project_id == project_id))
     if artifact_ids:
         db.execute(delete(ArtifactRevision).where(ArtifactRevision.artifact_id.in_(artifact_ids)))
     db.execute(delete(Artifact).where(Artifact.project_id == project_id))

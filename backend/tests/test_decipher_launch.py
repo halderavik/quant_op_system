@@ -152,7 +152,7 @@ def test_structure_errors_are_corrected_and_uploaded(
             )
         return httpx.Response(200, json={"filename": "survey.xml"})
 
-    def _broken(document: object) -> DecipherProgram:
+    def _broken(document: object, designs: object = None) -> DecipherProgram:
         title = getattr(document, "title", "Coffee")
         return DecipherProgram(title=title, xml=_BROKEN, validation_status="passed")
 

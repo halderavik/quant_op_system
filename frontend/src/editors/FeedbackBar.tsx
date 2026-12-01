@@ -5,7 +5,7 @@ import { Button } from "../ui";
 
 /** Helpful / not helpful on the current version, with an optional reason. */
 export function FeedbackBar({ artifactId, version }: { artifactId: string; version: number }) {
-  const [state, setState] = useState<"idle" | "asking" | "sending" | "sent" | "error">("idle");
+  const [state, setState] = useState<"idle" | "asking" | "sending" | "sent" | "excluded" | "error">("idle");
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -16,14 +16,16 @@ export function FeedbackBar({ artifactId, version }: { artifactId: string; versi
   async function submit(rating: "up" | "down", reason = "") {
     setState("sending");
     try {
-      await sendFeedback(artifactId, rating, reason);
-      setState("sent");
+      setState((await sendFeedback(artifactId, rating, reason)) ? "sent" : "excluded");
     } catch {
       setState("error");
     }
   }
 
   if (state === "sent") return <span className="text-xs text-muted">Thanks, noted.</span>;
+  if (state === "excluded") {
+    return <span className="text-xs text-muted">Not kept: this project is excluded from learning.</span>;
+  }
   if (state === "asking") {
     return (
       <span className="flex items-center gap-1.5">

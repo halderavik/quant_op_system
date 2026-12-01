@@ -151,6 +151,9 @@ class SyntheticReport(BaseModel):
     profiled_questions: int = 0
     question_count: int = 0
     answer_source: Literal["model", "uniform"] = "uniform"
+    # Where the quota cells came from: the programmed quota plan, or the model's reading
+    # of the sample notes (none when no quota was applied).
+    quota_source: Literal["quota_plan", "model", "none"] = "none"
     dataset_id: str | None = None
     dataset_active: bool = False
     export_file_id: str | None = None

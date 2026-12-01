@@ -565,8 +565,11 @@ value} on exit (\code{ContextVar.reset} with the saved token):
     its caller's trace, and a finished task leaves nothing behind for later calls in the
     same context.
   \item A background report refresh opens a scope with no task id and the label
-    \code{background=report\_plan\_refresh}. Its revisions get their own policy key
-    instead of being credited to the chat task that triggered them.
+    \code{background=report\_plan\_refresh}, then loads the project's rules, bandit
+    arms and prompt-keeping flag into it (\code{load\_task\_policy}), as a chat task
+    does, without writing up new corrections. The planner keeps its learned rules, and
+    its revisions get their own policy key instead of being credited to the chat task
+    that triggered them.
 \end{itemize}
 One coupling remains by design: rule-writer calls made while preparing a task are part
 of that task's call set, and therefore of its policy key.

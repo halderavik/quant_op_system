@@ -581,6 +581,8 @@ class Orchestrator:
                 role="questionnaire",
                 session_id=ProjectRepository(db).conversation(task.conversation_id).sdk_session_id,
             )
+            if revised.quotas is None:
+                revised = revised.model_copy(update={"quotas": before.quotas})
             revised, repairs = await self._accept_questionnaire(db, task, revised)
             outcome = save_questionnaire(db, task.project_id, revised, created_by="questionnaire")
             issues = (outcome.get("flow") or {}).get("issues") or []
@@ -859,10 +861,12 @@ class Orchestrator:
         if not self.settings.llm_configured:
             return None
         from app.learning.lessons import active_lessons
+        from app.services.choice_designs import designs_for
         from app.services.program_review import build_reviewed_program
 
         session_id = ProjectRepository(db).conversation(task.conversation_id).sdk_session_id
         lessons = active_lessons(db)
+        designs = designs_for(db, task.project_id)
         self._release(db)
         planned, _program, fixed = await build_reviewed_program(
             self.settings,
@@ -870,6 +874,7 @@ class Orchestrator:
             session_id=session_id,
             on_stage=lambda message: self._event(db, task, "running", {"message": message}),
             lessons=lessons,
+            designs=designs,
         )
         save_questionnaire(
             db,
@@ -939,6 +944,7 @@ class Orchestrator:
             # Reason: the reviewer checks the logic the system understood before anything is
             # programmed, so planning runs now instead of at "program in Decipher".
             from app.learning.lessons import active_lessons
+            from app.services.choice_designs import designs_for
             from app.services.program_review import build_reviewed_program
 
             document, _program, _fixed = await build_reviewed_program(
@@ -947,6 +953,7 @@ class Orchestrator:
                 session_id=session_id,
                 on_stage=lambda message: self._event(db, task, "running", {"message": message}),
                 lessons=active_lessons(db),
+                designs=designs_for(db, task.project_id),
             )
             todos = sum(
                 len(question.programming.unresolved)

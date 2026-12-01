@@ -334,6 +334,13 @@ def post_questionnaire(project_id: str, body: Questionnaire, db: Session = Depen
     Returns:
         Save result.
     """
+    if "quotas" not in body.model_fields_set:
+        # Reason: an editor that does not know the quota plan must not erase it.
+        current = ArtifactRepository(db).latest_of_type(project_id, "questionnaire")
+        if current is not None:
+            body = body.model_copy(
+                update={"quotas": Questionnaire.model_validate(current.content).quotas}
+            )
     return save_questionnaire(db, project_id, body, created_by="user")
 
 

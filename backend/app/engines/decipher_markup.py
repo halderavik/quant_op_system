@@ -45,6 +45,8 @@ class SurveyBuild:
     order: dict[str, int] = field(default_factory=dict)
     deferred_terms: list[tuple[str, str, str]] = field(default_factory=list)
     needs_group_rows: bool = False
+    # MaxDiff and conjoint designs by question id.
+    designs: dict = field(default_factory=dict)
 
 
 def spec_of(question: Question) -> ProgrammingSpec:
@@ -240,8 +242,31 @@ def _piped(text: str, question: Question, build: "SurveyBuild | None") -> str:
         return text
     for pipe in spec_of(question).pipes:
         if pipe.placeholder and pipe.placeholder in text and pipe.source in build.labels:
-            text = text.replace(pipe.placeholder, _pipe_expression(pipe.source, build))
+            if pipe.option is not None:
+                row = build.rows.get(pipe.source, {}).get(str(pipe.option))
+                if row is None:
+                    continue
+                expression = "${" + f"{build.labels[pipe.source]}.{row}.open" + "}"
+            else:
+                expression = _pipe_expression(pipe.source, build)
+            text = text.replace(pipe.placeholder, expression)
     return text
+
+
+def _open_label(option: Option, question: Question, build: "SurveyBuild | None") -> str:
+    """The option's label, or the text typed at another question's specify box when there is any."""
+    if build is None:
+        return option.label
+    for item in spec_of(question).open_labels:
+        if str(item.code) != str(option.code) or item.source not in build.labels:
+            continue
+        row = build.rows.get(item.source, {}).get(str(item.source_code))
+        if row is None:
+            return option.label
+        typed = f"{build.labels[item.source]}.{row}.open"
+        written = option.label.replace("\\", "\\\\").replace('"', '\\"')
+        return "${" + f'{typed} if {typed} else "{written}"' + "}"
+    return option.label
 
 
 def _pipe_expression(source: str, build: "SurveyBuild") -> str:
@@ -449,12 +474,14 @@ def _option_rows(
         if option.open_text:
             attrs["open"] = "1"
             attrs["openSize"] = "25"
+            if str(option.code) in {str(code) for code in spec.open_optional}:
+                attrs["openOptional"] = "1"
         # Reason: a question can shuffle because it follows another's order, so the
         # element's own shuffle (or A-Z sort) decides whether anchored rows must stay put.
         reordered = "rows" in (node.get("shuffle") or "") or bool(node.get("sortRows"))
         if reordered and (option.anchor or option.open_text or _exclusive(option, question)):
             attrs["randomize"] = "0"
-        add_element(node, "row", option.label, label=row_label, **attrs)
+        add_element(node, "row", _open_label(option, question, build), label=row_label, **attrs)
         punches.append(Punch(code=str(option.code), label=option.label, row_label=row_label))
     return punches
 

@@ -303,16 +303,18 @@ export function saveDownload(fileId: string): void {
   link.remove();
 }
 
-export async function sendFeedback(artifactId: string, rating: "up" | "down", note = ""): Promise<void> {
+/** Send a rating. Resolves to false when the project is excluded from learning, so nothing was kept. */
+export async function sendFeedback(artifactId: string, rating: "up" | "down", note = ""): Promise<boolean> {
   const response = await fetch(`/api/artifacts/${artifactId}/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ rating, note }),
   });
+  const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
     throw new Error(body?.error?.message || "Feedback was not saved.");
   }
+  return body?.recorded !== false;
 }
 
 export type ConnectorTool = { name: string; description: string; read_only: boolean };
@@ -850,7 +852,7 @@ export async function setWeightingUse(projectId: string, enabled: boolean): Prom
 export type ProgrammerTodo = {
   id: string;
   owner: string;
-  owner_kind: "question" | "derived";
+  owner_kind: "question" | "derived" | "quota";
   title: string;
   text: string;
   source: "review" | "planner";
@@ -924,4 +926,106 @@ export async function compareXml(projectId: string, xml: string): Promise<XmlCom
       body: JSON.stringify({ xml }),
     }),
   );
+}
+
+export type QuotaCellView = { groups: string[]; limit: number | null; percent: number | null };
+export type QuotaTableView = {
+  id: string;
+  title: string;
+  percent: boolean;
+  table_total: number | null;
+  cells: QuotaCellView[];
+};
+export type QuotaView = {
+  total: number | null;
+  tables: QuotaTableView[];
+  survey_path: string | null;
+  in_decipher: boolean;
+  xml_current: boolean;
+  summary?: string;
+  artifact_id?: string | null;
+};
+export type QuotaLimitsInput = {
+  total: number | null;
+  tables: { id: string; cells: { limit: number | null; percent: number | null }[] }[];
+};
+
+export async function getQuotas(projectId: string): Promise<QuotaView> {
+  return parse(await fetch(`/api/projects/${projectId}/decipher/quotas`));
+}
+
+export async function saveQuotas(projectId: string, limits: QuotaLimitsInput): Promise<QuotaView> {
+  return parse(
+    await fetch(`/api/projects/${projectId}/decipher/quotas`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(limits),
+    }),
+  );
+}
+
+export async function applyQuotas(projectId: string): Promise<{ summary: string; sent: number }> {
+  return parse(await fetch(`/api/projects/${projectId}/decipher/quotas/apply`, { method: "POST" }));
+}
+
+export type ChoiceDesignInfo = {
+  source: "generated" | "uploaded";
+  filename: string;
+  versions: number;
+  tasks: number;
+  per_task: number;
+  attributes: string[];
+  stats: {
+    shown_min: number;
+    shown_max: number;
+    pairs_min: number | null;
+    pairs_max: number | null;
+    duplicate_concepts: number;
+    warnings: string[];
+  };
+  file_id: string | null;
+};
+export type ChoiceExercise = {
+  question_id: string;
+  kind: "maxdiff" | "conjoint";
+  text: string;
+  items: string[];
+  attributes: { name: string; levels: string[] }[];
+  setup: { per_task: number; tasks: number; versions: number; none_option: boolean };
+  design: ChoiceDesignInfo | null;
+};
+export type ChoiceExercises = { exercises: ChoiceExercise[]; summary?: string; artifact_id?: string | null };
+export type DesignSizes = { per_task?: number; tasks?: number; versions?: number };
+
+export async function listChoiceDesigns(projectId: string): Promise<ChoiceExercises> {
+  return parse(await fetch(`/api/projects/${projectId}/choice-designs`));
+}
+
+export async function generateChoiceDesign(
+  projectId: string,
+  questionId: string,
+  sizes: DesignSizes,
+): Promise<ChoiceExercises> {
+  return parse(
+    await fetch(`/api/projects/${projectId}/choice-designs/${encodeURIComponent(questionId)}/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sizes),
+    }),
+  );
+}
+
+export async function uploadChoiceDesign(projectId: string, questionId: string, file: File): Promise<ChoiceExercises> {
+  const data = new FormData();
+  data.append("file", file);
+  return parse(
+    await fetch(`/api/projects/${projectId}/choice-designs/${encodeURIComponent(questionId)}/upload`, {
+      method: "POST",
+      body: data,
+    }),
+  );
+}
+
+export function choiceExampleUrl(kind: "maxdiff" | "conjoint"): string {
+  return `/api/choice-designs/example/${kind}`;
 }

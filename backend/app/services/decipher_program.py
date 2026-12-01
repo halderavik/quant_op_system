@@ -4,8 +4,10 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.engines.decipher import compile_decipher
+from app.engines.decipher_quota import quota_workbook
 from app.errors import AppError
 from app.repositories.records import ArtifactRepository
+from app.schemas.decipher import QuotaSheet
 from app.schemas.questionnaire import Questionnaire
 from app.services.decipher_launch import launcher_from_settings
 from app.services.storage import Storage
@@ -44,7 +46,9 @@ def program_decipher_survey(
             "clarification_needed",
         )
     document = Questionnaire.model_validate(current.content)
-    program = compile_decipher(document)
+    from app.services.choice_designs import designs_for
+
+    program = compile_decipher(document, designs_for(db, project_id))
     if program.validation_status == "failed":
         detail = (
             " ".join(program.issues)
@@ -76,9 +80,10 @@ def program_decipher_survey(
                 "tracking_survey_id": tracking_id,
             }
         )
+    quota_files = _quota_files(program.quota_sheets)
     if confirmed or not active.decipher_api_key.strip():
         xml, launch_status, launch_message, survey_path, survey_url, fixes = _upload(
-            active, program.xml, document.title, stored_path
+            active, program.xml, document.title, stored_path, quota_files
         )
     else:
         # Reason: an upload creates or replaces a real Decipher survey, so it waits for a click.
@@ -98,6 +103,18 @@ def program_decipher_survey(
         xml.encode("utf-8"),
         "application/xml",
     )
+    quota_file_id = (
+        _write_export(
+            db,
+            storage,
+            project_id,
+            "quota.xls",
+            quota_files["quota.xls"],
+            "application/vnd.ms-excel",
+        )
+        if quota_files
+        else None
+    )
     warnings = [*program.warnings, *[f"Decipher correction: {fix}" for fix in fixes]]
     validation = program.validation_status
     if fixes and validation == "passed":
@@ -108,6 +125,7 @@ def program_decipher_survey(
             "warnings": warnings,
             "validation_status": validation,
             "file_id": file_id,
+            "quota_file_id": quota_file_id,
             "questionnaire_artifact_id": current.artifact_id,
             "questionnaire_version": current.version,
             "launch": launch_status,
@@ -145,6 +163,9 @@ def program_decipher_survey(
         survey_path,
         launch_message,
     )
+    quota_note = _quota_summary(program.quota_calls)
+    if quota_note:
+        summary += f" {quota_note}"
     if tracking_id:
         summary += (
             f" Live bot and fraud tracking is on (tracking id {tracking_id}); "
@@ -181,8 +202,26 @@ def _tracking_id(db: Session, project_id: str) -> str | None:
     return settings["survey_id"]
 
 
+def _quota_files(sheets: list[QuotaSheet]) -> dict[str, bytes]:
+    """quota.xls for the upload, or nothing when the survey has no quotas."""
+    return {"quota.xls": quota_workbook(sheets)} if sheets else {}
+
+
+def _quota_summary(calls: list) -> str:
+    """One sentence naming the quota tables the survey checks."""
+    tables = [table for call in calls for table in call.tables]
+    if not tables:
+        return ""
+    noun = "table" if len(tables) == 1 else "tables"
+    return f"Quotas are programmed in quota.xls ({len(tables)} {noun}: {', '.join(tables)})."
+
+
 def _upload(
-    settings: Settings, xml: str, title: str, stored_path: str | None
+    settings: Settings,
+    xml: str,
+    title: str,
+    stored_path: str | None,
+    files: dict[str, bytes] | None = None,
 ) -> tuple[str, str, str | None, str | None, str | None, list[str]]:
     """Upload the survey when an API key is set, and keep a corrected document.
 
@@ -191,6 +230,7 @@ def _upload(
         xml: Compiled survey XML.
         title: Research Hub name.
         stored_path: Path from an earlier program of this project.
+        files: Other survey files (quota.xls), uploaded before survey.xml.
 
     Returns:
         XML to save, launch status, message, path, public URL, and corrections.
@@ -198,7 +238,9 @@ def _upload(
     if not settings.decipher_api_key.strip():
         return xml, "not_configured", None, stored_path, None, []
     try:
-        result = launcher_from_settings(settings).launch(xml, title, survey_path=stored_path)
+        launcher = launcher_from_settings(settings)
+        extra = {"files": files} if files else {}
+        result = launcher.launch(xml, title, survey_path=stored_path, **extra)
     except AppError as exc:
         repaired = getattr(exc, "xml", None)
         fixes = [item for item in getattr(exc, "fixes", []) if isinstance(item, str)]
@@ -264,8 +306,9 @@ def upload_prepared_survey(
         )
     title = str(content.get("title") or "Survey")
     stored_path = _stored_path(content)
+    sheets = [QuotaSheet.model_validate(sheet) for sheet in content.get("quota_sheets") or []]
     xml, launch_status, launch_message, survey_path, survey_url, fixes = _upload(
-        active, content["xml"], title, stored_path
+        active, content["xml"], title, stored_path, _quota_files(sheets)
     )
     file_id = _write_export(
         db, storage, project_id, "survey.xml", xml.encode("utf-8"), "application/xml"

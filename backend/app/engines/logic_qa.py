@@ -25,7 +25,7 @@ from app.engines.decipher import range_midpoint
 from app.engines.decipher_preview import _apply
 from app.engines.decipher_questions import loop_plan
 from app.engines.decipher_similarity import _parse, _questions
-from app.engines.flow import describe_comparison
+from app.engines.flow import describe_comparison, reference_table
 from app.engines.synthetic_draw import draw
 from app.engines.synthetic_sim import _shown
 from app.engines.synthetic_survey import Spec, parse_survey
@@ -130,6 +130,10 @@ def run_logic_qa(
             "simulated, so their bases and screen-outs are not checked."
         )
 
+    tables = _quota_tables(document, skipped)
+    _, known_refs, _ = reference_table(document)
+    outside: dict[str, dict[str, Any]] = {}
+    completes = 0
     issues: dict[tuple[str, str], dict[str, Any]] = {}
     expected_shown: Counter[str] = Counter()
     xml_shown: Counter[str] = Counter()
@@ -140,6 +144,9 @@ def run_logic_qa(
         )
         for qid in run.asked:
             xml_shown[qid] += 1
+        if run.term is None:
+            completes += 1
+            _check_quotas(tables, run, outside, known_refs)
         found, seen, ends = _check(document, questions, order, label_of, run, skipped)
         for qid in seen:
             expected_shown[qid] += 1
@@ -183,6 +190,7 @@ def run_logic_qa(
     )
     for item in listed:
         item["message"] = _message(item, respondents, questions)
+    listed.extend(_quota_issues(document, outside, completes))
     return {
         "respondents": respondents,
         "agreement": round(100 * agreed / respondents, 1) if respondents else None,
@@ -193,6 +201,71 @@ def run_logic_qa(
         "written_base_without_logic": unprogrammed,
         "warnings": sorted(warned),
     }
+
+
+# ------------------------------------------------------------------ quotas
+
+
+def _quota_tables(document: Questionnaire, skipped: set[str]) -> list[tuple[Any, list[list[Any]]]]:
+    """Quota tables to check: each with its cells' marker conditions.
+
+    A table whose markers read an answer the simulation does not draw is left out.
+    """
+    plan = document.quotas
+    if plan is None:
+        return []
+    markers = {marker.id: marker for marker in plan.markers}
+    found = []
+    for table in plan.tables:
+        cells = [[markers.get(name) for name in cell.markers] for cell in table.cells]
+        if any(marker is None for cell in cells for marker in cell):
+            continue
+        if any(_refs(marker.when) & skipped for cell in cells for marker in cell):
+            continue
+        found.append((table, [[marker.when for marker in cell] for cell in cells]))
+    return found
+
+
+def _check_quotas(
+    tables: list[tuple[Any, list[list[Any]]]],
+    run: _Run,
+    outside: dict[str, dict[str, Any]],
+    refs: dict[str, Question],
+) -> None:
+    """Count a completing respondent who fits no cell of a quota table."""
+    for table, cells in tables:
+        if any(all(holds(when, run.answers, refs) for when in cell) for cell in cells):
+            continue
+        entry = outside.setdefault(table.id, {"table": table, "count": 0, "examples": []})
+        entry["count"] += 1
+        if len(entry["examples"]) < _EXAMPLES:
+            used = sorted({ref for cell in cells for when in cell for ref in _refs(when)})
+            entry["examples"].append(
+                {ref: _show(run.answers.get(ref)) for ref in used if ref in run.answers}
+            )
+
+
+def _quota_issues(
+    document: Questionnaire, outside: dict[str, dict[str, Any]], completes: int
+) -> list[dict[str, Any]]:
+    """One issue per quota table some completing respondents fit no cell of."""
+    found = []
+    for entry in outside.values():
+        table = entry["table"]
+        name = table.title or table.id
+        found.append(
+            {
+                "question_id": table.id,
+                "kind": "quota_gap",
+                "count": entry["count"],
+                "examples": entry["examples"],
+                "message": (
+                    f"{entry['count']} of {completes} respondents who complete fit no cell of "
+                    f"quota {name}; Decipher would screen them out at the quota check."
+                ),
+            }
+        )
+    return found
 
 
 # ------------------------------------------------------------------ the XML side

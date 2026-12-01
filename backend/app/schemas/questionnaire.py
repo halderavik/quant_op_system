@@ -1,9 +1,12 @@
 """Questionnaire document schema."""
 
+import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
+from app.schemas.choice import ChoiceSetup
 from app.schemas.expression import Expr
 
 QuestionType = Literal[
@@ -21,6 +24,10 @@ QuestionType = Literal[
     "screener",
     "terminate",
     "display",
+    # A best-worst exercise over the options, asked over several tasks.
+    "maxdiff",
+    # A choice-based conjoint exercise: pick one of several product concepts per task.
+    "conjoint",
 ]
 
 
@@ -113,6 +120,32 @@ class Pipe(BaseModel):
 
     placeholder: str
     source: str
+    # The text typed into this option's specify box ([OTHER BRAND] from Q3 code 98),
+    # instead of the answer itself.
+    option: int | str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _specify_in_source(cls, data: object) -> object:
+        """Read "Q3r98oe" (the specify box of Q3 code 98), as programmers write it."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        source = data.get("source")
+        match = (
+            re.fullmatch(r"([A-Za-z_]\w*?)r(\d+)oe", source) if isinstance(source, str) else None
+        )
+        if match and data.get("option") is None:
+            data["source"], data["option"] = match.group(1), int(match.group(2))
+        return data
+
+
+class OpenLabel(BaseModel):
+    """An option labelled with what the respondent typed in another question's specify box."""
+
+    code: int | str
+    source: str
+    source_code: int | str
 
 
 class Validation(BaseModel):
@@ -155,6 +188,10 @@ class ProgrammingSpec(BaseModel):
     terminate_rules: list[TerminateRule] = Field(default_factory=list)
     autofill: AutoFill | None = None
     pipes: list[Pipe] = Field(default_factory=list)
+    # Codes whose Other (specify) box may be left empty.
+    open_optional: list[int | str] = Field(default_factory=list)
+    # Options shown with the text typed at another question's specify box, when there is any.
+    open_labels: list[OpenLabel] = Field(default_factory=list)
     validations: list[Validation] = Field(default_factory=list)
     # Codes that get a one-time prompt before they are accepted ("Prefer not to answer":
     # "Sorry! We need your exact age..."). The respondent can keep the answer on the second try.
@@ -172,6 +209,8 @@ class ProgrammingSpec(BaseModel):
     # A number entry that allows this many decimal places ("allow 0.5").
     decimals: int | None = None
     loop: LoopSpec | None = None
+    # MaxDiff or conjoint: items per task, tasks, versions, labels, and conjoint attributes.
+    choice: ChoiceSetup | None = None
     unresolved: list[str] = Field(default_factory=list)
     # To-dos a person marked done (handled in Decipher or not needed); kept for the record.
     done_todos: list[str] = Field(default_factory=list)
@@ -230,6 +269,9 @@ class DerivedValue(BaseModel):
     when: Expr | None = None
     # The file marks this group TERMINATE (an age band outside the target, for example).
     terminate: bool = False
+    # For a variable read from the survey link: the link values that mean this group
+    # ("US"; "DE" and "AT" for one German-speaking market).
+    link_values: list[str] = Field(default_factory=list)
 
 
 class Computation(BaseModel):
@@ -268,6 +310,53 @@ class DerivedVariable(BaseModel):
     values: list[DerivedValue] = Field(default_factory=list)
     # Set for a computed number (a total, an income midpoint); values stay empty then.
     compute: Computation | None = None
+    # Set when the value comes from the survey link rather than from answers, such as the
+    # market in ?country=US. Each value's link_values say which link values mean it.
+    link_variable: str | None = Field(default=None, pattern=r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
+    unresolved: list[str] = Field(default_factory=list)
+    done_todos: list[str] = Field(default_factory=list)
+
+
+class QuotaMarker(BaseModel):
+    """A group of respondents a quota counts ("Male", "18-34"), with who belongs to it."""
+
+    # Short name Decipher shows in marker paths: letters, digits, _ and -.
+    id: str
+    label: str = ""
+    # None: everyone qualifies (a Decipher "plus" marker, such as the overall count).
+    when: Expr | None = None
+
+
+class QuotaCell(BaseModel):
+    """One quota cell: the markers a respondent must all have, and how many may complete."""
+
+    # One marker for a simple quota; one per dimension for a nested cell (Male, 18-34).
+    markers: list[str]
+    # Completes allowed; None counts the cell without a limit.
+    limit: int | None = None
+    # Share of the table's total instead of a count (50 for "50% male").
+    percent: float | None = None
+
+
+class QuotaTable(BaseModel):
+    """One quota table ("Gender", "Age x Gender"), checked as soon as its answers are known."""
+
+    id: str
+    title: str = ""
+    cells: list[QuotaCell] = Field(default_factory=list)
+    # Completes the percentages are taken of; the plan's total when unset.
+    total: int | None = None
+    # The questionnaire's wording for this quota.
+    note: str = ""
+
+
+class QuotaPlan(BaseModel):
+    """The survey's quotas, programmed as Decipher quota markers and tables."""
+
+    # Qualified completes overall; None leaves the overall count without a limit.
+    total: int | None = None
+    markers: list[QuotaMarker] = Field(default_factory=list)
+    tables: list[QuotaTable] = Field(default_factory=list)
     unresolved: list[str] = Field(default_factory=list)
     done_todos: list[str] = Field(default_factory=list)
 
@@ -297,6 +386,9 @@ class Questionnaire(BaseModel):
     rotations: list[BlockRotation] = Field(default_factory=list)
     # Screen-out flags fire after this question unless a terminate is immediate.
     terminate_after: str | None = None
+    # Reason: the programming step plans quotas from the sample notes; drafting and
+    # revision answers leave them out of their schema and the caller carries them over.
+    quotas: SkipJsonSchema[QuotaPlan | None] = None
     schema_version: str = "questionnaire/1"
 
 

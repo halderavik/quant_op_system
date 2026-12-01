@@ -29,6 +29,8 @@ from app.schemas.questionnaire import ProgrammingSpec, Question, Questionnaire
 from app.services.storage import Storage
 
 MAX_FIX_QUESTIONS = 40
+# Owner of the survey's quota to-dos; question ids are never this.
+QUOTA_OWNER = "QUOTAS"
 
 
 def todo_id(owner: str, text: str) -> str:
@@ -62,6 +64,13 @@ def todo_rows(document: Questionnaire) -> list[dict[str, Any]]:
             *((t, True) for t in variable.done_todos),
         ]:
             rows.append(_row(variable.id, "derived", title, text, done))
+    quotas = document.quotas
+    if quotas is not None:
+        for text, done in [
+            *((t, False) for t in quotas.unresolved),
+            *((t, True) for t in quotas.done_todos),
+        ]:
+            rows.append(_row(QUOTA_OWNER, "quota", "Quotas", text, done))
     return rows
 
 
@@ -166,11 +175,21 @@ def mark_todos(
             if count
             else variable
         )
+    quotas = document.quotas
+    if quotas is not None:
+        unresolved, finished, count = _move(
+            QUOTA_OWNER, quotas.unresolved, quotas.done_todos, wanted, done
+        )
+        moved += count
+        if count:
+            quotas = quotas.model_copy(update={"unresolved": unresolved, "done_todos": finished})
     if not moved:
         raise AppError(
             "Those to-dos were not found. Refresh the list and try again.", "not_found", 404
         )
-    document = document.model_copy(update={"questions": questions, "derived_variables": derived})
+    document = document.model_copy(
+        update={"questions": questions, "derived_variables": derived, "quotas": quotas}
+    )
     verb = "Marked" if done else "Reopened"
     summary = f"{verb} {moved} to-do{'s' if moved != 1 else ''}."
     return _save_and_rebuild(db, storage, settings, project_id, document, summary)
@@ -264,7 +283,9 @@ async def fix_todos(
     ]
     document = merge_derived(document, [plan for result in results for plan in result.derived])
     document = settle(inherit_piped_lists(apply_plans(document, plans)))
-    program = compile_decipher(document)
+    from app.services.choice_designs import designs_for
+
+    program = compile_decipher(document, designs_for(db, project_id))
     findings = await review(
         settings, document, program.xml, session_id, limit, lessons, only=set(problems)
     )

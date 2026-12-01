@@ -18,7 +18,7 @@ export type StageId = "project" | "design" | "fieldwork" | "analysis" | "notes";
 
 export const STAGES: { id: StageId; label: string; types: string[] }[] = [
   { id: "project", label: "Project and client", types: ["proposal", "signoff", "data_delivery"] },
-  { id: "design", label: "Survey design", types: ["questionnaire", "translation", "decipher_survey"] },
+  { id: "design", label: "Survey design", types: ["questionnaire", "translation", "decipher_survey", "choice_design"] },
   { id: "fieldwork", label: "Fieldwork and data", types: ["sample_purchase", "synthetic_data", "cleaning"] },
   {
     id: "analysis",
@@ -123,6 +123,12 @@ export function artifactDownloads(artifact: OutputArtifact): Download[] {
   const downloads: Download[] = [];
   if (artifact.type === "decipher_survey" && typeof content.file_id === "string" && content.file_id) {
     downloads.push({ label: "XML", kind: "file", fileId: content.file_id });
+    if (typeof content.quota_file_id === "string" && content.quota_file_id) {
+      downloads.push({ label: "quota.xls", kind: "file", fileId: content.quota_file_id });
+    }
+  }
+  if (artifact.type === "choice_design" && typeof content.file_id === "string" && content.file_id) {
+    return [{ label: "Excel", kind: "file", fileId: content.file_id }];
   }
   for (const [key, baseLabel] of FILE_KEYS) {
     const label = artifact.type === "report" && key === "export_file_id" ? "PowerPoint" : baseLabel;

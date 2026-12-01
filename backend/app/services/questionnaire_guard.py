@@ -74,6 +74,7 @@ async def repair_questionnaire_logic(
     repairs = 0
     while blocking_logic(report) and allow_repair(repairs, numeric_failure=False):
         on_stage("Correcting questionnaire logic")
+        quotas = document.quotas
         document = await run_structured(
             settings,
             name="Questionnaire validator",
@@ -83,6 +84,8 @@ async def repair_questionnaire_logic(
             role="validator",
             session_id=session_id,
         )
+        if document.quotas is None:
+            document = document.model_copy(update={"quotas": quotas})
         repairs += 1
         report = validate_questionnaire(document)
     return document, report, repairs

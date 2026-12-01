@@ -76,6 +76,7 @@ async def build_reviewed_program(
     session_id: str,
     on_stage: Callable[[str], None],
     lessons: list[dict] | None = None,
+    designs: dict | None = None,
 ) -> tuple[Questionnaire, DecipherProgram, int]:
     """Plan the logic, build the XML, and review it against the questionnaire until it holds.
 
@@ -85,6 +86,7 @@ async def build_reviewed_program(
         session_id: Conversation SDK session id.
         on_stage: Records a chat stage.
         lessons: Rules learned from earlier corrections, for the planner and the reviewer.
+        designs: MaxDiff and conjoint designs by question id.
 
     Returns:
         The planned questionnaire, the final program, and how many findings were fixed.
@@ -92,7 +94,7 @@ async def build_reviewed_program(
     document = await plan_programming(
         settings, document, session_id=session_id, on_stage=on_stage, lessons=lessons
     )
-    program = compile_decipher(document)
+    program = compile_decipher(document, designs)
     fixed = 0
     limit = asyncio.Semaphore(PARALLEL)
     stalled: dict[str, int] = {}
@@ -142,7 +144,7 @@ async def build_reviewed_program(
         fixed += sum(len(findings[key]) for key in changed)
         for key in findings:
             stalled[key] = 0 if key in changed else stalled.get(key, 0) + 1
-        program = compile_decipher(document)
+        program = compile_decipher(document, designs)
         if not changed:
             parked.update(findings)
             break
@@ -153,7 +155,7 @@ async def build_reviewed_program(
         carried = {key: items for key, items in findings.items() if key not in changed}
     if parked:
         document = _as_todos(document, parked)
-        program = compile_decipher(document)
+        program = compile_decipher(document, designs)
     return document, program, fixed
 
 

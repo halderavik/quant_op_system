@@ -81,6 +81,10 @@ def emit_question(parent: ET.Element, question: Question, build: SurveyBuild) ->
         return _rank(parent, question, build)
     if question.type == "loop":
         return _loop(parent, question, build)
+    if question.type in {"maxdiff", "conjoint"}:
+        from app.engines.decipher_choice import emit_choice
+
+        return emit_choice(parent, question, build)
     return _unsupported(parent, question, build)
 
 

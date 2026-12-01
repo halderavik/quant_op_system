@@ -24,6 +24,23 @@ class CoverageItem(BaseModel):
     punches: list[Punch] = Field(default_factory=list)
 
 
+class QuotaSheet(BaseModel):
+    """One sheet of Decipher's quota.xls, cell by cell ("defines" or a quota sheet)."""
+
+    name: str
+    rows: list[list[str | int | None]] = Field(default_factory=list)
+
+
+class QuotaCall(BaseModel):
+    """Where the survey checks one quota sheet."""
+
+    sheet: str
+    label: str
+    # Question id the quota is checked after; None checks it at the start.
+    after: str | None = None
+    tables: list[str] = Field(default_factory=list)
+
+
 class DecipherProgram(BaseModel):
     """Importable survey XML plus the coverage report."""
 
@@ -33,6 +50,10 @@ class DecipherProgram(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     validation_status: Literal["passed", "passed_with_warnings", "failed"]
     issues: list[str] = Field(default_factory=list)
+    # quota.xls, uploaded next to survey.xml; empty when the survey has no quotas.
+    quota_sheets: list[QuotaSheet] = Field(default_factory=list)
+    quota_calls: list[QuotaCall] = Field(default_factory=list)
+    quota_file_id: str | None = None
     launch: Literal["not_configured", "uploaded", "failed"] = "not_configured"
     launch_message: str | None = None
     survey_path: str | None = None

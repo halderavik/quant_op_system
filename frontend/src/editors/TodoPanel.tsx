@@ -171,6 +171,7 @@ export function TodoPanel({
                 <div className="flex items-baseline gap-2 border-b border-line px-3 py-2">
                   <span className="font-mono text-xs font-semibold text-ink">{owner}</span>
                   {todos[0].owner_kind === "derived" && <Badge>Derived variable</Badge>}
+                  {todos[0].owner_kind === "quota" && <Badge>Quotas</Badge>}
                   <span className="truncate text-xs text-muted" title={todos[0].title}>{todos[0].title}</span>
                 </div>
                 <ul className="divide-y divide-line">

@@ -242,17 +242,18 @@ def describe_comparison(expr: Comparison) -> str:
     Returns:
         Text such as ``Q3 equals 1`` or ``Q3 is answered``.
     """
+    ref = expr.ref if expr.row is None else f"{expr.ref} row {expr.row}"
     if expr.op == "answered":
-        return f"{expr.ref} is answered"
+        return f"{ref} is answered"
     if expr.op == "not_answered":
-        return f"{expr.ref} is not answered"
+        return f"{ref} is not answered"
     word = _OP_WORDS.get(expr.op, expr.op)
     value = expr.value
     if isinstance(value, list):
         shown = ", ".join(str(item) for item in value)
     else:
         shown = str(value)
-    return f"{expr.ref} {word} {shown}"
+    return f"{ref} {word} {shown}"
 
 
 def unknown_ref_message(owner: str, clause: str, expr: Comparison, known: set[str]) -> str:
@@ -402,6 +403,25 @@ def _check_codes(
         return
     if question.type in {"numeric", "allocation", "date"} and expr.row is None:
         return  # a typed number, not an answer code (the options are no-answer boxes)
+    if question.type in {"numeric", "allocation"} and expr.row is not None:
+        # Reason: on a list of numbers ("S9 row 1 is at least 51") the row names the
+        # list item and the value is a typed number, not an answer code.
+        rows = {str(option.code) for option in question.options} | {
+            str(index) for index in range(1, len(question.matrix_items) + 1)
+        }
+        if rows and str(expr.row) not in rows:
+            issues.append(
+                FlowIssue(
+                    severity="error",
+                    code="bad_code",
+                    message=(
+                        f"{owner} {clause} {describe_comparison(expr)}, but {question.id} "
+                        f"has no row {expr.row}. Use one of: {', '.join(sorted(rows))}."
+                    ),
+                    question_id=owner,
+                )
+            )
+        return
     if not question.options or expr.op not in _CODE_OPS | _RANGE_OPS:
         return
     codes = {str(option.code) for option in question.options}

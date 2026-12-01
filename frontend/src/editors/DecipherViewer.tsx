@@ -4,14 +4,19 @@ import { cn } from "../ui";
 import { TodoPanel } from "./TodoPanel";
 import { LogicQa } from "./LogicQa";
 import { XmlCompare } from "./XmlCompare";
+import { QuotaEditor } from "./QuotaEditor";
+import { ChoiceDesigns } from "./ChoiceDesigns";
 
-type Tab = "overview" | "todos" | "logic" | "compare";
+type Tab = "overview" | "todos" | "logic" | "designs" | "compare";
 
 type CoverageItem = {
   question_id?: string;
   element?: string;
   status?: string;
 };
+
+type QuotaSheet = { name: string; rows: (string | number | null)[][] };
+type QuotaCall = { sheet: string; label: string; after: string | null; tables: string[] };
 
 export function DecipherViewer({
   content,
@@ -44,6 +49,7 @@ export function DecipherViewer({
     ["overview", "Overview"],
     ["todos", openTodos === null ? "To-dos" : `To-dos (${openTodos})`],
     ["logic", "Logic test"],
+    ["designs", "Designs"],
     ["compare", "Compare XML"],
   ];
   return (
@@ -71,10 +77,12 @@ export function DecipherViewer({
         <TodoPanel onChanged={onChanged ?? (() => undefined)} onCount={setOpenTodos} projectId={projectId} version={version} />
       ) : projectId && tab === "logic" ? (
         <LogicQa projectId={projectId} />
+      ) : projectId && tab === "designs" ? (
+        <ChoiceDesigns onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "compare" ? (
         <XmlCompare projectId={projectId} />
       ) : (
-        <Overview content={content} onPreview={onPreview} onUpload={onUpload} />
+        <Overview content={content} onChanged={onChanged} onPreview={onPreview} onUpload={onUpload} projectId={projectId} />
       )}
     </div>
   );
@@ -84,10 +92,14 @@ function Overview({
   content,
   onPreview,
   onUpload,
+  projectId,
+  onChanged,
 }: {
   content: Record<string, unknown>;
   onPreview: () => void;
   onUpload?: () => Promise<void>;
+  projectId?: string;
+  onChanged?: (artifactId: string) => Promise<void> | void;
 }) {
   const [busy, setBusy] = useState(false);
   const [kept, setKept] = useState(false);
@@ -100,6 +112,9 @@ function Overview({
   const surveyUrl = typeof content.survey_url === "string" ? content.survey_url : "";
   const surveyPath = typeof content.survey_path === "string" ? content.survey_path : "";
   const launchMessage = typeof content.launch_message === "string" ? content.launch_message : "";
+  const quotaFileId = typeof content.quota_file_id === "string" ? content.quota_file_id : "";
+  const quotaSheets = Array.isArray(content.quota_sheets) ? (content.quota_sheets as QuotaSheet[]) : [];
+  const quotaCalls = Array.isArray(content.quota_calls) ? (content.quota_calls as QuotaCall[]) : [];
   return (
     <div className="space-y-4 text-sm">
       {launch === "awaiting_confirmation" && !kept ? (
@@ -161,6 +176,9 @@ function Overview({
         ) : (
           <p>The XML file is not ready.</p>
         )}
+        {quotaFileId && (
+          <a className="inline-block underline" href={downloadUrl(quotaFileId)}>Download quota.xls</a>
+        )}
         <button
           className="rounded border border-line-strong bg-surface px-3 py-1.5 disabled:opacity-50"
           disabled={!xml}
@@ -170,6 +188,9 @@ function Overview({
           Preview survey
         </button>
       </div>
+      {quotaCalls.length > 0 && (
+        <Quotas calls={quotaCalls} onChanged={onChanged} projectId={projectId} sheets={quotaSheets} />
+      )}
       <ul className="space-y-1">
         {items.map((item) => (
           <li key={item.question_id}>
@@ -185,6 +206,86 @@ function Overview({
         </ul>
       )}
     </div>
+  );
+}
+
+/** The quota tables Decipher reads from quota.xls, and where the survey checks each sheet. */
+function Quotas({
+  calls,
+  sheets,
+  projectId,
+  onChanged,
+}: {
+  calls: QuotaCall[];
+  sheets: QuotaSheet[];
+  projectId?: string;
+  onChanged?: (artifactId: string) => Promise<void> | void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const defines = sheets.find((sheet) => sheet.name === "defines");
+  const groups = defines
+    ? defines.rows.map((row) => ({ name: String(row[0] ?? ""), when: String(row[1] ?? ""), label: String(row[2] ?? "") }))
+    : [];
+  return (
+    <section aria-label="Quotas" className="space-y-2 rounded-lg border border-line bg-surface p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="font-medium text-ink">Quotas</h3>
+        {projectId && !editing && (
+          <button className="text-xs underline" onClick={() => setEditing(true)} type="button">
+            Edit limits
+          </button>
+        )}
+      </div>
+      {projectId && editing && (
+        <QuotaEditor onChanged={onChanged} onClose={() => setEditing(false)} projectId={projectId} />
+      )}
+      <p className="text-xs text-muted">
+        Decipher reads these from quota.xls. A respondent who fits no cell of a table is screened out; one whose cell is
+        full leaves as over quota.
+      </p>
+      {calls.map((call) => {
+        const sheet = sheets.find((item) => item.name === call.sheet);
+        return (
+          <div className="space-y-1" key={call.label}>
+            <p className="text-xs text-ink-2">
+              Checked {call.after ? `after ${call.after}` : "at the start"} (sheet {call.sheet})
+            </p>
+            {sheet && (
+              <table className="text-xs">
+                <tbody>
+                  {sheet.rows.map((row, rowIndex) => (
+                    <tr className={String(row[0] ?? "").startsWith("#") ? "font-semibold" : ""} key={rowIndex}>
+                      {row.length === 0 ? (
+                        <td className="h-2" colSpan={4} />
+                      ) : (
+                        row.map((cell, cellIndex) => (
+                          <td className="pr-4 font-mono" key={cellIndex}>
+                            {cell === null ? "" : String(cell)}
+                          </td>
+                        ))
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        );
+      })}
+      {groups.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs font-medium text-ink">Who counts in each group ({groups.length})</summary>
+          <ul className="mt-1 space-y-0.5 text-xs">
+            {groups.map((group) => (
+              <li key={group.name}>
+                <span className="font-mono">{group.name}</span>
+                {group.label && ` (${group.label})`}: <span className="font-mono">{group.when === "plus" ? "everyone" : group.when}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }
 

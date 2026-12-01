@@ -77,6 +77,13 @@ export function SyntheticViewer({ content }: { content: Record<string, unknown> 
       )}
       <section>
         <h3 className="mb-2 text-sm font-semibold">Quotas</h3>
+        {quotas.length > 0 && (
+          <p className="mb-2 text-xs text-muted">
+            {content.quota_source === "quota_plan"
+              ? "Taken from the programmed quota plan, the quotas Decipher enforces."
+              : "Read from the sample notes by the model."}
+          </p>
+        )}
         {quotas.length === 0 ? (
           <p className="text-ink-2">No quotas were applied.</p>
         ) : (

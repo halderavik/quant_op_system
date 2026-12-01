@@ -7,6 +7,7 @@ const KIND: Record<string, string> = {
   xml_shows: "XML shows it",
   xml_continues: "Missing terminate",
   xml_terminates: "Extra terminate",
+  quota_gap: "Fits no quota cell",
 };
 
 /** Simulate respondents through the survey XML and check every base and terminate. */

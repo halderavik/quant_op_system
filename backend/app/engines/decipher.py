@@ -6,7 +6,9 @@ import xml.etree.ElementTree as ET
 from app.engines.decipher_expr import punch_maps, safe_label, skip_hides, translate
 from app.engines.decipher_markup import SurveyBuild, _term, add_element, qualified
 from app.engines.decipher_questions import emit_loop, emit_question, loop_plan
+from app.engines.decipher_quota import QuotaBuild, build_quotas
 from app.engines.flow import reference_table, validate_questionnaire
+from app.schemas.choice import ChoiceDesign
 from app.schemas.decipher import CoverageItem, DecipherProgram, Punch
 from app.schemas.questionnaire import DerivedVariable, Module, Questionnaire
 
@@ -19,11 +21,15 @@ _SCOPED_TAGS = {"row", "col", "choice", "looprow", "loopvar", "noanswer"}
 _QUESTION_TAGS = {"radio", "checkbox", "number", "float", "text", "textarea", "select"}
 
 
-def compile_decipher(document: Questionnaire) -> DecipherProgram:
+def compile_decipher(
+    document: Questionnaire, designs: dict[str, ChoiceDesign] | None = None
+) -> DecipherProgram:
     """Program every structured question into Decipher XML.
 
     Args:
         document: Canonical questionnaire. Programmer notes are copied, not executed.
+        designs: MaxDiff and conjoint designs by question id; an exercise without one
+            is left as a programmer to-do.
 
     Returns:
         Survey XML and a coverage report. A failed report is not ready to import.
@@ -36,7 +42,7 @@ def compile_decipher(document: Questionnaire) -> DecipherProgram:
             validation_status="failed",
             issues=issues,
         )
-    xml, items, warnings, issues = _build(document)
+    xml, items, warnings, issues, quotas = _build(document, designs or {})
     issues.extend(_xml_issues(xml, items))
     if issues:
         status = "failed"
@@ -51,6 +57,8 @@ def compile_decipher(document: Questionnaire) -> DecipherProgram:
         warnings=warnings,
         validation_status=status,
         issues=issues,
+        quota_sheets=quotas.sheets,
+        quota_calls=quotas.calls,
     )
 
 
@@ -82,14 +90,17 @@ def _structure_issues(document: Questionnaire) -> list[str]:
     return issues
 
 
-def _build(document: Questionnaire) -> tuple[str, list[CoverageItem], list[str], list[str]]:
+def _build(
+    document: Questionnaire,
+    designs: dict[str, ChoiceDesign] | None = None,
+) -> tuple[str, list[CoverageItem], list[str], list[str], QuotaBuild]:
     """Build the survey element tree.
 
     Args:
         document: Questionnaire with unique ids and known routes.
 
     Returns:
-        XML text, coverage items, warnings, and expression issues.
+        XML text, coverage items, warnings, expression issues, and the quota workbook.
     """
     used: set[str] = set()
     labels = {question.id: safe_label(question.id, used) for question in document.questions}
@@ -110,6 +121,7 @@ def _build(document: Questionnaire) -> tuple[str, list[CoverageItem], list[str],
         issues=issues,
         terminate_after=document.terminate_after,
         order={question.id: position for position, question in enumerate(document.questions)},
+        designs=designs or {},
     )
     survey = _survey_element(
         {
@@ -136,12 +148,24 @@ def _build(document: Questionnaire) -> tuple[str, list[CoverageItem], list[str],
             "ss:hideProgressBar": "0",
         }
     )
-    _samples(survey)
+    _samples(
+        survey,
+        sorted(
+            {
+                variable.link_variable
+                for variable in document.derived_variables
+                if variable.link_variable and variable.values
+            }
+        ),
+    )
     library = add_element(survey, "exec", GROUP_ROWS, when="init")
     for note in document.sample_notes:
         survey.append(ET.Comment(f" Sample: {note} "))
     for note in document.programming_notes:
         survey.append(ET.Comment(f" Programming: {note} "))
+    for note in document.quotas.unresolved if document.quotas else []:
+        survey.append(ET.Comment(f" PROGRAMMER TODO: quota: {_comment(note)} "))
+        _note_warning(build, f"Quota to-do: {note[:160]}")
     items: list[CoverageItem] = []
     parent = survey
     current: str | None = None
@@ -162,6 +186,18 @@ def _build(document: Questionnaire) -> tuple[str, list[CoverageItem], list[str],
 
     emit_variables(survey, None)
     loops, inside_loop = loop_plan(document.questions)
+    loop_owner = {inner.id: owner for owner, body in loops.items() for inner in body}
+    quotas = build_quotas(document, build, loop_owner)
+    calls: dict[str | None, list] = {}
+    for call in quotas.calls:
+        calls.setdefault(call.after, []).append(call)
+
+    def emit_quotas(target: ET.Element, after: str | None) -> None:
+        for call in calls.pop(after, []):
+            target.append(ET.Comment(f" Quotas: {', '.join(call.tables)} (quota.xls) "))
+            add_element(target, "quota", label=call.label, sheet=call.sheet)
+
+    emit_quotas(survey, None)
     rotation_of = _rotation_places(document, build)
     rotation: tuple[int, ET.Element] | None = None
     section: tuple[int, ET.Element] | None = None
@@ -218,6 +254,12 @@ def _build(document: Questionnaire) -> tuple[str, list[CoverageItem], list[str],
             for label, condition, description in build.deferred_terms:
                 add_element(parent, "term", description, label=label, cond=condition)
             build.deferred_terms.clear()
+        # Reason: a quota waits for every answer it counts, and for the screener's end;
+        # it goes in the section, after any rotation the question sits in.
+        emit_quotas(parent, question.id)
+    for after in list(calls):
+        _note_warning(build, f"Quotas checked after {after} were placed at the end of the survey.")
+        emit_quotas(survey, after)
     # Reason: whatever is left waits on something never emitted (a loop of "after"s);
     # put it at the end rather than lose it.
     for after in list(derived_after):
@@ -238,7 +280,7 @@ def _build(document: Questionnaire) -> tuple[str, list[CoverageItem], list[str],
         survey.remove(library)
     ET.indent(survey, space="  ")
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(survey, encoding="unicode")
-    return xml, items, build.warnings, build.issues
+    return xml, items, [*build.warnings, *quotas.warnings], build.issues, quotas
 
 
 def _survey_element(attributes: dict[str, str]) -> ET.Element:
@@ -278,11 +320,17 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
     rows = build.rows.get(variable.id, {})
     lines: list[str] = []
     for value in variable.values:
-        if value.when is None:
+        if variable.link_variable and value.link_values:
+            # Reason: the link variable is "" when the link leaves it out; case is ignored
+            # so ?country=us and ?country=US both count.
+            wanted = ", ".join(repr(item.strip().upper()) for item in value.link_values)
+            condition = f"str({variable.link_variable} or '').strip().upper() in ({wanted},)"
+        elif value.when is None:
             continue
-        condition = translate(
-            value.when, build.questions, build.labels, build.rows, build.cols, build.issues
-        )
+        else:
+            condition = translate(
+                value.when, build.questions, build.labels, build.rows, build.cols, build.issues
+            )
         row = rows[str(value.code)]
         if variable.multiple:
             lines.append(f"{name}.{row}.val = 1 if ({condition}) else 0")
@@ -290,9 +338,12 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
             keyword = "if" if not lines else "elif"
             lines.append(f"{keyword} {condition}:\n    {name}.val = {name}.{row}.index")
     parent.append(ET.Comment(f" {variable.id}: {_comment(variable.definition)} "))
-    if lines:
+    # Reason: read from the link at the start, the exec must sit inside its own hidden
+    # question; Decipher rejects a reference to a question it has not reached yet.
+    inside = bool(variable.link_variable)
+    if lines and not inside:
         add_element(parent, "exec", "\n".join(lines))
-    else:
+    elif not lines:
         parent.append(
             ET.Comment(f" PROGRAMMER TODO: assign {variable.id} ({_comment(variable.definition)}) ")
         )
@@ -305,6 +356,8 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
         **({"atleast": "0"} if variable.multiple else {}),
     )
     add_element(node, "title", variable.label or variable.id)
+    if lines and inside:
+        add_element(node, "exec", "\n".join(lines))
     for value in variable.values:
         add_element(
             node,
@@ -326,6 +379,9 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
                 f"{name}.{row}",
                 f"{variable.id}: TERMINATE - {value.label}",
             )
+    if inside:
+        # Reason: questions on the same page cannot read it until the page is submitted.
+        add_element(parent, "suspend")
     punches = [
         Punch(code=str(v.code), label=v.label, row_label=rows[str(v.code)]) for v in variable.values
     ]
@@ -607,15 +663,19 @@ def _module_for(document: Questionnaire, question_id: str) -> Module | None:
     return None
 
 
-def _samples(survey: ET.Element) -> None:
+def _samples(survey: ET.Element, link_variables: list[str] | None = None) -> None:
     """Add the open-link sample source required to test an imported survey.
 
     Args:
         survey: Survey root.
+        link_variables: Variables read from the survey link (?country=US), declared on the
+            source so Decipher records them and conditions can use them.
     """
     sources = add_element(survey, "samplesources", default="0")
     source = add_element(sources, "samplesource", list="0")
     add_element(source, "title", "Open Survey")
+    for name in link_variables or []:
+        add_element(source, "var", name=name)
     add_element(
         source,
         "invalid",

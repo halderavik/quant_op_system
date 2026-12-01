@@ -63,13 +63,20 @@ class DecipherRequestError(AppError):
 class SurveyLauncher(Protocol):
     """Uploads a programmed survey."""
 
-    def launch(self, xml: str, name: str, survey_path: str | None = None) -> LaunchResult:
+    def launch(
+        self,
+        xml: str,
+        name: str,
+        survey_path: str | None = None,
+        files: dict[str, bytes] | None = None,
+    ) -> LaunchResult:
         """Send survey XML to Decipher.
 
         Args:
             xml: Survey document.
             name: Survey name.
             survey_path: Existing Decipher path to update. A new survey is created when omitted.
+            files: Other survey files (quota.xls) uploaded before survey.xml, which reads them.
 
         Returns:
             Launch result.
@@ -80,13 +87,20 @@ class SurveyLauncher(Protocol):
 class NotConfiguredLauncher:
     """Refuses to launch because no API key is configured."""
 
-    def launch(self, xml: str, name: str, survey_path: str | None = None) -> LaunchResult:
+    def launch(
+        self,
+        xml: str,
+        name: str,
+        survey_path: str | None = None,
+        files: dict[str, bytes] | None = None,
+    ) -> LaunchResult:
         """Refuse a launch.
 
         Args:
             xml: Survey document. It is not transmitted.
             name: Survey name.
             survey_path: Ignored. Nothing is updated.
+            files: Ignored. Nothing is uploaded.
 
         Returns:
             This method does not return.
@@ -94,7 +108,7 @@ class NotConfiguredLauncher:
         Raises:
             AppError: Direct launch is not configured.
         """
-        del xml, name, survey_path
+        del xml, name, survey_path, files
         raise AppError(
             "Decipher API is not configured. Download the XML and import it in Decipher.",
             "decipher_not_configured",
@@ -114,13 +128,21 @@ class DecipherClient:
         self.settings = settings
         self.transport = transport
 
-    def launch(self, xml: str, name: str, survey_path: str | None = None) -> LaunchResult:
-        """Create a survey when needed, then replace its survey.xml.
+    def launch(
+        self,
+        xml: str,
+        name: str,
+        survey_path: str | None = None,
+        files: dict[str, bytes] | None = None,
+    ) -> LaunchResult:
+        """Create a survey when needed, upload its other files, then replace its survey.xml.
 
         Args:
             xml: Survey document.
             name: Name shown in Research Hub.
             survey_path: Existing path to update.
+            files: Other survey files by name (quota.xls), uploaded first because
+                survey.xml refers to them and Decipher checks it on upload.
 
         Returns:
             Path, public URL, and the XML Decipher accepted. That XML includes a
@@ -143,6 +165,8 @@ class DecipherClient:
             ) as client:
                 if path is None:
                     path = _create_survey(client, base, company, name, key)
+                for filename, contents in (files or {}).items():
+                    _upload_file(client, base, path, filename, contents, key)
                 accepted, fixes = _upload_until_accepted(client, base, path, xml, key)
         except httpx.HTTPError as exc:
             raise DecipherRequestError(
@@ -180,6 +204,62 @@ def launcher_from_settings(
     if not settings.decipher_api_key.strip():
         return NotConfiguredLauncher()
     return DecipherClient(settings, transport=transport)
+
+
+def set_quota_limits(
+    settings: Settings,
+    survey_path: str,
+    limits: dict[str, str],
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """Set quota cell limits on a Decipher survey, as its Quotas tab does (live surveys too).
+
+    Args:
+        settings: Application settings with the API key.
+        survey_path: Survey path.
+        limits: Limits by marker path ("/Screener/Male"): a whole number or ``inf``.
+        transport: HTTP transport. Tests pass a mock so no request leaves the process.
+
+    Raises:
+        DecipherRequestError: No key is set, the path is invalid, or Decipher refused.
+    """
+    key = settings.decipher_api_key.strip()
+    if not key:
+        raise DecipherRequestError(
+            "DECIPHER_API_KEY is not set, so quota limits cannot be changed in Decipher.",
+            "decipher_not_configured",
+        )
+    base = _api_base(settings.decipher_api_base)
+    path = _clean_path(survey_path)
+    if path is None:
+        raise DecipherRequestError("This survey has no Decipher path yet.", "decipher_rejected")
+    try:
+        with httpx.Client(
+            transport=transport,
+            timeout=60.0,
+            follow_redirects=False,
+            headers={"x-apikey": key, "Accept": "application/json"},
+        ) as client:
+            response = client.put(f"{base}/surveys/{path}/quota/edit", json={"limits": limits})
+    except httpx.HTTPError as exc:
+        raise DecipherRequestError(
+            "Decipher could not be reached, so the quota limits were not changed.",
+            "decipher_unavailable",
+            survey_path=path,
+        ) from exc
+    body = _json_object(response)
+    try:
+        _raise_for_status(response, body, key, survey_path=path, survey_url=_public_url(base, path))
+    except DecipherRequestError as exc:
+        reasons = body.get("$error")
+        reasons = [reasons] if isinstance(reasons, str) else reasons or []
+        exc.errors = [*exc.errors, *(scrub(str(item), key) for item in reasons)]
+        exc.message = exc.message.replace(
+            "rejected survey.xml.", "did not accept the quota limits."
+        )
+        if reasons:
+            exc.message += " " + "; ".join(exc.errors[:3])
+        raise
 
 
 def _api_base(raw: str) -> str:
@@ -409,6 +489,44 @@ def _upload_xml(client: httpx.Client, base: str, path: str, xml: str, key: str) 
     )
     body = _json_object(response)
     _raise_for_status(response, body, key, survey_path=path, survey_url=_public_url(base, path))
+
+
+def _upload_file(
+    client: httpx.Client, base: str, path: str, filename: str, contents: bytes, key: str
+) -> None:
+    """Replace one survey file other than survey.xml, such as quota.xls.
+
+    Args:
+        client: Open HTTP client.
+        base: API root.
+        path: Survey path.
+        filename: File name in the survey directory.
+        contents: File bytes.
+        key: API key, used only to scrub error text.
+
+    Raises:
+        DecipherRequestError: Decipher rejected the file or the survey is not editable.
+    """
+    response = client.put(
+        f"{base}/surveys/{path}/files/{quote(filename)}",
+        files={
+            "contents": (
+                filename,
+                contents,
+                _MEDIA.get(filename.rsplit(".", 1)[-1], "application/octet-stream"),
+            )
+        },
+        data={"overwriteLive": "false", "location": "root"},
+    )
+    body = _json_object(response)
+    try:
+        _raise_for_status(response, body, key, survey_path=path, survey_url=_public_url(base, path))
+    except DecipherRequestError as exc:
+        exc.message = exc.message.replace("survey.xml", filename)
+        raise
+
+
+_MEDIA = {"xls": "application/vnd.ms-excel"}
 
 
 def _json_object(response: httpx.Response) -> dict:

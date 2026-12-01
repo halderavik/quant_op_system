@@ -14,6 +14,7 @@ export function artifactTitle(type: string, name: string): string {
 const TYPE_LABELS: Record<string, string> = {
   questionnaire: "Questionnaire",
   decipher_survey: "Decipher survey",
+  choice_design: "MaxDiff / conjoint design",
   sample_purchase: "Sample purchase",
   tabspec: "Tab spec",
   crosstab: "Crosstab",
