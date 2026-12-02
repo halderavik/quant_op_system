@@ -97,11 +97,11 @@ flowchart TB
     end
 
     subgraph services["services/ use cases"]
-        svc["questionnaire_import, decipher_program, program_review,<br/>programmer_todos, logic_qa_run, xml_compare,<br/>sample_quote, synthetic_run, live_quality, field_monitor, decipher_data,<br/>cleaning_run, weighting_run, datasets, tabspec_run, execute, analysis_run,<br/>coding_run, autocode_run, report_plan_run, report_run,<br/>tracking, translation, segmentation_run, proposal_run, signoff, data_delivery"]
+        svc["questionnaire_import, decipher_program, program_review,<br/>programmer_todos, logic_qa_run, xml_compare,<br/>quota_plan, quota_edit, choice_designs,<br/>sample_quote, synthetic_run, live_quality, field_monitor, decipher_data,<br/>cleaning_run, weighting_run, datasets, tabspec_run, execute, analysis_run,<br/>coding_run, autocode_run, report_plan_run, report_run,<br/>tracking, translation, segmentation_run, proposal_run, signoff, data_delivery"]
     end
 
     subgraph engines["engines/ deterministic code, no model calls"]
-        eng["crosstab, significance, weighting, tabbook_excel,<br/>decipher_* (XML, repair, preview, tracking, compare), logic_qa, flow,<br/>field_monitor, synthetic_sim, cleaning_*, coding_agg, analysis/*,<br/>segmentation, proposal, pii, report/* (compute, pptx_build), spss, charts"]
+        eng["crosstab, significance, weighting, tabbook_excel,<br/>decipher_* (XML, quota, choice, repair, preview, tracking, compare), logic_qa, flow,<br/>choice_design, quota_targets, field_monitor, synthetic_sim, cleaning_*, coding_agg, analysis/*,<br/>segmentation, proposal, pii, report/* (compute, pptx_build), spss, charts"]
     end
 
     subgraph data["data access"]
@@ -253,11 +253,12 @@ How the artifacts feed each other over a study. Solid arrows are data flow; dott
 flowchart TB
     brief["Brief or client Word file"] --> q["Questionnaire<br/>drafted or imported as written"]
     q --> logic["Programming logic<br/>planned, edited, learned"]
-    logic --> xml["Decipher XML<br/>reviewed, repaired"]
+    logic --> xml["Decipher XML and quota.xls<br/>reviewed, repaired"]
+    designs["MaxDiff and conjoint designs<br/>generated or uploaded"] --> xml
     xml -- "Upload to Decipher (approval)" --> dsurvey["Decipher survey"]
     q --> quote["Prolific quote"]
     quote -- "Confirm (approval)" --> sample["Real fieldwork"]
-    xml --> synth["Synthetic respondents<br/>personas, quotas, simulated in code"]
+    xml --> synth["Synthetic respondents<br/>personas, planned quotas, simulated in code"]
     dsurvey --> live["Live quality<br/>bot and fraud verdicts"]
     dsurvey -- "pull (read only)" --> field["Fieldwork<br/>quotas, incidence, length, drop-off"]
     field --> data
@@ -400,7 +401,9 @@ erDiagram
     }
 ```
 
-**Artifact types:** `questionnaire`, `decipher_survey`, `sample_purchase`, `synthetic_data`, `cleaning`, `weighting`, `tabspec`, `crosstab`, `analysis`, `chart`, `codeframe`, `coding`, `report_plan`, `report`, `spec_review`, `translation`, `segmentation`, `proposal`, `signoff`, `data_delivery`, `note`.
+**Artifact types:** `questionnaire`, `decipher_survey`, `sample_purchase`, `synthetic_data`, `cleaning`, `weighting`, `tabspec`, `crosstab`, `analysis`, `chart`, `codeframe`, `coding`, `report_plan`, `report`, `spec_review`, `translation`, `segmentation`, `proposal`, `signoff`, `data_delivery`, `choice_design` (one per MaxDiff or conjoint question), `note`.
+
+**Deleting a project** (`DELETE /projects/{id}?confirm=true`) removes its files and every row that points at it: conversations, tasks, artifacts and revisions, datasets, jobs, connector actions, learning events, revision provenance, and stored model calls (which hold prompt text).
 
 **State kept as files:** the Fieldwork monitor (settings, latest snapshot, first-completes check, pull history) is `field/monitor.json` in the project's storage, with the latest pulled rows beside it. A pull's SPSS file is stored like an upload and registered as a dataset.
 
@@ -500,6 +503,18 @@ Some programming conventions are applied in code, not left to the planner:
   - A **first** variable (`compute.kind = "first"`) takes the answer of the first source question answered, such as age from S1, T1 or B1.
   - A **count** variable (`compute.kind = "count"`) counts the answers chosen across its source questions, or the number rows above zero. A base such as "ask if 2 or more routes" then compares it with `>= 2`.
   - When a fix needs a variable the questionnaire only describes in words, the planner may define it during a fix round (`merge_derived`). A fix never replaces a variable that already has values.
+  - A derived variable whose logic fails the check is planned again with the problems listed, before `settle()` sets it aside; earlier, its conditions were dropped and every base that used it failed with it.
+  - **Number lists:** a comparison on one row of a numeric or allocation question ("print share of 51% or more" is `S9` row 1 `>= 51`) compares the typed number; the checker only asks that the row exists.
+- **Markets from the survey link** (`DerivedVariable.link_variable`, `DerivedValue.link_values`, planned by `programming_spec._plan_links`):
+  - When parts of the survey are per market ("[US ONLY]", "Ask Japan sample only") and no question asks the country, the planner defines one variable, `HV_COUNTRY`, read from the link (`?country=US`).
+  - The compiler declares `<var name="country"/>` on the participant source and sets the hidden question with an exec inside it, case-insensitive, followed by a page break (Decipher refuses a reference to a hidden question on the same page).
+  - Bases and option conditions then use it like any other group. The derived-variable planner never re-plans a link variable, so its link values stay.
+  - A market tag on one option ("Target [US ONLY]") limits that option, not the question. The checker flags a question whose base is the same market as one of its option conditions, and `settle()` drops that base; the planner and the reviewer are told the same.
+- **Other (specify) text** (`Pipe.option`, `ProgrammingSpec.open_optional`, `ProgrammingSpec.open_labels`):
+  - A pipe can show the text typed into an option's specify box: `[OTHER BRAND]` from Q3 code 98 becomes `${Q3.r98.open}`. The planner's `Q3r98oe` is read as source Q3, option 98.
+  - Codes in `open_optional` get `openOptional="1"`.
+  - An option in `open_labels` is shown with the text typed at another question's specify box, or its own label when nothing was typed.
+- **Fewer false to-dos:** written bases that only mean "passed the screener" ("all qualified respondents", "respondents passing S1") need no logic; "do not terminate" notes are not read as terminates; a terminate carried out by a derived group (an age band marked TERMINATE) counts; and planner to-dos that need no programming (Decipher defaults such as "answer every row", analysis-only notes, section markers) are dropped (`programming_spec.needs_work`).
 
 More instructions the planner can now express, and the compiler builds:
 
@@ -526,7 +541,7 @@ The review loop (`services/program_review.py`) keeps fixing the XML until it car
 4. The loop stops when nothing is left, when no question changed, or after 5 rounds. A question that comes back unchanged twice is not retried.
 5. Whatever is still open becomes a `PROGRAMMER TODO` in the XML and a warning.
 
-The Decipher survey viewer has three tabs: **Overview**, **To-dos** and **Compare XML**.
+The Decipher survey viewer has five tabs: **Overview** (upload, downloads of the XML and quota.xls, the quota sheets with **Edit limits**, and coverage), **To-dos**, **Logic test**, **Designs** (MaxDiff and conjoint designs) and **Compare XML**.
 
 - **To-dos** (`services/programmer_todos.py`, `GET|POST /projects/{id}/decipher/todos[/mark|/fix]`):
   - The list is every `unresolved` line on a question or derived variable. Its id is a hash of the owner and the text.
@@ -661,8 +676,8 @@ Configuration lives in `backend/.env` (copy `.env.example`). Only `OPENAI_API_KE
 
 - **Weighted advanced analyses:** driver analysis, segmentation and the tests in planned analyses run unweighted. Crosstabs, tab books and the deck use the project weight.
 - **Complex survey designs:** stratified or clustered standard errors are out of scope; weighted tests use the effective base.
-- **MaxDiff and conjoint** raise `unsupported_method` rather than being approximated.
-- **Decipher quotas** are left as programmer to-dos. Loops are programmed (see the Logic test limit below).
+- **MaxDiff and conjoint** are designed and programmed, but analysing their data (MaxDiff scores, conjoint utilities) raises `unsupported_method` rather than being approximated. Synthetic data treats a MaxDiff task as an ordinary grid, so its best/worst answers are not realistic.
+- **Quotas** are programmed as quota.xls. Minimums with no cap, least-fill assignment, quotas on sample or URL variables other than the market, and limits that change over time stay as quota to-dos. Synthetic data matches nested quotas on each question's totals, not cell by cell. Loops are programmed (see the Logic test limit below).
 - **Fieldwork:** scheduled pulls run only while the backend is running, and pull every respondent each time rather than only new ones. Decipher's quota response doesn't always carry cell limits, so targets for Decipher cells may need entering on the tab. The first-completes check shows in the app only; it isn't sent to Slack or email. Some surveys that Decipher can't export (it answers HTTP 500) show that error rather than data.
 - **Logic test:** it simulates the XML locally rather than driving Decipher's own test link, doesn't run exec code, doesn't simulate select-all grids cell by cell, and doesn't go inside loops (looped questions are listed as not checked; the survey preview also treats a loop as one step). Synthetic data does expand loops.
 - **Languages:** each language builds as its own survey XML; a single Decipher survey holding several languages is not generated.

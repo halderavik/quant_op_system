@@ -35,6 +35,51 @@ Minimum object structure:
 
 Allow optional child `matrix_items`, `loop`, `piping`, `validation`, `quotas`, `terminations`, `carry_forward`; use explicit grammar for display rules: boolean AST with operators `and/or/not`, comparisons (`eq`,`in`,`gt`,`gte`, etc.) and references to earlier question IDs. Do not eval a routing string. Validate graph and avoid circular dependencies. Use integer or string response codes consistently within a question.
 
+### Quotas (`questionnaire.quotas`)
+
+Planned by the programming step from the sample and quota notes; drafting and revision answers leave it out of their schema, and saves carry it over.
+
+```json
+{"total":400,
+ "markers":[{"id":"Male","label":"Male","when":{"kind":"cmp","op":"eq","ref":"S1","value":1}},
+            {"id":"Age_18_34","label":"18-34","when":{"kind":"bool","op":"and","args":[{"kind":"cmp","op":"gte","ref":"S2","value":18},{"kind":"cmp","op":"lte","ref":"S2","value":34}]}}],
+ "tables":[{"id":"Gender","title":"Gender","total":null,"note":"50/50 men and women","cells":[{"markers":["Male"],"limit":null,"percent":50}]},
+           {"id":"Age_Gender","title":"Age within gender","cells":[{"markers":["Male","Age_18_34"],"limit":100,"percent":null}]}],
+ "unresolved":["Minimum of 50 per region (no cap given)"],"done_todos":[]}
+```
+
+A marker with `when: null` counts everyone (a Decipher `plus` marker). A cell lists one marker, or one per dimension for a nested cell; `limit: null` means no limit, and `percent` is a share of the table's total (or the plan's). Percentage cells and count cells are not mixed in one table.
+
+### Programming fields added for common instructions
+
+- `programming.choice` (MaxDiff and conjoint): `{"per_task":4,"tasks":6,"versions":10,"best_label":"Most important","worst_label":"Least important","attributes":[{"name":"Brand","levels":["BrewCo","Kaffina"]}],"none_option":true,"none_label":"None of these"}`. Question types `maxdiff` (items are the options) and `conjoint`.
+- `programming.pipes[].option`: pipe the text typed into that option's specify box. `{"placeholder":"[OTHER BRAND]","source":"Q3","option":98}`; `"source":"Q3r98oe"` is read the same way.
+- `programming.open_optional`: codes whose specify box may be left empty.
+- `programming.open_labels`: `[{"code":98,"source":"Q2","source_code":98}]` shows code 98 with the text typed at Q2 code 98.
+- `derived_variables[].link_variable` and `values[].link_values`: a variable read from the survey link, such as the market: `{"id":"HV_COUNTRY","link_variable":"country","values":[{"code":1,"label":"Japan","link_values":["JP"],"when":null}]}`.
+
+### `decipher_survey` content additions
+
+`quota_sheets` (quota.xls cell by cell: `[{"name":"defines","rows":[["Male","S1.r1",null]]},{"name":"Gender","rows":[["# 400 = Gender"],["Male","50%"]]}]`), `quota_calls` (`[{"sheet":"Gender","label":"quota_Gender","after":"S2","tables":["Gender","Total"]}]`) and `quota_file_id` (the quota.xls download).
+
+### `choice_design` artifact (one per MaxDiff or conjoint question)
+
+```json
+{"question_id":"Q10","kind":"maxdiff","item_codes":[1,2,3,4,5,6,7,8],"item_labels":["Price","Taste"],
+ "attributes":[],"per_task":4,"tasks":6,"versions":10,"none_option":false,
+ "rows":[[1,1,5,7,8,1],[1,2,3,6,4,2]],"source":"generated","filename":"","seed":5,
+ "stats":{"shown_min":30,"shown_max":30,"pairs_min":12,"pairs_max":14,"duplicate_concepts":0,"warnings":[]},
+ "file_id":"f1"}
+```
+
+MaxDiff rows are `[version, task, item code, ...]`; conjoint rows are `[version, task, concept, level of attribute 1, ...]`, counting from 1. The upload file has a `Design` sheet in the same layout (header `Version, Task, Item 1..k` or `Version, Task, Concept, <attribute names>`) and an `Items` sheet (`Code, Label`) or `Attributes` sheet (`Attribute, Level, Label`). Examples: `docs/examples/maxdiff-design-example.xlsx`, `docs/examples/cbc-design-example.xlsx`.
+
+In Decipher data, `v<label>` is the respondent's version (1-based) and `<label>_<task>` the answers: MaxDiff `best` and `worst` columns hold item codes, conjoint holds the chosen concept, 99 for None.
+
+### `synthetic_data` content addition
+
+`quota_source`: `quota_plan` when the quota cells came from the programmed quota plan, `model` when the model read them from the sample notes, `none` when no quota applied.
+
 ## 4. Canonical tab spec schema
 
 ```json

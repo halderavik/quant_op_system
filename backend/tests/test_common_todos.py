@@ -343,3 +343,67 @@ def test_market_tags_ask_for_a_market_variable(monkeypatch) -> None:
     assert len(prompts) == 1 and "CAT7: NOOK [US]" in prompts[0]
     assert planned.derived_variables[0].link_variable == "country"
     assert untouched.derived_variables == []
+
+
+def test_planning_derived_variables_keeps_the_link_market(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def fake_run(settings, prompt, session_id):
+        calls.append(prompt)
+        return PlanBatch()
+
+    monkeypatch.setattr(programming_spec, "_run", fake_run)
+    document = _doc(
+        [Question(id="Q1", type="single_select", text="Like?", options=YES_NO)],
+        derived_variables=[_market()],
+    )
+
+    planned = asyncio.run(_plan_derived(None, document, "s", asyncio.Semaphore(2)))
+
+    assert calls == []
+    assert planned.derived_variables[0].values[2].link_values == ["DE", "AT"]
+
+
+def test_the_reviewer_skips_exercises(monkeypatch) -> None:
+    from app.services import program_review
+
+    seen: list[str] = []
+
+    async def fake_run(settings, prompt, session_id):
+        seen.append(prompt)
+        return program_review.ReviewBatch()
+
+    monkeypatch.setattr(program_review, "_run", fake_run)
+    document = _doc(
+        [
+            Question(id="Q10", type="maxdiff", text="Most and least?", options=YES_NO),
+            Question(id="Q20", type="conjoint", text="Which would you buy?", options=YES_NO),
+        ]
+    )
+
+    findings = asyncio.run(
+        program_review.review(None, document, "<survey/>", "s", asyncio.Semaphore(2))
+    )
+
+    assert findings == {} and seen == []
+
+
+def test_a_market_tag_on_one_option_does_not_limit_the_question() -> None:
+    us_only = Comparison(op="eq", ref="HV_COUNTRY", value=1)
+    question = Question(
+        id="Q7",
+        type="multi_select",
+        text="Where do you buy pods?",
+        options=[Option(code=1, label="Supermarket"), Option(code=3, label="Target")],
+        programmer_notes=["[US ONLY]", "Option 3 shown in the US only."],
+        display_if=us_only,
+        programming=ProgrammingSpec(option_conditions=[OptionCondition(code=3, when=us_only)]),
+    )
+    document = _doc([question], derived_variables=[_market()])
+
+    problems = spec_issues(document)
+    settled = programming_spec.settle(document)
+
+    assert "the same market its option 3 is limited to" in problems["Q7"][0]
+    assert settled.questions[0].display_if is None
+    assert settled.questions[0].programming.option_conditions[0].when == us_only

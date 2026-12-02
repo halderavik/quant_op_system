@@ -661,8 +661,9 @@ story += [
         [
             [
                 "Quotas",
-                "Not programmed. Quota notes become to-dos.",
-                "Build quotas in Decipher after upload. Prolific sample quotas are separate and do work.",
+                "Programmed into quota.xls from the quota notes; limits can be edited and applied. Minimums with "
+                "no cap and least-fill assignment become to-dos.",
+                "Check the quota sheets on the Overview tab before upload.",
             ],
             [
                 "Several languages in one survey",
@@ -671,8 +672,8 @@ story += [
             ],
             [
                 "MaxDiff and conjoint",
-                "Refused rather than approximated.",
-                "Program these exercises by hand.",
+                "Programmed from a design generated here or uploaded as Excel. Scoring the data is not built.",
+                "Analyse the data in your usual MaxDiff or conjoint tool.",
             ],
             [
                 "Timers, custom layouts, card sorts, carousels, sliders, ZIP-to-region lookups",
@@ -750,11 +751,11 @@ story += [
         [
             [
                 "A missing or wrong base (\"ASK IF\" not applied)",
-                "Quotas, timers, custom styles and layouts",
+                "Timers, custom styles and layouts (quotas have their own Edit limits)",
             ],
             [
                 "Rows piped from the wrong question, or not piped",
-                "MaxDiff, conjoint, card sorts",
+                "Card sorts, and MaxDiff or conjoint designs (use the Designs tab)",
             ],
             [
                 "A range, total or character limit that wasn't set",
@@ -813,8 +814,9 @@ story += [
             "randomization. Corrections here are learned for the next questionnaire.",
             "<b>Run the Logic test.</b> Fix each problem it lists, then run it again until the match is complete or "
             "the remaining differences are ones you expect.",
-            "<b>Upload to Decipher</b> as a test survey, or download the XML and import it yourself.",
-            "<b>Finish in Decipher:</b> quotas, timers, layouts and the other one-offs. Mark each to-do done as you go.",
+            "<b>Check quotas and designs.</b> The Overview tab shows the quota sheets (<b>Edit limits</b> to change them); the <b>Designs</b> tab holds each MaxDiff or conjoint design, generated or uploaded.",
+            "<b>Upload to Decipher</b> as a test survey (quota.xls goes with it), or download the XML and quota.xls and import them yourself.",
+            "<b>Finish in Decipher:</b> timers, layouts and the other one-offs. Mark each to-do done as you go.",
             "<b>Compare your final XML.</b> Load it into <b>Compare XML</b> to see, question by question, what you "
             "changed. It's a quick last check that nothing was lost, and it shows us what to improve.",
         ]
@@ -855,7 +857,7 @@ story += [
         "g_decipher",
         "Upload, keep or download",
         [
-            "<b>Survey tabs:</b> Overview, To-dos, Logic test and Compare XML.",
+            "<b>Survey tabs:</b> Overview, To-dos, Logic test, Designs and Compare XML.",
             "<b>Upload to Decipher</b> creates or updates a test survey. If Decipher rejects the file, the part it names is repaired structurally and tried again.",
             "<b>Keep XML only</b> keeps the XML without uploading.",
             "<b>Download XML</b> to import it yourself; <b>Preview survey</b> to click through the built survey.",
@@ -899,7 +901,9 @@ story += [
             ["A base, piped list, range or terminate is wrong", "Fix with AI, or Edit logic if you know exactly what it should be"],
             ["A to-do the reviewer found", "Fix with AI"],
             ["A to-do that came back after Fix with AI", "Do it in Decipher, then Mark done"],
-            ["Quotas, timers, layout, images, MaxDiff", "Decipher, then Mark done"],
+            ["Timers, layout, images", "Decipher, then Mark done"],
+            ["A quota limit to change", "Edit limits on the Overview tab; Apply limits in Decipher once the survey is there"],
+            ["A MaxDiff or conjoint design to replace", "Designs tab: Generate again, or Upload design (.xlsx) in the example layout"],
             ["Respondents routed the wrong way", "Logic test: open the problem, fix the question it names, run again"],
             ["Decipher rejects the upload", "Read the error shown; fix the logic or XML and upload again"],
             ["You want to check your final XML", "Compare XML"],
@@ -914,7 +918,8 @@ story += [
         [
             ["Show in the file, Edit logic", "The questionnaire output, on each question"],
             ["Program in Decipher", "The questionnaire output, at the top"],
-            ["To-dos, Logic test, Compare XML", "The Decipher survey output, tabs at the top"],
+            ["To-dos, Logic test, Designs, Compare XML", "The Decipher survey output, tabs at the top"],
+            ["Quota sheets, Edit limits, Download quota.xls", "The Decipher survey output, Overview tab"],
             ["Upload, Keep XML only, Download XML, Preview survey", "The Decipher survey output, Overview tab"],
             ["Learned rules", "The projects panel, at the bottom"],
         ],

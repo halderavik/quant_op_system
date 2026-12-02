@@ -81,7 +81,13 @@ export function ChoiceDesigns({
       )}
       {data?.summary && <p role="status">{data.summary}</p>}
       {data?.exercises.map((exercise) => (
-        <Exercise exercise={exercise} key={exercise.question_id} onChanged={changed} projectId={projectId} />
+        <Exercise
+          exercise={exercise}
+          // Reason: a new or uploaded design starts the size boxes again from its sizes.
+          key={`${exercise.question_id}:${exercise.design ? `${exercise.design.source}-${exercise.design.filename}-${exercise.design.versions}-${exercise.design.tasks}-${exercise.design.per_task}` : "none"}`}
+          onChanged={changed}
+          projectId={projectId}
+        />
       ))}
     </div>
   );
@@ -96,10 +102,12 @@ function Exercise({
   projectId: string;
   onChanged: (result: ChoiceExercises) => Promise<void>;
 }) {
+  // Reason: the boxes start from the design in use, so "Generate again" keeps its sizes.
+  const current = exercise.design ?? exercise.setup;
   const [sizes, setSizes] = useState({
-    per_task: String(exercise.setup.per_task),
-    tasks: String(exercise.setup.tasks),
-    versions: String(exercise.setup.versions),
+    per_task: String(current.per_task),
+    tasks: String(current.tasks),
+    versions: String(current.versions),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

@@ -49,6 +49,7 @@ For each question you get its written instructions (text, options, programmer no
 List every written instruction that the XML does not carry out, or carries out wrongly: a missing or wrong base (cond), rows that should be piped from an earlier answer (rowCond), a wrong or missing number range (verify), total (amount), minimum characters, randomization (shuffle) or anchoring (randomize="0"), exclusive options, a missing or wrong terminate, select limits (atleast/atmost), or the wrong question type.
 Also check loops (questions asked once per item inside a loop element, with the item in [loopvar: item]), rank positions, text length and format checks, decimals allowed, piped text (${...} in the wording), autopunched answers (an exec before the question), error checks and one-time prompts (validate), several entry boxes, drop-downs (select), and that every screen-out happens at the right time.
 Instructions already listed as PROGRAMMER TODO comments in the XML are known gaps; do not repeat them.
+When the notes say which option a market tag belongs to ("Option 3 shown in the US only"), a bare tag such as "[US ONLY]" in the same notes is that option's tag: a cond on that row is right, and the question itself is asked in every market.
 REQUESTED BY THE PERSON lists changes the person asked for on top of the questionnaire. They count as written instructions: check that the XML carries them out, and never report them as going beyond the questionnaire.
 Do not report wording, styling, layout, page breaks, quotas, images, or translations. Do not report anything the XML does correctly.
 Each finding names the question id and says what is wrong and what the instruction asks for, in one sentence.
@@ -218,13 +219,14 @@ async def review(
         only: Review just these question ids; None reviews every question.
 
     Returns:
-        Findings by question id. Questions that are only display text are skipped.
+        Findings by question id. Display text is skipped, and so are MaxDiff and conjoint
+        exercises: their XML is written from the design, which is checked when it is made.
     """
     snippets = question_snippets(xml)
     reviewable = [
         question
         for question in document.questions
-        if question.type != "display"
+        if question.type not in {"display", "maxdiff", "conjoint"}
         and (question.programmer_notes or question.options)
         and (only is None or question.id in only)
     ]

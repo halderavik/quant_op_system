@@ -397,10 +397,10 @@ GUIDE_SHOTS_DECIPHER = [
         "g_decipher",
         "Overview: upload only when you say so",
         [
-            "<b>Survey tabs:</b> Overview, To-dos, Logic test and Compare XML.",
+            "<b>Survey tabs:</b> Overview, To-dos, Logic test, Designs and Compare XML.",
             "<b>Upload to Decipher</b> creates or updates a test survey in the company Decipher account. Nothing is sent until you press it. A survey that is already live is never replaced. If Decipher rejects the file, the part it names is repaired and tried again.",
             "<b>Keep XML only</b> keeps the XML without uploading.",
-            "<b>Download XML</b> to import it into Decipher yourself, and <b>Preview survey</b> to click through the built survey.",
+            "<b>Download XML</b> to import it into Decipher yourself, and <b>Preview survey</b> to click through the built survey. When the survey has quotas, <b>Download quota.xls</b> sits beside it.",
         ],
     ),
     (
@@ -463,7 +463,7 @@ PART3 = chapter(
         [
             "<b>SPSS .sav download.</b> The data also becomes the project's active dataset, listed as Synthetic in the dataset menu, so tables and analysis work straight away.",
             "<b>Completes, screen-outs, incidence and variables.</b> Respondents walk the programmed survey's routing, terminates and quotas, and each loop once per item (Q10_1, Q10_2…).",
-            "<b>Personas</b> and the traits that link answers, such as people who like a brand rating it higher everywhere. Quotas show target against achieved.",
+            "<b>Personas</b> and the traits that link answers, such as people who like a brand rating it higher everywhere. Quotas show target against achieved; when the survey has programmed quotas, they are used and the total sets the sample size.",
         ],
         crop=0.8,
     ),
@@ -862,9 +862,23 @@ PART8 = chapter(
             "<b>Edits make versions.</b> Saving makes a new version, and outputs built on the old one are marked Stale.",
             "<b>Plain words or question numbers.</b> Requests can name questions by meaning (\"likelihood to recommend\") or by number (Q18). If it's unclear which you mean, it asks.",
             "<b>Your data stays protected.</b> Models see the questionnaire, variable labels and aggregated results, not respondent rows.",
-            "<b>What isn't built:</b> MaxDiff and conjoint are refused rather than approximated, and Decipher quotas are left as programmer to-dos.",
+            "<b>What isn't built:</b> scoring MaxDiff and conjoint data is refused rather than approximated (designing and programming them is built), and least-fill assignment and quota minimums are left as programmer to-dos.",
         ]
     ),
+]
+
+
+QUOTAS_AND_DESIGNS = [
+    Paragraph("Quotas and MaxDiff or conjoint designs", h2),
+    *bullets(
+        [
+            "<b>Quotas</b> come from the questionnaire's sample and quota notes (\"N=400, 50/50 men and women, age nested within gender\"). They are programmed into Decipher's quota.xls and uploaded with the survey. The <b>Overview</b> tab shows the quota sheets and who counts in each group, and warns when a table would screen people out at the quota check.",
+            "<b>Edit limits</b> on the Overview tab changes the total and each cell. <b>Save limits</b> rebuilds the XML and quota.xls; for a survey already in Decipher, <b>Apply limits in Decipher</b> sets them on the survey, live surveys included.",
+            "<b>MaxDiff and conjoint</b> questions are recognised on import. The <b>Designs</b> tab makes each one's design: <b>Generate design</b>, or <b>Upload design (.xlsx)</b> in the layout of the example files linked there (also in docs/examples). Each respondent gets a random design version. Scoring the results is not built.",
+            "<b>Markets from the survey link:</b> when parts of the survey are for one market (\"[US ONLY]\", \"Ask Japan sample only\") and no question asks the country, the market comes from the link, such as ?country=US.",
+        ]
+    ),
+    prompts(["Program the survey in Decipher.", "Generate 400 synthetic respondents (quotas follow the programmed quota plan)."]),
 ]
 
 
@@ -879,6 +893,7 @@ def assemble() -> list:
     for shot, title, keys in GUIDE_SHOTS_DECIPHER:
         if (SHOTS / f"{shot}.png").exists():
             parts.append(figure(shot, title, keys))
+    parts += QUOTAS_AND_DESIGNS
     return parts + PART3 + PART4 + PART5 + PART6 + PART7_PROJECT + PART7 + PART8
 
 

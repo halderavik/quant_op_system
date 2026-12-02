@@ -96,6 +96,15 @@ IDs are stable for implementation, test cases, and issue tracking.
 - **FR-027** Export readably to DOCX; optionally export machine-readable JSON and Markdown.
 - **FR-028** Questionnaire generation is not claimed to be programming-platform-specific; export generic specification unless platform is selected.
 
+### 4.2a Survey programming (Forsta Decipher)
+- **FR-029a** Program quotas written in the sample or quota notes: an overall total, simple and nested tables, counts or percentages, and monitored cells with no limit. Write them to Decipher's `quota.xls` and check each table after the last answer it uses, and never before the end of the screener. Upload `quota.xls` with the survey in the same approved upload.
+- **FR-029b** Warn when a quota table leaves answers that would be screened out at the quota check, or when its limits add up to less than the total; report completes that fit no cell in the logic test. Keep anything that cannot be programmed (minimums without a cap, least-fill assignment, quotas on sample variables) as a quota to-do.
+- **FR-029c** Let the researcher edit quota limits in the survey panel. Saving rebuilds the XML and quota.xls without uploading; applying sets the limits on the Decipher survey, live surveys included, only after a click.
+- **FR-029d** Follow the programmed quota plan when generating synthetic respondents, and use its total as the default sample size.
+- **FR-029e** Design and program MaxDiff and choice-based conjoint exercises: generate a balanced design or accept an uploaded `.xlsx` design in the documented layout (with downloadable examples and row-level error messages), and program it as a Decipher loop over the design with a random version per respondent. Analysis of MaxDiff and conjoint data stays out of scope (FR-064).
+- **FR-029f** Read the respondent's market from the survey link when parts of the survey are per market, so market-only questions and options program; pipe and label with text typed into Other (specify) boxes, and allow optional specify boxes.
+- **FR-029g** Keep programmer to-dos to real gaps: no to-dos for bases that only mean "passed the screener", for notes that say what not to do, or for Decipher defaults and analysis-only notes.
+
 ### 4.3 Tab specification agent
 - **FR-030** Create whole-study tab plan from active questionnaire or SPSS metadata; cover eligible variables/questions and identify exclusions with reasons.
 - **FR-031** Canonical table definition supports table ID/title, source question(s)/variable(s), table type, row categories, banner segments, bases/universes, weight, filter, missingness, aggregation, tests, statistics, decimals, notes, order.
@@ -123,7 +132,7 @@ IDs are stable for implementation, test cases, and issue tracking.
 - **FR-061** Block execution until required variable roles and options are supplied; display candidate valid variables without deciding causal/dependent roles for the user.
 - **FR-062** Provide analysis registry and validated typed plans. Initial methods: descriptive, correlations, t-test/ANOVA, chi-square, linear/logistic/ordinal regression, key-driver analysis, PCA/EFA, clustering/segmentation, discriminant/classification, correspondence analysis, reliability (alpha), and weighting/profile summaries.
 - **FR-063** Extensible plugin interface for new R/Python statistics, including structural equation modeling, latent class, multilevel/longitudinal models, survival analysis, etc.; each plugin needs declared inputs/outputs and validators. Not every possible method is available at launch.
-- **FR-064** **Exclude MaxDiff and conjoint** workflows; explain exclusion and do not dispatch them to generic agent as a workaround.
+- **FR-064** **Exclude MaxDiff and conjoint analysis** (scores, utilities, simulators); explain the exclusion and do not dispatch them to the generic agent as a workaround. Designing and programming these exercises is supported (FR-029e).
 - **FR-065** Each run yields machine-readable results, executable script, logs, graphics, diagnostics, research report and caveats; errors show actionable next steps.
 - **FR-066** Filter, weights, missing-value rules, imputation, transformations, random seeds, model configuration and software versions are recorded.
 - **FR-067** No silent statistical defaults for critical inputs; allow documented method defaults once roles and intended sample are known.
@@ -184,7 +193,7 @@ Chat assistant response pattern: one short opening statement of what completed; 
 
 **Included:** End-to-end local prototype of all six capabilities, persistent project chat, configurable OpenAI models, validation, interactive artifact editors, authentic calculations and downloads.
 
-**Not included initially:** auth, collaboration, billing, cloud deployment, complex survey sampling variance methods without design variables, native integration with all scripting platforms, automated fieldwork deployment, an unrestricted arbitrary file-type parser, MaxDiff/conjoint, full BI report builder, distributed workloads. Extensions should fit clean interfaces.
+**Not included initially:** auth, collaboration, billing, cloud deployment, complex survey sampling variance methods without design variables, native integration with all scripting platforms, automated fieldwork deployment, an unrestricted arbitrary file-type parser, MaxDiff/conjoint analysis, full BI report builder, distributed workloads. Extensions should fit clean interfaces.
 
 **Important capability boundary:** The app should *attempt* broad study/method/spec coverage, but capability cannot be assumed. A method or imported format is operationally supported only after an adapter and validation test exist. When unsupported, provide explicit gap, preview and/or extension path; do not manufacture a successful output.
 

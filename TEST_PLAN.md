@@ -33,6 +33,9 @@ A working feature requires a schema test, algorithm/tool test, API integration t
 | Export | files exist, correct content type, XLSX readable in openpyxl, DOCX readable in python-docx |
 | Artifacts | semantic edits create new revision, stale dependencies, compare-and-swap conflicts |
 | Sandbox | no key exposure, blocked path traversal, timed-out job termination, no network by default |
+| Quotas | quota.xls layout (defines, percentages of a total, nested cells, `inf`), quota calls after the last answer used and the screener, uncovered answers and short limits warned, limits saved and applied, synthetic cells from the plan (`test_decipher_quotas.py`, `test_quota_edit_synthetic.py`) |
+| MaxDiff and conjoint | balanced generation, identical concepts never shown, Excel round trip, upload errors by row, loop XML over the design, exercise without a design is a to-do (`test_choice_designs.py`) |
+| Programming to-dos | no false alarms, number-list rows, derived variables planned again, link variables kept, market tag on one option, specify-text pipes (`test_common_todos.py`) |
 
 ## 4. Example deterministic invariants
 
@@ -67,6 +70,9 @@ Manually inject incorrect percentage into a report draft and broken route into q
 
 ### E2E-8 Context and general task
 After questionnaire and tabs exist, request “Make a chart from the latest Q5 table and put it in a short report.” Confirm source is the latest project table, report references exact figures, sandbox/log outputs exist and artifact is viewable.
+
+### E2E-9 Programming quotas, markets and exercises (real models, Decipher test survey)
+Upload a Word questionnaire with a total, a 50/50 gender quota, age nested within gender, a Japan-only question, a US-only option, an Other (specify) brand piped later, a MaxDiff and a conjoint. Import it exactly and program it. Check: the quota plan and quota.xls; `HV_COUNTRY` read from the link with its link values; the Japan-only base and the US-only option (and the question itself asked in every market); the pipe from the specify box; both exercises with their setup. Generate both designs and upload one design file through the Designs tab, including a file that must be refused. Upload the survey and quota.xls to the Decipher test survey and read the limits back; edit and apply limits. Run the logic test and synthetic data (quotas from the plan). Take the survey in a browser as a Japan and a US respondent through every MaxDiff and conjoint screen, and read the stored record back from Decipher. Delete the project.
 
 ## 7. UI quality criteria
 

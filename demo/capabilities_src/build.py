@@ -332,12 +332,13 @@ story += [
         "Decipher programming",
         "Turns written programming instructions into working Decipher XML in the house style our programmers use.",
         [
-            "Plans the logic: who sees each question, piped rows, number ranges, totals, terminates, rotations, hidden and derived variables, sums and range midpoints, A–Z lists, images and country-specific rows.",
+            "Plans the logic: who sees each question, piped rows and text (brands typed into Other included), ranges, totals, terminates, rotations, derived variables, A–Z lists, images and market-specific rows.",
+            "Programs <b>quotas</b> into Decipher's quota.xls, with limits you can edit and apply from the panel, and <b>MaxDiff and conjoint</b> from a design it generates or one you upload in Excel.",
             "A reviewer reads each question's instructions next to its XML, and the planner fixes what's missing. This repeats until nothing is left or nothing more changes, re-reading only what changed.",
             "House rules are applied in code: None and Don't know are exclusive and anchored, Other gets a text box, piped rows are matched by wording, and lists named in the notes are copied.",
-            "Also programs <b>loops</b> (a block asked once per brand or category, from a fixed list or the answers chosen earlier), autopunches copied from other questions, ZIP code, digit and email checks, decimals, how many items to rank, and straight-lining flags.",
+            "Also programs <b>loops</b> (a block asked once per brand or category), autopunches, ZIP code, digit and email checks, decimals, ranking limits and straight-lining flags.",
             "Shows each question's logic in plain words, with <b>Edit logic</b> to change it in a form. What it can't settle goes to the <b>To-dos</b> tab, where each one can be fixed with AI (and re-checked) or marked done.",
-            "A <b>Logic test</b> runs simulated respondents through the XML and checks every base and terminate against the questionnaire, showing the answers behind each problem. <b>Compare XML</b> lines up each question with a hand-edited or reference XML, side by side.",
+            "A <b>Logic test</b> runs simulated respondents through the XML and checks every base, terminate and quota against the questionnaire. <b>Compare XML</b> lines up each question with a reference XML.",
             "Preview the survey as a respondent. Upload to Decipher only when a person confirms; if Decipher rejects the file, the structure it names is repaired. Live surveys are never replaced.",
         ],
     ),
@@ -348,7 +349,7 @@ story += [
         [
             "<b>Fieldwork:</b> pulls the survey's data straight from Decipher on a schedule or on demand, reading only. Shows quota fill, incidence and interview length against what the proposal costed, and drop-off by question. A first-completes check runs automatically after the first 50 completes (or the number you choose), and completes load as the project dataset.",
             "Prolific quotes: audience, quota cells, eligibility, reward and total. Nothing is bought until a person confirms the total.",
-            "Synthetic respondents that walk the programmed survey's routing, terminates, quotas and loops, with personas and linked attitudes, delivered as an SPSS file.",
+            "Synthetic respondents that walk the programmed survey's routing, terminates, quotas (from the programmed quota plan) and loops, with personas and linked attitudes, delivered as an SPSS file.",
             "A <b>dataset menu</b> lists the project's data by source (synthetic, Decipher pull, uploaded) and chooses the one tables, analysis and reports use.",
             "<b>Tracking studies:</b> start the next wave with the questionnaire, its planned logic, tab spec, weighting and report plan already in place, and see which questionnaire changes break the trend.",
         ],
@@ -438,7 +439,7 @@ story += [
             "<b>Data stays protected.</b> Models see the questionnaire, variable labels and aggregated results, not respondent rows. Custom analysis code runs in a sandbox with no network access and no API keys.",
             "<b>Resilient.</b> If one AI provider fails, the call is retried once on a backup model from another provider, and the reply says so. Long tasks can be stopped, and sending the same request again reuses the parts already finished.",
             "<b>Tested before fieldwork.</b> The Logic test runs simulated respondents through the survey XML and checks each base and terminate against the questionnaire, so a wrong base is found before real respondents see it.",
-            "<b>Honest about limits.</b> MaxDiff and conjoint are refused rather than approximated. Programming leaves what it can't do as a visible to-do.",
+            "<b>Honest about limits.</b> MaxDiff and conjoint analysis is refused rather than approximated. Programming leaves what it can't do as a visible to-do.",
         ]
     ),
 ]
@@ -449,13 +450,13 @@ story += [
     Paragraph("Today's limits and what's next", h2),
     *bullets(
         [
-            "Quotas and sample-source logic are left for the programmer as to-dos. Fieldwork reads quota fill from Decipher but never changes quotas.",
+            "Least-fill assignment, quota minimums with no cap, and other sample-source logic are left for the programmer as to-dos. Quota limits change in Decipher only when a person applies them.",
             "Each language is built as its own survey XML; one Decipher survey holding several languages isn't generated yet.",
             "The Logic test simulates the XML locally rather than driving Decipher's own test link, and doesn't check select-all grids or the questions inside loops.",
             "Advanced analyses, including segmentation, run unweighted. Tables, tab books and the deck are weighted.",
             "Prolific is the connected sample panel today; other panels are not yet connected.",
             "Images, embedded spreadsheets and comments inside Word questionnaires aren't read.",
-            "MaxDiff and conjoint are out of scope by design.",
+            "MaxDiff and conjoint are designed and programmed, but scoring their data is out of scope by design.",
         ]
     ),
 ]

@@ -323,7 +323,7 @@ This takes a few minutes. Point at the stage messages ("Checking the XML against
 6. **To-dos.** Each to-do is grouped by question, and says whether the planner left it or the reviewer found it.
    - Click **Fix with AI** on the to-do you picked the day before. It takes up to half a minute.
      > "It plans that question again with the to-do as the problem, rebuilds the XML, and then the reviewer checks the fix. If the reviewer still finds something, it stays on the list. Nothing is uploaded."
-   - Click **Mark done** on a quota or a page-layout to-do.
+   - Click **Mark done** on a timer or page-layout to-do.
      > "Mark done is for what a programmer handles in Decipher. It disappears from the XML comments and moves to Done, where it can be reopened."
 7. **Logic test.** Click **Run logic test**. It takes a couple of seconds.
    > "This is the survey test a programmer does by clicking through the test link, done 400 times. Each simulated respondent takes the XML the way Decipher would. Then the same answers are checked against the questionnaire's own bases and terminates. If anyone sees a question they shouldn't, or isn't screened out when they should be, it shows the answers that caused it."
@@ -770,7 +770,7 @@ Open **Demo – Wave 2** (built the day before), then **Study tools**.
   - Significance tests on weighted tables use the weighted percentages and each column's effective base, (Σw)²/Σw².
   - The advanced analyses aren't weighted yet.
 - **Where do the census targets come from?** A web search of official statistics, checked so every reference is a page the search actually opened. Every figure shows its arithmetic, and the researcher can change any of them.
-- **MaxDiff or conjoint?** Out of scope today, deliberately blocked rather than approximated.
+- **MaxDiff or conjoint?** Designed and programmed (generate a design or upload one on the Designs tab); scoring the data is out of scope, deliberately blocked rather than approximated.
 - **Does it work with our Google Drive, Slack or SharePoint?**
   - Yes, through each provider's official MCP server. An admin registers the app once, and the steps are on each card.
   - Google's Drive server is in Developer Preview.
@@ -783,7 +783,7 @@ Open **Demo – Wave 2** (built the day before), then **Study tools**.
 - **What happens to the to-dos?** They're on the survey's To-dos tab. **Fix with AI** plans that question again and has the reviewer check the result; **Mark done** is for what a programmer handled in Decipher. A to-do someone asks the AI to fix counts as an instruction from then on, so the reviewer doesn't flag the fix as going beyond the questionnaire.
 - **Can it run trackers and multi-country studies?** Yes. A new wave starts with the previous wave's questionnaire, logic, tab spec, weighting and report plan, and lists what changed. Trend tables test each wave against the one before. Each language is translated, reviewed, signed off, and built as its own survey XML. One Decipher survey holding several languages isn't generated yet.
 - **How is the segmentation chosen?** Each solution is scored on separation, stability on a different 80% of the sample, and the smallest segment's size. The recommendation is the best-separated one with every segment at least 5% and stability of at least 0.6. The researcher can pick another.
-- **What's next?** Quotas in the Decipher XML, one Decipher survey holding several languages, then MaxDiff and conjoint.
+- **What's next?** One Decipher survey holding several languages, least-fill assignment, then MaxDiff and conjoint scoring.
 
 ---
 
@@ -829,7 +829,7 @@ Each item below says why it isn't in the demo, what to show instead, and a line 
   - on 25 November 2026 a third set of 10 matched at 89.2% on average (84.4% to 94.0%). At first only 4 of the 10 could be imported at all; the importer now reads their layouts;
   - across the first and newest sets, the to-dos left for a programmer fell from 880 to 670 as loops, autopunches and text checks were added.
 - **What it doesn't do yet:**
-  - quotas and sample-source logic are left for the programmer;
+  - least-fill assignment, quota minimums and sample-source logic are left for the programmer;
   - loops are programmed, but the Logic test doesn't simulate the questions inside them;
   - hand-programmed surveys also add hidden helper variables that aren't in the questionnaire, and word some answer lists differently. These count against the score even when the survey works;
   - most of what's left is the programmer departing from the Word file: recoding "Other" to 98 and "None" to 99, fixing a typo in a condition, adding a shuffle the file doesn't ask for, or working from a newer version of the file. Following the file is right there, so it's not a target to chase.
@@ -876,9 +876,9 @@ Each item below says why it isn't in the demo, what to show instead, and a line 
 
 ### Not built, if someone asks
 
-- **MaxDiff and conjoint:** refused on purpose, rather than approximated.
+- **MaxDiff and conjoint:** designed and programmed; scoring their data is refused on purpose, rather than approximated.
 - **Panels other than Prolific:** not connected yet.
-- **Decipher quotas:** left as programmer to-dos, as described above. The Fieldwork tab reads quota fill but never changes quotas.
+- **Decipher quotas:** programmed into quota.xls from the quota notes; limits change in Decipher only when someone presses Apply limits in Decipher. The Fieldwork tab reads quota fill but never changes quotas.
 - **Weighted advanced analyses:** driver analysis, segmentation (including the Segments tool) and the significance tests in Act 6 run unweighted. Crosstabs, tab books and the deck are weighted.
 - **One Decipher survey in several languages:** each language is built as its own survey XML.
 - **Driving Decipher's own test link:** the Logic test simulates the XML locally instead.
