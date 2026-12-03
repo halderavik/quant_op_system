@@ -407,3 +407,179 @@ def test_a_market_tag_on_one_option_does_not_limit_the_question() -> None:
     assert "the same market its option 3 is limited to" in problems["Q7"][0]
     assert settled.questions[0].display_if is None
     assert settled.questions[0].programming.option_conditions[0].when == us_only
+
+
+# ------------------------------------------------------------------ assignment and market wording
+
+
+def _variants():
+    """A small study with least fill, random assignment, market wording and answers shown first."""
+    from app.schemas.questionnaire import FirstOption, OptionText, TextVariant
+
+    japan = Comparison(op="eq", ref="HV_COUNTRY", value=2)
+    us = Comparison(op="eq", ref="HV_COUNTRY", value=1)
+    market = DerivedVariable(
+        id="HV_COUNTRY",
+        label="Market",
+        definition="Market from the survey link",
+        link_variable="country",
+        values=[
+            DerivedValue(code=1, label="US", link_values=["US"]),
+            DerivedValue(code=2, label="Japan", link_values=["JP"]),
+        ],
+    )
+    age = DerivedVariable(
+        id="HV_AGE",
+        definition="Under 18 TERMINATE IMMEDIATELY",
+        after="S2",
+        values=[
+            DerivedValue(
+                code=1,
+                label="Under 18",
+                when=Comparison(op="lt", ref="S2", value=18),
+                terminate=True,
+                terminate_immediately=True,
+            ),
+            DerivedValue(code=2, label="18+", when=Comparison(op="gte", ref="S2", value=18)),
+        ],
+    )
+    creative = DerivedVariable(
+        id="hCREATIVE",
+        label="Creative",
+        definition="IF S3=1, LEASTFILL INTO 1 OF 3 CREATIVES",
+        after="S3",
+        assign="least_fill",
+        assign_when=Comparison(op="eq", ref="S3", value=1),
+        values=[DerivedValue(code=i, label=f"Creative {i}") for i in (1, 2, 3)],
+    )
+    cell = DerivedVariable(
+        id="hRAND",
+        definition="Random assignment",
+        after="S3",
+        assign="random",
+        values=[DerivedValue(code=i, label=f"Cell {i}") for i in (1, 2)],
+    )
+    return _doc(
+        [
+            Question(
+                id="S2",
+                type="numeric",
+                text="Age?",
+                programming=ProgrammingSpec(min_value=1, max_value=99),
+            ),
+            Question(
+                id="S3",
+                type="single_select",
+                text="Finished a book (in print or digital)?",
+                options=YES_NO,
+                programming=ProgrammingSpec(
+                    text_variants=[
+                        TextVariant(when=japan, text="Finished a book (including manga)?")
+                    ],
+                    option_texts=[OptionText(code=1, when=japan, label="Yes, including manga")],
+                ),
+            ),
+            Question(
+                id="C6",
+                type="single_select",
+                text="Languages?",
+                randomize_options=True,
+                options=[
+                    Option(code=1, label="English"),
+                    Option(code=2, label="Japanese"),
+                    Option(code=3, label="German"),
+                ],
+                programming=ProgrammingSpec(
+                    first_options=[FirstOption(code=1, when=us), FirstOption(code=2, when=japan)]
+                ),
+            ),
+        ],
+        derived_variables=[market, age, creative, cell],
+        terminate_after="S3",
+    )
+
+
+def test_least_fill_uses_the_quota_system_and_random_picks_a_row() -> None:
+    document = _variants()
+
+    program = compile_decipher(document)
+    xml = program.xml
+
+    assert spec_issues(document) == {} and program.validation_status == "passed"
+    assert '<quota label="quota_Assign_hCREATIVE" sheet="Assign_hCREATIVE" cond="S3.r1" />' in xml
+    hidden = xml.split('<radio label="hCREATIVE"')[1].split("</radio>")[0]
+    assert "if hasMarker('hCREATIVE_1'):\n    hCREATIVE.val = hCREATIVE.r1.index" in hidden
+    sheets = {sheet.name: sheet.rows for sheet in program.quota_sheets}
+    assert sheets["defines"] == [
+        ["hCREATIVE_1", "plus", "Creative 1"],
+        ["hCREATIVE_2", "plus", "Creative 2"],
+        ["hCREATIVE_3", "plus", "Creative 3"],
+    ]
+    assert sheets["Assign_hCREATIVE"] == [
+        ["# = Creative"],
+        ["hCREATIVE_1", "inf"],
+        ["hCREATIVE_2", "inf"],
+        ["hCREATIVE_3", "inf"],
+    ]
+    assert "hRAND.val = random.choice(hRAND.rows).index" in xml
+
+
+def test_market_wording_and_answers_shown_first() -> None:
+    xml = compile_decipher(_variants()).xml
+
+    assert (
+        '<title>${"Finished a book (including manga)?" if (HV_COUNTRY.r2) else '
+        '"Finished a book (in print or digital)?"}</title>'
+    ) in xml
+    assert '${"Yes, including manga" if (HV_COUNTRY.r2) else "Yes"}' in xml
+    assert "if HV_COUNTRY.r1:\n    first_row(C6, 'r1')" in xml
+    assert "def first_row(question, label):" in xml
+
+
+def test_an_immediate_derived_terminate_is_not_held_to_the_screener_end() -> None:
+    document = _variants()
+    program = compile_decipher(document)
+    root_order = [
+        line.strip()[:40] for line in program.xml.splitlines() if "label=" in line and "<" in line
+    ]
+
+    term = next(i for i, line in enumerate(root_order) if "Term_HV_AGE_r1" in line)
+    s3 = next(i for i, line in enumerate(root_order) if 'label="S3"' in line)
+    assert term < s3
+    result = run_logic_qa(document, program.xml, [i.model_dump() for i in program.items], 150)
+    assert result["agreement"] == 100.0
+
+
+def test_a_change_to_an_option_the_question_lacks_is_a_problem() -> None:
+    from app.schemas.questionnaire import OptionText
+
+    question = Question(
+        id="Q1",
+        type="single_select",
+        text="Like?",
+        options=YES_NO,
+        programming=ProgrammingSpec(
+            option_texts=[
+                OptionText(code=9, when=Comparison(op="eq", ref="Q1", value=1), label="x")
+            ]
+        ),
+    )
+
+    assert (
+        "Q1 changes option 9 (option text), which it does not have."
+        in (spec_issues(_doc([question]))["Q1"])
+    )
+
+
+def test_the_reviewer_finds_questions_asked_inside_a_loop() -> None:
+    from app.services.program_review import question_snippets
+
+    xml = (
+        '<survey><loop label="L_Q6" vars="label"><block label="B">'
+        '<radio label="Q6_[loopvar: label]"><title>Rate [loopvar: label]</title></radio>'
+        "</block></loop></survey>"
+    )
+
+    snippets = question_snippets(xml)
+
+    assert "Q6" in snippets and "Rate [loopvar: label]" in snippets["Q6"]

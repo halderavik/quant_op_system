@@ -148,6 +148,28 @@ class OpenLabel(BaseModel):
     source_code: int | str
 
 
+class OptionText(BaseModel):
+    """An answer worded differently when a condition holds (another market's wording)."""
+
+    code: int | str
+    when: Expr
+    label: str
+
+
+class TextVariant(BaseModel):
+    """The question worded differently when a condition holds (another market's wording)."""
+
+    when: Expr
+    text: str
+
+
+class FirstOption(BaseModel):
+    """An answer shown first, whatever the shuffle, when a condition holds ("English first in the US")."""
+
+    code: int | str
+    when: Expr
+
+
 class Validation(BaseModel):
     """An error shown when ``error_when`` holds ("C2 cannot exceed C1")."""
 
@@ -192,6 +214,10 @@ class ProgrammingSpec(BaseModel):
     open_optional: list[int | str] = Field(default_factory=list)
     # Options shown with the text typed at another question's specify box, when there is any.
     open_labels: list[OpenLabel] = Field(default_factory=list)
+    # Wording that changes with a condition, usually the market.
+    option_texts: list[OptionText] = Field(default_factory=list)
+    text_variants: list[TextVariant] = Field(default_factory=list)
+    first_options: list[FirstOption] = Field(default_factory=list)
     validations: list[Validation] = Field(default_factory=list)
     # Codes that get a one-time prompt before they are accepted ("Prefer not to answer":
     # "Sorry! We need your exact age..."). The respondent can keep the answer on the second try.
@@ -269,6 +295,8 @@ class DerivedValue(BaseModel):
     when: Expr | None = None
     # The file marks this group TERMINATE (an age band outside the target, for example).
     terminate: bool = False
+    # Screen out as soon as this group is known, not at the end of the screener.
+    terminate_immediately: bool = False
     # For a variable read from the survey link: the link values that mean this group
     # ("US"; "DE" and "AT" for one German-speaking market).
     link_values: list[str] = Field(default_factory=list)
@@ -313,6 +341,11 @@ class DerivedVariable(BaseModel):
     # Set when the value comes from the survey link rather than from answers, such as the
     # market in ?country=US. Each value's link_values say which link values mean it.
     link_variable: str | None = Field(default=None, pattern=r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
+    # Set when each respondent is given one value: least_fill (the value with the fewest
+    # completes so far, through Decipher's quota system) or random. assign_when limits it
+    # to some respondents ("IF hTYPE = 3, LEASTFILL INTO ONE OF 20 CREATIVES").
+    assign: Literal["least_fill", "random"] | None = None
+    assign_when: Expr | None = None
     unresolved: list[str] = Field(default_factory=list)
     done_todos: list[str] = Field(default_factory=list)
 

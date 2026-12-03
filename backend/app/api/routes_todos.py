@@ -91,6 +91,24 @@ async def fix_todos_route(
     )
 
 
+@router.post("/projects/{project_id}/decipher/replan")
+async def replan_route(project_id: str, request: Request, db: Session = Depends(get_db)) -> dict:
+    """Plan every question's logic again with the latest rules, then rebuild the XML.
+
+    Args:
+        project_id: Project id.
+        request: Current request.
+        db: Session.
+
+    Returns:
+        The new to-do list, open counts before and after, and a summary.
+    """
+    from app.services.programmer_todos import replan_all
+
+    ProjectRepository(db).get(project_id)
+    return await replan_all(db, request.app.state.storage, request.app.state.settings, project_id)
+
+
 @router.post("/projects/{project_id}/decipher/compare")
 def compare_xml_route(project_id: str, body: ReferenceXml, db: Session = Depends(get_db)) -> dict:
     """Compare the generated XML with an edited or reference XML, question by question.

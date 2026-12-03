@@ -56,6 +56,8 @@ A marker with `when: null` counts everyone (a Decipher `plus` marker). A cell li
 - `programming.pipes[].option`: pipe the text typed into that option's specify box. `{"placeholder":"[OTHER BRAND]","source":"Q3","option":98}`; `"source":"Q3r98oe"` is read the same way.
 - `programming.open_optional`: codes whose specify box may be left empty.
 - `programming.open_labels`: `[{"code":98,"source":"Q2","source_code":98}]` shows code 98 with the text typed at Q2 code 98.
+- `programming.text_variants` (`[{"when":<expr>,"text":"..."}]`), `programming.option_texts` (`[{"code":1,"when":<expr>,"label":"..."}]`) and `programming.first_options` (`[{"code":1,"when":<expr>}]`): wording, and the first answer, by condition.
+- `derived_variables[].assign` (`least_fill` or `random`) with optional `assign_when`, and `values[].terminate_immediately`.
 - `derived_variables[].link_variable` and `values[].link_values`: a variable read from the survey link, such as the market: `{"id":"HV_COUNTRY","link_variable":"country","values":[{"code":1,"label":"Japan","link_values":["JP"],"when":null}]}`.
 
 ### `decipher_survey` content additions

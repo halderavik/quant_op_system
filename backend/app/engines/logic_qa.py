@@ -346,7 +346,7 @@ def _would_screen_out(
             if derived is not None:
                 known[variable.id] = derived
     fires, _ = _screens_out(questions[qid], known, questions)
-    return fires or _derived_terminate(document, qid, known)
+    return fires or _derived_terminate(document, qid, known)[0]
 
 
 def _value(spec: Spec, answer: Any) -> Any:
@@ -544,7 +544,9 @@ def _check(
         known[question.id] = run.answers.get(question.id)
         if question.id not in skipped:
             fires, immediately = _screens_out(question, known, questions)
-            fires = fires or _derived_terminate(document, question.id, run.answers)
+            derived_fires, derived_now = _derived_terminate(document, question.id, run.answers)
+            if derived_fires and not fires:
+                fires, immediately = True, derived_now
             deferred = (
                 fires
                 and after is not None
@@ -571,16 +573,19 @@ def _terminated_early(
     return _found(where, "xml_terminates", run, known) if where is not None else None
 
 
-def _derived_terminate(document: Questionnaire, after: str, answers: dict[str, Any]) -> bool:
-    """A derived group computed after this question is one the file marks TERMINATE."""
+def _derived_terminate(
+    document: Questionnaire, after: str, answers: dict[str, Any]
+) -> tuple[bool, bool]:
+    """Whether a derived group computed after this question screens out, and whether at once."""
     for variable in document.derived_variables:
         if variable.after != after or variable.id not in answers:
             continue
         value = answers[variable.id]
         codes = {str(code) for code in (value if isinstance(value, list) else [value])}
-        if any(item.terminate and str(item.code) in codes for item in variable.values):
-            return True
-    return False
+        hits = [item for item in variable.values if item.terminate and str(item.code) in codes]
+        if hits:
+            return True, any(item.terminate_immediately for item in hits)
+    return False, False
 
 
 def _screens_out(

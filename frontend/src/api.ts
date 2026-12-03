@@ -896,6 +896,10 @@ export async function fixTodos(projectId: string, ids: string[]): Promise<TodoLi
   );
 }
 
+export async function replanTodos(projectId: string): Promise<TodoList> {
+  return parse(await fetch(`/api/projects/${projectId}/decipher/replan`, { method: "POST" }));
+}
+
 export type XmlCheck = { area: string; check: string; passed: boolean; detail: string; item: string };
 
 export type XmlCompareRow = {

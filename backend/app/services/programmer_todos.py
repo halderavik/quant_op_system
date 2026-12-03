@@ -366,6 +366,114 @@ def _latest(db: Session, project_id: str) -> Questionnaire:
     return Questionnaire.model_validate(current.content)
 
 
+async def replan_all(
+    db: Session,
+    storage: Storage,
+    settings: Settings,
+    project_id: str,
+) -> dict[str, Any]:
+    """Plan every question's logic again with the latest planner, reviewer and learned rules.
+
+    For a questionnaire planned before the planner improved. To-dos marked done stay done
+    (the same text is not opened again), and changes asked for with Fix with AI stay
+    instructions. Logic changed with Edit logic is planned again from the notes.
+
+    Args:
+        db: Session.
+        storage: Storage service.
+        settings: Server settings.
+        project_id: Project id.
+
+    Returns:
+        The new to-do list, open counts before and after, and a summary.
+
+    Raises:
+        AppError: No model is set up, or there is no questionnaire.
+    """
+    from app.learning.lessons import active_lessons
+    from app.services.choice_designs import designs_for
+    from app.services.program_review import build_reviewed_program
+
+    if not settings.llm_configured:
+        raise AppError(
+            "No AI model is set up, so the logic cannot be planned again.",
+            "llm_not_configured",
+            400,
+        )
+    document = _latest(db, project_id)
+    before = sum(not row["done"] for row in todo_rows(document))
+    lessons = active_lessons(db)
+    designs = designs_for(db, project_id)
+    # Reason: SQLite keeps its lock until commit, and planning takes minutes.
+    db.commit()
+    planned, _program, _fixed = await build_reviewed_program(
+        settings,
+        document,
+        session_id=f"replan-{uuid.uuid4().hex[:8]}",
+        on_stage=lambda _message: None,
+        lessons=lessons,
+        designs=designs,
+    )
+    planned = _keep_done(planned, document)
+    after = sum(not row["done"] for row in todo_rows(planned))
+    summary = (
+        f"Planned the logic again with the latest rules: {before} open to-do"
+        f"{'s' if before != 1 else ''} before, {after} now. The XML is rebuilt; nothing is uploaded."
+    )
+    result = _save_and_rebuild(db, storage, settings, project_id, planned, summary)
+    return {**result, "before": before, "after": after}
+
+
+def _keep_done(planned: Questionnaire, earlier: Questionnaire) -> Questionnaire:
+    """Carry over to-dos marked done, and drop the same text from the open list."""
+    done_by_question = {
+        question.id: list(question.programming.done_todos)
+        for question in earlier.questions
+        if question.programming and question.programming.done_todos
+    }
+    questions = []
+    for question in planned.questions:
+        done = done_by_question.get(question.id, [])
+        spec = question.programming
+        if spec is not None and done:
+            spec = spec.model_copy(
+                update={
+                    "done_todos": list(dict.fromkeys([*spec.done_todos, *done])),
+                    "unresolved": [text for text in spec.unresolved if text not in done],
+                }
+            )
+            question = question.model_copy(update={"programming": spec})
+        questions.append(question)
+    done_by_variable = {v.id: v.done_todos for v in earlier.derived_variables if v.done_todos}
+    derived = [
+        variable.model_copy(
+            update={
+                "done_todos": list(
+                    dict.fromkeys([*variable.done_todos, *done_by_variable[variable.id]])
+                ),
+                "unresolved": [
+                    t for t in variable.unresolved if t not in done_by_variable[variable.id]
+                ],
+            }
+        )
+        if variable.id in done_by_variable
+        else variable
+        for variable in planned.derived_variables
+    ]
+    quotas = planned.quotas
+    if quotas is not None and earlier.quotas is not None and earlier.quotas.done_todos:
+        done = earlier.quotas.done_todos
+        quotas = quotas.model_copy(
+            update={
+                "done_todos": list(dict.fromkeys([*quotas.done_todos, *done])),
+                "unresolved": [text for text in quotas.unresolved if text not in done],
+            }
+        )
+    return planned.model_copy(
+        update={"questions": questions, "derived_variables": derived, "quotas": quotas}
+    )
+
+
 def _save_and_rebuild(
     db: Session,
     storage: Storage,
@@ -392,4 +500,4 @@ def _save_and_rebuild(
     return {**list_todos(db, project_id), "summary": summary, "artifact_id": artifact_id}
 
 
-__all__ = ["fix_todos", "list_todos", "mark_todos", "todo_id", "todo_rows"]
+__all__ = ["fix_todos", "list_todos", "mark_todos", "replan_all", "todo_id", "todo_rows"]

@@ -9,7 +9,7 @@ from app.engines.decipher_questions import emit_loop, emit_question, loop_plan
 from app.engines.decipher_quota import QuotaBuild, build_quotas
 from app.engines.flow import reference_table, validate_questionnaire
 from app.schemas.choice import ChoiceDesign
-from app.schemas.decipher import CoverageItem, DecipherProgram, Punch
+from app.schemas.decipher import CoverageItem, DecipherProgram, Punch, QuotaCall, QuotaSheet
 from app.schemas.questionnaire import DerivedVariable, Module, Questionnaire
 
 _COND_REF = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:r\d+|c\d+|ival|val|any|count)\b")
@@ -278,9 +278,31 @@ def _build(
             )
     if not build.needs_group_rows:
         survey.remove(library)
+    quotas = _with_assignments(quotas, build)
     ET.indent(survey, space="  ")
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(survey, encoding="unicode")
     return xml, items, [*build.warnings, *quotas.warnings], build.issues, quotas
+
+
+def _with_assignments(quotas: QuotaBuild, build: SurveyBuild) -> QuotaBuild:
+    """Add the least-fill sheets to quota.xls: their markers to ``defines``, each on its own sheet."""
+    if not build.assignments:
+        return quotas
+    sheets = list(quotas.sheets)
+    if not sheets or sheets[0].name != "defines":
+        sheets.insert(0, QuotaSheet(name="defines", rows=[]))
+    defines = sheets[0].model_copy(update={"rows": list(sheets[0].rows)})
+    calls = list(quotas.calls)
+    for sheet, markers, table in build.assignments:
+        defines.rows.extend(markers)
+        sheets.append(QuotaSheet(name=sheet, rows=table))
+        calls.append(
+            QuotaCall(
+                sheet=sheet, label=f"quota_{sheet}", after=None, tables=[str(table[0][0])[4:]]
+            )
+        )
+    sheets[0] = defines
+    return QuotaBuild(sheets=sheets, calls=calls, warnings=quotas.warnings)
 
 
 def _survey_element(attributes: dict[str, str]) -> ET.Element:
@@ -300,6 +322,15 @@ def group_rows(question, grouped_rows):
                 first_item_index += 1
                 shuffle_order.insert(first_item_index, shuffle_order.pop(index))
     question.rows.order = shuffle_order
+
+
+def first_row(question, label):
+    order = [row.index for row in question.rows.order]
+    wanted = [row.index for row in question.rows if row.label == label]
+    if wanted and wanted[0] in order:
+        order.remove(wanted[0])
+        order.insert(0, wanted[0])
+        question.rows.order = order
 """
 
 
@@ -338,9 +369,12 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
             keyword = "if" if not lines else "elif"
             lines.append(f"{keyword} {condition}:\n    {name}.val = {name}.{row}.index")
     parent.append(ET.Comment(f" {variable.id}: {_comment(variable.definition)} "))
-    # Reason: read from the link at the start, the exec must sit inside its own hidden
-    # question; Decipher rejects a reference to a question it has not reached yet.
-    inside = bool(variable.link_variable)
+    if variable.assign and not variable.multiple and not lines:
+        lines = _assignment(parent, variable, name, rows, build)
+    # Reason: read from the link at the start, or chosen by the quota system, the exec
+    # must sit inside its own hidden question; Decipher rejects a reference to a question
+    # it has not reached yet.
+    inside = bool(variable.link_variable or (variable.assign and lines))
     if lines and not inside:
         add_element(parent, "exec", "\n".join(lines))
     elif not lines:
@@ -378,6 +412,7 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
                 f"Term_{name}_{row}",
                 f"{name}.{row}",
                 f"{variable.id}: TERMINATE - {value.label}",
+                immediately=True if value.terminate_immediately else None,
             )
     if inside:
         # Reason: questions on the same page cannot read it until the page is submitted.
@@ -393,6 +428,58 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
         warnings=list(variable.unresolved),
         punches=punches,
     )
+
+
+def _assignment(
+    parent: ET.Element,
+    variable: DerivedVariable,
+    name: str,
+    rows: dict[str, str],
+    build: SurveyBuild,
+) -> list[str]:
+    """Code that gives each respondent one value: the least-filled one, or one at random.
+
+    Least fill uses Decipher's quota system: one unlimited cell per value on its own quota
+    sheet, so Decipher gives each respondent the value with the fewest completes so far,
+    and the hidden question reads which marker was set.
+
+    Returns:
+        The exec lines; the quota call is appended to ``parent`` first.
+    """
+    condition = (
+        translate(
+            variable.assign_when,
+            build.questions,
+            build.labels,
+            build.rows,
+            build.cols,
+            build.issues,
+        )
+        if variable.assign_when is not None
+        else None
+    )
+    if variable.assign == "random":
+        line = f"{name}.val = random.choice({name}.rows).index"
+        return [f"if {condition}:\n    {line}" if condition else line]
+    sheet = f"Assign_{name}"[:31]
+    markers = [(value, f"{name}_{value.code}"[:40]) for value in variable.values]
+    build.assignments.append(
+        (
+            sheet,
+            [[marker, "plus", value.label] for value, marker in markers],
+            [[f"# = {variable.label or variable.id}"], *[[marker, "inf"] for _, marker in markers]],
+        )
+    )
+    add_element(
+        parent, "quota", label=safe_label(f"quota_{sheet}", build.used), sheet=sheet, cond=condition
+    )
+    lines = []
+    for value, marker in markers:
+        keyword = "if" if not lines else "elif"
+        lines.append(
+            f"{keyword} hasMarker({marker!r}):\n    {name}.val = {name}.{rows[str(value.code)]}.index"
+        )
+    return lines
 
 
 def _emit_computed(

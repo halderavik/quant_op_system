@@ -783,7 +783,7 @@ Open **Demo – Wave 2** (built the day before), then **Study tools**.
 - **What happens to the to-dos?** They're on the survey's To-dos tab. **Fix with AI** plans that question again and has the reviewer check the result; **Mark done** is for what a programmer handled in Decipher. A to-do someone asks the AI to fix counts as an instruction from then on, so the reviewer doesn't flag the fix as going beyond the questionnaire.
 - **Can it run trackers and multi-country studies?** Yes. A new wave starts with the previous wave's questionnaire, logic, tab spec, weighting and report plan, and lists what changed. Trend tables test each wave against the one before. Each language is translated, reviewed, signed off, and built as its own survey XML. One Decipher survey holding several languages isn't generated yet.
 - **How is the segmentation chosen?** Each solution is scored on separation, stability on a different 80% of the sample, and the smallest segment's size. The recommendation is the best-separated one with every segment at least 5% and stability of at least 0.6. The researcher can pick another.
-- **What's next?** One Decipher survey holding several languages, least-fill assignment, then MaxDiff and conjoint scoring.
+- **What's next?** One Decipher survey holding several languages, then MaxDiff and conjoint scoring.
 
 ---
 
@@ -829,7 +829,7 @@ Each item below says why it isn't in the demo, what to show instead, and a line 
   - on 25 November 2026 a third set of 10 matched at 89.2% on average (84.4% to 94.0%). At first only 4 of the 10 could be imported at all; the importer now reads their layouts;
   - across the first and newest sets, the to-dos left for a programmer fell from 880 to 670 as loops, autopunches and text checks were added.
 - **What it doesn't do yet:**
-  - least-fill assignment, quota minimums and sample-source logic are left for the programmer;
+  - quota minimums and sample-source logic are left for the programmer;
   - loops are programmed, but the Logic test doesn't simulate the questions inside them;
   - hand-programmed surveys also add hidden helper variables that aren't in the questionnaire, and word some answer lists differently. These count against the score even when the survey works;
   - most of what's left is the programmer departing from the Word file: recoding "Other" to 98 and "None" to 99, fixing a typo in a condition, adding a shuffle the file doesn't ask for, or working from a newer version of the file. Following the file is right there, so it's not a target to chase.

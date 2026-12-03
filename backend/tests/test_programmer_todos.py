@@ -189,3 +189,38 @@ def test_raw_element_keeps_comments_and_strips_indent() -> None:
 def test_todo_ids_are_stable() -> None:
     assert programmer_todos.todo_id("S1", "x") == programmer_todos.todo_id("S1", "x")
     assert programmer_todos.todo_id("S1", "x") != programmer_todos.todo_id("S2", "x")
+
+
+def test_plan_again_replans_everything_and_keeps_done_todos(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.config import Settings
+    from app.services import program_review
+
+    project_id = _setup(client)
+    listed = client.get(f"/api/projects/{project_id}/decipher/todos").json()
+    quota = next(row for row in listed["todos"] if row["text"].startswith("Quota"))
+    client.post(f"/api/projects/{project_id}/decipher/todos/mark", json={"ids": [quota["id"]]})
+
+    async def fake_build(settings, document, **kwargs):
+        # The new plan clears one to-do and, like the old one, lists the quota note again.
+        questions = []
+        for question in document.questions:
+            spec = question.programming.model_copy(
+                update={"unresolved": ["Quota: 50 per cell."] if question.id == "S1" else []}
+            )
+            questions.append(question.model_copy(update={"programming": spec}))
+        return document.model_copy(update={"questions": questions}), None, 0
+
+    monkeypatch.setattr(Settings, "llm_configured", property(lambda self: True))
+    monkeypatch.setattr(program_review, "build_reviewed_program", fake_build)
+    replanned = client.post(f"/api/projects/{project_id}/decipher/replan")
+
+    assert replanned.status_code == 200, replanned.text
+    body = replanned.json()
+    assert body["before"] == 2 and body["after"] == 0
+    assert body["open"] == 0 and body["done"] == 1
+    assert body["summary"].startswith(
+        "Planned the logic again with the latest rules: 2 open to-dos before, 0 now."
+    )
+    assert "Quota: 50 per cell" not in _latest_xml(client, project_id)

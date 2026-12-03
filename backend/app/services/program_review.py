@@ -282,6 +282,11 @@ def question_snippets(xml: str) -> dict[str, str]:
                 elif follower.tag != "suspend":
                     break
             snippets[label] = "".join(parts)[:_SNIPPET_CHARS]
+            # Reason: a question asked once per item is labelled Q6_[loopvar: label] inside its
+            # loop; the reviewer looks it up as Q6, and must not report it as missing.
+            looped = re.sub(r"_\[loopvar: \w+\]$", "", label)
+            if looped != label:
+                snippets.setdefault(looped, snippets[label])
     return snippets
 
 

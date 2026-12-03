@@ -862,7 +862,7 @@ PART8 = chapter(
             "<b>Edits make versions.</b> Saving makes a new version, and outputs built on the old one are marked Stale.",
             "<b>Plain words or question numbers.</b> Requests can name questions by meaning (\"likelihood to recommend\") or by number (Q18). If it's unclear which you mean, it asks.",
             "<b>Your data stays protected.</b> Models see the questionnaire, variable labels and aggregated results, not respondent rows.",
-            "<b>What isn't built:</b> scoring MaxDiff and conjoint data is refused rather than approximated (designing and programming them is built), and least-fill assignment and quota minimums are left as programmer to-dos.",
+            "<b>What isn't built:</b> scoring MaxDiff and conjoint data is refused rather than approximated (designing and programming them is built), and quota minimums with no cap are left as programmer to-dos.",
         ]
     ),
 ]

@@ -98,11 +98,12 @@ IDs are stable for implementation, test cases, and issue tracking.
 
 ### 4.2a Survey programming (Forsta Decipher)
 - **FR-029a** Program quotas written in the sample or quota notes: an overall total, simple and nested tables, counts or percentages, and monitored cells with no limit. Write them to Decipher's `quota.xls` and check each table after the last answer it uses, and never before the end of the screener. Upload `quota.xls` with the survey in the same approved upload.
-- **FR-029b** Warn when a quota table leaves answers that would be screened out at the quota check, or when its limits add up to less than the total; report completes that fit no cell in the logic test. Keep anything that cannot be programmed (minimums without a cap, least-fill assignment, quotas on sample variables) as a quota to-do.
+- **FR-029b** Warn when a quota table leaves answers that would be screened out at the quota check, or when its limits add up to less than the total; report completes that fit no cell in the logic test. Keep anything that cannot be programmed (minimums without a cap, quotas on sample variables) as a quota to-do.
 - **FR-029c** Let the researcher edit quota limits in the survey panel. Saving rebuilds the XML and quota.xls without uploading; applying sets the limits on the Decipher survey, live surveys included, only after a click.
 - **FR-029d** Follow the programmed quota plan when generating synthetic respondents, and use its total as the default sample size.
 - **FR-029e** Design and program MaxDiff and choice-based conjoint exercises: generate a balanced design or accept an uploaded `.xlsx` design in the documented layout (with downloadable examples and row-level error messages), and program it as a Decipher loop over the design with a random version per respondent. Analysis of MaxDiff and conjoint data stays out of scope (FR-064).
 - **FR-029f** Read the respondent's market from the survey link when parts of the survey are per market, so market-only questions and options program; pipe and label with text typed into Other (specify) boxes, and allow optional specify boxes.
+- **FR-029h** Program least-fill and random assignment of a derived value (least fill through Decipher's quota system), wording and first answers that change by market, and immediate terminates on derived groups.
 - **FR-029g** Keep programmer to-dos to real gaps: no to-dos for bases that only mean "passed the screener", for notes that say what not to do, or for Decipher defaults and analysis-only notes.
 
 ### 4.3 Tab specification agent

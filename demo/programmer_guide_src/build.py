@@ -661,8 +661,8 @@ story += [
         [
             [
                 "Quotas",
-                "Programmed into quota.xls from the quota notes; limits can be edited and applied. Minimums with "
-                "no cap and least-fill assignment become to-dos.",
+                "Programmed into quota.xls from the quota notes, and least-fill assignment through it; limits "
+                "can be edited and applied. Minimums with no cap become to-dos.",
                 "Check the quota sheets on the Overview tab before upload.",
             ],
             [
@@ -906,12 +906,12 @@ story += [
             ["A MaxDiff or conjoint design to replace", "Designs tab: Generate again, or Upload design (.xlsx) in the example layout"],
             ["Respondents routed the wrong way", "Logic test: open the problem, fix the question it names, run again"],
             ["Decipher rejects the upload", "Read the error shown; fix the logic or XML and upload again"],
-            ["You want to check your final XML", "Compare XML"],
+            ["Planned before an improvement", "To-dos tab: Plan again"],
             ["A learned rule keeps making the same mistake", "Learned rules: switch it off"],
         ],
         [0.45, 0.55],
     ),
-    Spacer(1, 12),
+    Spacer(1, 4),
     Paragraph("Where to find each tool", h2),
     grid(
         ["Tool", "Where"],

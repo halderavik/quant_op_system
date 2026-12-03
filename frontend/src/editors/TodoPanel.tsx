@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, RotateCcw, Sparkles } from "lucide-react";
-import { fixTodos, listTodos, markTodos, type ProgrammerTodo, type TodoList } from "../api";
+import { fixTodos, listTodos, markTodos, replanTodos, type ProgrammerTodo, type TodoList } from "../api";
 import { Badge, Button, cn } from "../ui";
 
 type View = "open" | "done";
@@ -22,7 +22,7 @@ export function TodoPanel({
   const [view, setView] = useState<View>("open");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<"" | "fix" | "mark">("");
+  const [busy, setBusy] = useState<"" | "fix" | "mark" | "replan">("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -58,13 +58,24 @@ export function TodoPanel({
   const picked = shown.filter((todo) => selected.has(todo.id));
   const fixable = picked.filter((todo) => todo.fixable);
 
-  async function run(kind: "fix" | "mark", ids: string[], done = true) {
-    if (!ids.length) return;
+  async function run(kind: "fix" | "mark" | "replan", ids: string[], done = true) {
+    if (!ids.length && kind !== "replan") return;
     setBusy(kind);
     setError("");
-    setMessage(kind === "fix" ? "Fixing with AI, then checking the result. This can take a few minutes." : "");
+    setMessage(
+      kind === "fix"
+        ? "Fixing with AI, then checking the result. This can take a few minutes."
+        : kind === "replan"
+          ? "Planning every question again with the latest rules, then reviewing the XML. This can take 10 minutes or more."
+          : "",
+    );
     try {
-      const next = kind === "fix" ? await fixTodos(projectId, ids) : await markTodos(projectId, ids, done);
+      const next =
+        kind === "fix"
+          ? await fixTodos(projectId, ids)
+          : kind === "replan"
+            ? await replanTodos(projectId)
+            : await markTodos(projectId, ids, done);
       setList(next);
       onCount?.(next.open);
       setSelected(new Set());
@@ -98,6 +109,27 @@ export function TodoPanel({
         has the reviewer check it; <strong>Mark done</strong> is for what you handled in Decipher or don't need.
         Each change rebuilds the XML. Nothing is uploaded.
       </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2">
+        <p className="text-xs text-ink-2">
+          Planned before the latest improvements? <strong>Plan again</strong> re-plans every question with the latest rules.
+          To-dos marked done stay done; logic changed with Edit logic is planned again from the notes.
+        </p>
+        <button
+          className="rounded border border-line-strong bg-surface px-3 py-1.5 text-xs disabled:opacity-50"
+          disabled={busy !== ""}
+          onClick={() => {
+            if (
+              window.confirm(
+                "Plan every question's logic again with the latest rules? Logic changed with Edit logic is planned again from the notes. The XML is rebuilt; nothing is uploaded.",
+              )
+            )
+              void run("replan", []);
+          }}
+          type="button"
+        >
+          {busy === "replan" ? "Planning…" : "Plan again"}
+        </button>
+      </div>
       {list.xml_stale && (
         <p className="rounded-md border border-warn-line bg-warn-soft px-3 py-2 text-warn" role="status">
           The questionnaire changed after this XML was built. Program it again to bring the XML up to date.

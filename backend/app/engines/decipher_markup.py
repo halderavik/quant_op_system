@@ -47,6 +47,8 @@ class SurveyBuild:
     needs_group_rows: bool = False
     # MaxDiff and conjoint designs by question id.
     designs: dict = field(default_factory=dict)
+    # Least-fill assignments: (sheet, defines rows, table rows) for quota.xls.
+    assignments: list = field(default_factory=list)
 
 
 def spec_of(question: Question) -> ProgrammingSpec:
@@ -170,6 +172,19 @@ def _question_element(
         if lines:
             build.needs_group_rows = True
             add_element(node, "exec", "\n".join(lines))
+    if spec.first_options:
+        lines = []
+        for item in spec.first_options:
+            row = build.rows.get(question.id, {}).get(str(item.code))
+            if row is None:
+                continue
+            condition = translate(
+                item.when, build.questions, build.labels, build.rows, build.cols, build.issues
+            )
+            lines.append(f"if {condition}:\n    first_row({build.labels[question.id]}, {row!r})")
+        if lines:
+            build.needs_group_rows = True
+            add_element(node, "exec", "\n".join(lines))
     return node
 
 
@@ -182,7 +197,9 @@ def _titles(node: ET.Element, question: Question, build: "SurveyBuild | None" = 
         build: Shared build state, for piping.
     """
     text, instruction = split_instruction(question.text, question.instruction)
-    title = add_element(node, "title", _piped(text, question, build))
+    title = add_element(
+        node, "title", _variant_title(_piped(text, question, build), question, build)
+    )
     for image in spec_of(question).images:
         name = image_file(image)
         ET.SubElement(title, "br")
@@ -191,6 +208,37 @@ def _titles(node: ET.Element, question: Question, build: "SurveyBuild | None" = 
             _warn(build, f"{question.id}: upload {name} to the survey's static files ({image})")
     if instruction:
         add_element(node, "comment", _piped(instruction, question, build))
+
+
+def _variant_title(text: str, question: Question, build: "SurveyBuild | None") -> str:
+    """The wording, or another market's wording when its condition holds.
+
+    The choice is made in the survey with ``${...}``. Wording that already pipes an
+    answer keeps one version, with a warning, because a pipe cannot sit inside the choice.
+    """
+    variants = spec_of(question).text_variants
+    if build is None or not variants:
+        return text
+    if "${" in text or any("[" in variant.text and "]" in variant.text for variant in variants):
+        _warn(
+            build,
+            f"{question.id}: wording that changes by market is kept as one version, because it also pipes an answer.",
+        )
+        return text
+    return _choose_text(text, [(variant.when, variant.text) for variant in variants], build)
+
+
+def _choose_text(default: str, choices: list, build: "SurveyBuild") -> str:
+    """``${"A" if cond1 else "B" if cond2 else "default"}``: the first text whose condition holds."""
+    import json
+
+    parts = []
+    for when, text in choices:
+        condition = translate(
+            when, build.questions, build.labels, build.rows, build.cols, build.issues
+        )
+        parts.append(f"{json.dumps(text)} if ({condition}) else ")
+    return "${" + "".join(parts) + json.dumps(default) + "}"
 
 
 # "(Please select one.)", "Select all that apply.", "Please type your answer below."
@@ -251,6 +299,19 @@ def _piped(text: str, question: Question, build: "SurveyBuild | None") -> str:
                 expression = _pipe_expression(pipe.source, build)
             text = text.replace(pipe.placeholder, expression)
     return text
+
+
+def _row_text(option: Option, question: Question, build: "SurveyBuild | None") -> str:
+    """An answer's text: typed specify text, another market's wording, or the label."""
+    labelled = _open_label(option, question, build)
+    if build is None or labelled != option.label:
+        return labelled
+    choices = [
+        (item.when, item.label)
+        for item in spec_of(question).option_texts
+        if str(item.code) == str(option.code)
+    ]
+    return _choose_text(option.label, choices, build) if choices else option.label
 
 
 def _open_label(option: Option, question: Question, build: "SurveyBuild | None") -> str:
@@ -481,7 +542,7 @@ def _option_rows(
         reordered = "rows" in (node.get("shuffle") or "") or bool(node.get("sortRows"))
         if reordered and (option.anchor or option.open_text or _exclusive(option, question)):
             attrs["randomize"] = "0"
-        add_element(node, "row", _open_label(option, question, build), label=row_label, **attrs)
+        add_element(node, "row", _row_text(option, question, build), label=row_label, **attrs)
         punches.append(Punch(code=str(option.code), label=option.label, row_label=row_label))
     return punches
 

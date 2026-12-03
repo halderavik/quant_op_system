@@ -450,7 +450,7 @@ story += [
     Paragraph("Today's limits and what's next", h2),
     *bullets(
         [
-            "Least-fill assignment, quota minimums with no cap, and other sample-source logic are left for the programmer as to-dos. Quota limits change in Decipher only when a person applies them.",
+            "Quota minimums with no cap and other sample-source logic are left for the programmer as to-dos. Quota limits change in Decipher only when a person applies them.",
             "Each language is built as its own survey XML; one Decipher survey holding several languages isn't generated yet.",
             "The Logic test simulates the XML locally rather than driving Decipher's own test link, and doesn't check select-all grids or the questions inside loops.",
             "Advanced analyses, including segmentation, run unweighted. Tables, tab books and the deck are weighted.",
