@@ -133,7 +133,10 @@ There are two sources:
 
 - **Survey programming lessons** (the original layer). When someone fixes the routing,
   display logic or extraction of a programmed survey, the difference is turned into a
-  lesson for the programming planner.
+  lesson for the programming planner. A reason given with a thumbs up or down on the
+  **Decipher survey** becomes a programming lesson too, not an agent rule. Because it is
+  about the whole survey rather than one question, it is offered with every batch of
+  questions the planner works on.
 - **Agent rules** (all other agents). When a person edits an agent's draft, or asks for
   it to be redone, the **rule writer** reads the change and writes zero or more short
   rules: *"When X, do Y."* A rating with a reason counts too: both thumbs ask why, and a

@@ -639,7 +639,10 @@ turned into corrections:
   \item \textbf{Follow-ups that redo the same analysis} (Section~\ref{sec:followups}).
   \item \textbf{Ratings with a reason.} A thumbs-down reason is shown to the writer as
     what to change; a thumbs-up reason as what to keep doing. A rating without a reason
-    teaches nothing.
+    teaches nothing. A reason given on the Decipher survey goes to the programming
+    lesson writer instead (\code{lessons.learn\_from\_ratings}), and the lesson it
+    writes scores an extra $0.5$ in the lesson ranking, so it is offered with every
+    batch of questions.
 \end{itemize}
 \paragraph{Reading the backlog.} Pending events are selected in the database by
 \code{distilled\_at IS NULL} and kind, served by the composite index

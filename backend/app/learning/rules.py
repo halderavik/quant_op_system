@@ -36,7 +36,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.learning.bandits import HARM_MARGIN, prob_worse
-from app.learning.lessons import _STOP, _words, lessons_block, relevant_to_text, rule_key
+from app.learning.lessons import (
+    _STOP,
+    _words,
+    learn_from_ratings,
+    lessons_block,
+    relevant_to_text,
+    rule_key,
+)
 from app.learning.provenance import current_trace
 from app.learning.reward import flatten, followup_is_correction, project_episodes, same_value
 from app.models.tables import (
@@ -82,6 +89,8 @@ _RATING_KINDS = {
     "down": "rated not helpful (the words say what to change)",
     "up": "rated helpful (the words say what to keep doing)",
 }
+# Reason: ratings of these outputs teach programming lessons (lessons.py), not agent rules.
+_PROGRAMMING_RATED = {"decipher_survey"}
 MAX_RULES_PER_CALL = 8
 MAX_CORRECTIONS_PER_BATCH = 30
 MIN_OBSERVED = 5
@@ -157,6 +166,20 @@ def _correction(db: Session, event: LearningEvent) -> dict[str, Any] | None:
     """One event as a correction for the rule writer, or None when it teaches nothing."""
     payload = event.payload or {}
     stage = event.artifact_type
+    if stage in _PROGRAMMING_RATED:
+        words = (event.instruction or "").strip()[:600]
+        if event.kind == "feedback" and payload.get("rating") in _RATING_KINDS and words:
+            return {
+                "event_id": event.id,
+                "project_id": event.project_id,
+                "stage": stage,
+                "kind": _RATING_KINDS[payload["rating"]],
+                "rating": payload["rating"],
+                "words": words,
+                "study_types": [],
+                "changes": [],
+            }
+        return None
     if stage not in STAGES:
         return None
     base = {
@@ -391,8 +414,12 @@ async def distill_pending(
     *,
     session_id: str = "",
     writer: RuleWriter | None = None,
+    lesson_writer: Callable[[list[dict[str, Any]]], dict[int, str]] | None = None,
 ) -> int:
     """Write up pending corrections as rules. Never raises.
+
+    Reasons given with a rating of a programmed Decipher survey become programming
+    lessons (``lessons.learn_from_ratings``), which the survey planner reads.
 
     Args:
         db: Session. Committed before the model is called, to release the write lock.
@@ -400,6 +427,7 @@ async def distill_pending(
         project_id: One project, or all when None.
         session_id: Conversation SDK session id, if any.
         writer: The rule writer; tests pass a stand-in.
+        lesson_writer: The programming-lesson writer; tests pass a stand-in.
 
     Returns:
         How many rules were created or confirmed.
@@ -408,13 +436,21 @@ async def distill_pending(
         corrections, events = pending_corrections(db, project_id)
         if not events:
             return 0
-        if corrections and writer is None and not model_available(settings):
+        ratings = [item for item in corrections if item["stage"] in _PROGRAMMING_RATED]
+        corrections = [item for item in corrections if item["stage"] not in _PROGRAMMING_RATED]
+        needs_model = (corrections and writer is None) or (ratings and lesson_writer is None)
+        if needs_model and not model_available(settings):
             return 0  # Reason: keep them pending until a model can write them up.
         written: list[WrittenRule] = []
-        if corrections:
+        if corrections or ratings:
             db.commit()
+        if corrections:
             written = await (writer or _write_rules)(settings, corrections, session_id)
         count = 0
+        if ratings:
+            count += await learn_from_ratings(
+                db, settings, ratings, session_id, distill=lesson_writer
+            )
         for item in written:
             if 0 <= item.correction < len(corrections) and store_rule(
                 db, corrections[item.correction], item

@@ -138,6 +138,102 @@ def test_a_thumbs_up_with_a_reason_teaches_what_to_keep_doing(client) -> None:
     db.close()
 
 
+def test_a_reason_on_a_programmed_survey_becomes_a_programming_lesson(client) -> None:
+    """Rating the Decipher survey teaches the planner, not an agent rule; a bare rating teaches nothing."""
+    project = create_project(client)
+    ids = []
+    for name in ("Survey A", "Survey B", "Survey C"):
+        made = client.post(
+            f"/api/projects/{project['id']}/artifacts",
+            json={
+                "type": "decipher_survey",
+                "name": name,
+                "content": {"xml": "<survey/>"},
+                "created_by": "decipher_planner",
+            },
+        )
+        ids.append(_artifact_id(made))
+    reasons = {
+        "down": "Put the attention check halfway through, not at the end",
+        "up": "Grouping the brand grids on one page worked well",
+    }
+    client.post(
+        f"/api/artifacts/{ids[0]}/feedback", json={"rating": "down", "note": reasons["down"]}
+    )
+    client.post(f"/api/artifacts/{ids[1]}/feedback", json={"rating": "up", "note": reasons["up"]})
+    client.post(f"/api/artifacts/{ids[2]}/feedback", json={"rating": "up"})
+    db = _session(client)
+    corrections, events = pending_corrections(db, project["id"])
+    assert [(item["stage"], item["rating"], item["words"]) for item in corrections] == [
+        ("decipher_survey", "down", reasons["down"]),
+        ("decipher_survey", "up", reasons["up"]),
+    ]
+    seen: list[list[dict]] = []
+
+    async def no_agent_rules(settings, items, session_id):
+        raise AssertionError("survey ratings must not go to the agent rule writer")
+
+    def write_lessons(pairs):
+        seen.append(pairs)
+        return {
+            0: "Place the attention check near the middle of the survey.",
+            1: "Keep related brand grids together on one page.",
+        }
+
+    count = asyncio.run(
+        distill_pending(
+            db,
+            client.app.state.settings,
+            project["id"],
+            writer=no_agent_rules,
+            lesson_writer=write_lessons,
+        )
+    )
+    assert count == 2
+    assert [pair["field"] for pair in seen[0]] == [
+        "rated not helpful (the words say what to change)",
+        "rated helpful (the words say what to keep doing)",
+    ]
+    assert [pair["instruction"] for pair in seen[0]] == [reasons["down"], reasons["up"]]
+    lessons = db.query(ProgrammingLesson).order_by(ProgrammingLesson.rule).all()
+    assert [(lesson.stage, lesson.rule) for lesson in lessons] == [
+        ("programming", "Keep related brand grids together on one page."),
+        ("programming", "Place the attention check near the middle of the survey."),
+    ]
+    assert all(lesson.source_project_id == project["id"] for lesson in lessons)
+    assert db.query(LearnedRule).count() == 0
+    assert pending_corrections(db, project["id"]) == ([], [])
+    db.close()
+
+
+def test_survey_wide_lessons_reach_every_batch_of_questions() -> None:
+    """A lesson from a rating shares no words with a question, but still reaches the planner."""
+    from app.learning.lessons import RATING_FIELDS, relevant_to_text
+
+    lessons = [
+        {
+            "id": "a",
+            "rule_key": "a",
+            "rule": "Place the attention check near the middle of the survey.",
+            "example": "Put it halfway",
+            "field": RATING_FIELDS["down"],
+            "question_type": "",
+            "support": 1,
+        },
+        {
+            "id": "b",
+            "rule_key": "b",
+            "rule": "Rotate brand lists.",
+            "example": "Rotate",
+            "field": "randomize_options",
+            "question_type": "",
+            "support": 1,
+        },
+    ]
+    chosen = relevant_to_text(lessons, "How old are you? Under 18 terminate.")
+    assert [lesson["id"] for lesson in chosen] == ["a"]
+
+
 # ------------------------------------------------------------------ learning and scope
 
 
