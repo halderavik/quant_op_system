@@ -55,6 +55,20 @@ export async function createProject(name: string): Promise<Project> {
   }));
 }
 
+/** Rename a project; the server trims the name and rejects a blank one. */
+export async function renameProject(projectId: string, name: string): Promise<Project> {
+  return parse(await fetch(`/api/projects/${projectId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  }));
+}
+
+/** Delete a project with its outputs, files, chat and learning records. This cannot be undone. */
+export async function deleteProject(projectId: string): Promise<void> {
+  await parse(await fetch(`/api/projects/${projectId}?confirm=true`, { method: "DELETE" }));
+}
+
 export async function listMessages(conversationId: string): Promise<ChatMessage[]> {
   return parse(await fetch(`/api/conversations/${conversationId}/messages`));
 }

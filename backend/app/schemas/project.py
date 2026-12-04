@@ -1,9 +1,9 @@
 """Project, chat, and task API models."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 TaskStatus = Literal[
     "queued",
@@ -31,17 +31,21 @@ class StudyContext(BaseModel):
     live_quality: dict[str, Any] = Field(default_factory=dict)
 
 
+# Reason: a project name is trimmed, never blank, and fits the 200-character column.
+ProjectName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
 class ProjectCreate(BaseModel):
     """Payload for creating a project."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: ProjectName
     study_context: StudyContext = Field(default_factory=StudyContext)
 
 
 class ProjectUpdate(BaseModel):
-    """Partial project update."""
+    """Partial project update; ``name`` renames the project."""
 
-    name: str | None = None
+    name: ProjectName | None = None
     active_dataset_id: str | None = None
     default_weight_variable: str | None = None
     study_context: StudyContext | None = None

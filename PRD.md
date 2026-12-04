@@ -75,6 +75,7 @@ IDs are stable for implementation, test cases, and issue tracking.
 
 ### 4.1 Workspace and chat
 - **FR-001** Local app loads without login, supports multiple named projects and conversations.
+- **FR-001a** A project can be renamed in place from the header (trimmed, not blank, at most 200 characters) and deleted after a confirmation that names it and says it cannot be undone; deleting removes its chat, outputs and versions, files, datasets and learning records, then returns to the project list. Cross-project learned rules are kept.
 - **FR-002** Three-region layout: slim project/navigation sidebar, central chat, expandable resizable **right artifact panel**. Minimal typography and restrained neutral colors; light mode default.
 - **FR-003** Chat streams status/events and final response; stops/cancels a run; shows steps completed and validation status without exposing chain-of-thought.
 - **FR-004** All conversations and artifact links persist after restart; past chat is retrievable.

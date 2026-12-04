@@ -57,6 +57,8 @@ import { FieldPanel } from "./field/FieldPanel";
 import { WeightingPanel } from "./WeightingPanel";
 import { StudyToolsPanel } from "./study/StudyToolsPanel";
 import { ProjectPanel } from "./business/ProjectPanel";
+import { DeleteProjectDialog, ProjectTitle } from "./ProjectActions";
+import { withRenamed, withoutProject } from "./projects";
 import { QualityDashboard } from "./quality/QualityDashboard";
 import { ArtifactIcon, OutputsPanel } from "./OutputsPanel";
 import { TaskActivity } from "./TaskActivity";
@@ -120,6 +122,7 @@ export function App() {
   const [theme, setTheme] = useTheme();
   const [connectorsOpen, setConnectorsOpen] = useState(false);
   const [lessonsOpen, setLessonsOpen] = useState(false);
+  const [deleting, setDeleting] = useState<Project | null>(null);
   const [dashboard, setDashboard] = useState<{ survey?: string } | null>(null);
   const [connectors, setConnectors] = useState<Connector[]>([]);
   const [actions, setActions] = useState<ConnectorAction[]>([]);
@@ -218,6 +221,33 @@ export function App() {
     setDatasets([]);
     setRailOpen(false);
     show(null);
+  }
+
+  function onRenamed(renamed: Project) {
+    setProjects((current) => withRenamed(current, renamed));
+    setProject((current) => (current?.id === renamed.id ? { ...current, name: renamed.name } : current));
+    setNotice(`Renamed the project to “${renamed.name}”.`);
+  }
+
+  function onDeleted(projectId: string) {
+    setDeleting(null);
+    setProjects((current) => withoutProject(current, projectId));
+    if (projectRef.current === projectId) {
+      projectRef.current = null;
+      setProject(null);
+      setMessages([]);
+      setArtifacts([]);
+      setDataset(null);
+      setDatasets([]);
+      setActions([]);
+      setError("");
+      show(null);
+      // Reason: after a delete, go back to the project list.
+      if (window.matchMedia("(min-width: 1280px)").matches) setRailHidden(false);
+      else setRailOpen(true);
+    }
+    setNotice("Project deleted.");
+    refreshProjects().catch((reason: Error) => setError(reason.message));
   }
 
   async function onChooseDataset(datasetId: string) {
@@ -451,7 +481,11 @@ export function App() {
             <PanelLeft className="h-4 w-4" />
           </IconButton>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold">{project?.name ?? "No project selected"}</h2>
+            {project ? (
+              <ProjectTitle disabled={busy} onDelete={() => setDeleting(project)} onRenamed={onRenamed} project={project} />
+            ) : (
+              <h2 className="truncate text-sm font-semibold">No project selected</h2>
+            )}
             <p className="flex items-center gap-1 truncate text-xs text-muted">
               {project && datasets.length > 1 ? (
                 <>
@@ -995,6 +1029,7 @@ export function App() {
       )}
       {dashboard && <QualityDashboard initialSurvey={dashboard.survey} onClose={() => setDashboard(null)} />}
       {lessonsOpen && <LessonsDialog onClose={() => setLessonsOpen(false)} />}
+      {deleting && <DeleteProjectDialog onClose={() => setDeleting(null)} onDeleted={onDeleted} project={deleting} />}
       {connectorsOpen && (
         <ConnectorsDialog
           onChanged={setConnectors}
