@@ -462,16 +462,27 @@ sequenceDiagram
     R->>Q: Program this questionnaire in Decipher
     Q->>Q: Plan logic, build XML, review against the questionnaire, repair
     Q-->>R: XML, preview, logic panel, "Nothing has been sent yet"
+    opt Media added on the Media tab
+        R->>Q: Image, MP3 file, or video link for a question place
+        Q->>Q: Rebuild XML: img tags, players in CDATA
+    end
     R->>Q: Upload to Decipher (approval)
     Q->>D: Create a new test survey
     alt Decipher rejects the XML
         D-->>Q: Error
-        Q->>Q: Repair from the error, at most a few rounds
+        Q->>Q: Repair from the error with fixed rules, then with AI edits (at most two)
         Q->>D: Upload again
+    end
+    opt Still rejected
+        R->>Q: Fix with AI: note and files
+        Q->>Q: AI edits from the errors, note and files
+        Q->>D: Attached files, then survey.xml
     end
     D-->>Q: Survey path and links
     Note over Q,D: A live survey is never replaced. Uploaded XML always creates a new test survey.
 ```
+
+Media (`engines/decipher_media.py`, `services/survey_media.py`) are placed after the survey is built. Images are `<img>` tags; video, audio and YouTube or Vimeo frames are HTML in CDATA, because Decipher refuses those tags inside a title but plays them from CDATA. Files go to the static folder before survey.xml, and a file Decipher refuses is reported without an AI fix, since editing the XML cannot change it. The repair re-serialises the XML, so `restore_players` puts players back into CDATA afterwards.
 
 Some programming conventions are applied in code, not left to the planner:
 

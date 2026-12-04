@@ -103,7 +103,9 @@ IDs are stable for implementation, test cases, and issue tracking.
 - **FR-029d** Follow the programmed quota plan when generating synthetic respondents, and use its total as the default sample size.
 - **FR-029e** Design and program MaxDiff and choice-based conjoint exercises: generate a balanced design or accept an uploaded `.xlsx` design in the documented layout (with downloadable examples and row-level error messages), and program it as a Decipher loop over the design with a random version per respondent. Analysis of MaxDiff and conjoint data stays out of scope (FR-064).
 - **FR-029f** Read the respondent's market from the survey link when parts of the survey are per market, so market-only questions and options program; pipe and label with text typed into Other (specify) boxes, and allow optional specify boxes.
+- **FR-029i** When Decipher rejects the XML for an error the fixed repair rules do not cover, fix it with AI edits and upload again (at most two rounds); if it is still rejected, let the programmer add a note and files (shown to the AI, and optionally put in the survey folder) and fix with AI again.
 - **FR-029h** Program least-fill and random assignment of a derived value (least fill through Decipher's quota system), wording and first answers that change by market, and immediate terminates on derived groups.
+- **FR-029j** Let the researcher add images, audio and video to a question (its text, its instruction, or beside one answer or grid column, before or after the text) and program them so respondents see and play them: PNG, JPG, GIF and SVG images and MP3 audio go to the survey's static folder; video comes from a link (YouTube, Vimeo, or a hosted MP4 or WebM), because Decipher takes no video files.
 - **FR-029g** Keep programmer to-dos to real gaps: no to-dos for bases that only mean "passed the screener", for notes that say what not to do, or for Decipher defaults and analysis-only notes.
 
 ### 4.3 Tab specification agent

@@ -1,16 +1,24 @@
-import { toggleRow, type PreviewAnswer, type PreviewScreen } from "./surveyPreview";
+import { MediaShow } from "./MediaShow";
+import { mediaFor, toggleRow, type PreviewAnswer, type PreviewScreen } from "./surveyPreview";
 
 export function ScreenBody({
   screen,
   rows,
   answer,
   setAnswer,
+  mediaFiles = {},
 }: {
   screen: PreviewScreen;
   rows: PreviewScreen["rows"];
   answer: PreviewAnswer;
   setAnswer: (next: PreviewAnswer) => void;
+  mediaFiles?: Record<string, string>;
 }) {
+  const beside = [
+    ...screen.rows.map((row) => ({ text: row.text, items: mediaFor(screen, "row", row.label) })),
+    ...screen.cols.map((col) => ({ text: col.text, items: mediaFor(screen, "col", col.label) })),
+    ...screen.choices.map((choice) => ({ text: choice.text, items: mediaFor(screen, "choice", choice.label) })),
+  ].filter((entry) => entry.items.length > 0);
   if (screen.status === "terminated" || screen.status === "complete") {
     return (
       <div className="mt-3 space-y-2">
@@ -25,7 +33,13 @@ export function ScreenBody({
   return (
     <div className="mt-2">
       <h3 className="text-xl font-medium text-ink">{screen.title}</h3>
+      {mediaFor(screen, "title").map((item) => (
+        <MediaShow files={mediaFiles} item={item} key={`title-${item.filename}`} />
+      ))}
       {screen.comment && <p className="mt-2 text-sm text-ink-2">{screen.comment}</p>}
+      {mediaFor(screen, "comment").map((item) => (
+        <MediaShow files={mediaFiles} item={item} key={`comment-${item.filename}`} />
+      ))}
       {screen.check === "date" && <p className="mt-2 text-sm text-muted">YYYY-MM-DD</p>}
       {screen.check === "total100" && (
         <p className="mt-2 text-sm text-muted">These numbers need to total 100.</p>
@@ -38,6 +52,18 @@ export function ScreenBody({
       <div className="mt-4">
         <Fields answer={answer} rows={rows} screen={screen} setAnswer={setAnswer} />
       </div>
+      {beside.length > 0 && (
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Answer media">
+          {beside.map((entry) => (
+            <figure className="text-xs text-ink-2" key={entry.text}>
+              {entry.items.map((item) => (
+                <MediaShow className="max-h-32" files={mediaFiles} item={item} key={item.filename} />
+              ))}
+              <figcaption>{entry.text}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

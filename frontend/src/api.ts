@@ -264,7 +264,92 @@ export type PreviewSource = {
   warnings: string[];
   validation_status: string;
   issues: string[];
+  media_files?: MediaFile[];
 };
+
+export type MediaFile = { filename: string; file_id: string; kind: string };
+
+export type MediaPlace = "question" | "instruction" | "answer" | "column";
+
+export type MediaItem = {
+  id: string;
+  question_id: string;
+  file_id: string | null;
+  filename: string;
+  // A hosted file, or a YouTube or Vimeo page, instead of a file in the project.
+  url: string | null;
+  kind: "image" | "video" | "audio";
+  place: MediaPlace;
+  code: string | null;
+  position: "after" | "before";
+  alt: string;
+  width: number | null;
+};
+
+export type MediaQuestion = {
+  id: string;
+  text: string;
+  type: string;
+  answers: { code: string; label: string }[];
+  columns: { code: string; label: string }[];
+  media: MediaItem[];
+};
+
+export type MediaView = { questions: MediaQuestion[]; total: number; summary?: string; artifact_id?: string | null };
+
+export async function listMedia(projectId: string): Promise<MediaView> {
+  return parse(await fetch(`/api/projects/${projectId}/media`));
+}
+
+/** Attach an image, video or audio file to one place of a question. */
+export async function addMedia(
+  projectId: string,
+  fields: {
+    question_id: string;
+    place: MediaPlace;
+    code?: string | null;
+    position: "after" | "before";
+    alt: string;
+    width?: number | null;
+  },
+  file: File,
+): Promise<MediaView> {
+  const data = new FormData();
+  data.append("question_id", fields.question_id);
+  data.append("place", fields.place);
+  if (fields.code) data.append("code", fields.code);
+  data.append("position", fields.position);
+  data.append("alt", fields.alt);
+  if (fields.width) data.append("width", String(fields.width));
+  data.append("file", file);
+  return parse(await fetch(`/api/projects/${projectId}/media`, { method: "POST", body: data }));
+}
+
+/** Show hosted media (an MP4, YouTube or Vimeo video, an image or MP3) in one place of a question. */
+export async function addMediaLink(
+  projectId: string,
+  fields: {
+    question_id: string;
+    url: string;
+    place: MediaPlace;
+    code?: string | null;
+    position: "after" | "before";
+    alt: string;
+    width?: number | null;
+  },
+): Promise<MediaView> {
+  return parse(
+    await fetch(`/api/projects/${projectId}/media/link`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...fields, code: fields.code || null, width: fields.width || null }),
+    }),
+  );
+}
+
+export async function removeMedia(projectId: string, mediaId: string): Promise<MediaView> {
+  return parse(await fetch(`/api/projects/${projectId}/media/${mediaId}`, { method: "DELETE" }));
+}
 
 export async function previewSource(
   projectId: string,
@@ -713,6 +798,20 @@ export async function uploadDecipher(projectId: string): Promise<{
   launch: string;
 }> {
   return parse(await fetch(`/api/projects/${projectId}/decipher/upload`, { method: "POST" }));
+}
+
+/** Fix the rejected survey XML with AI, using a note and files, then upload again. */
+export async function aiFixDecipher(
+  projectId: string,
+  note: string,
+  files: File[],
+  sendFiles: boolean,
+): Promise<{ artifact_id: string; summary: string; launch: string }> {
+  const data = new FormData();
+  data.append("note", note);
+  data.append("send_files", sendFiles ? "true" : "false");
+  for (const file of files) data.append("files", file);
+  return parse(await fetch(`/api/projects/${projectId}/decipher/ai-fix`, { method: "POST", body: data }));
 }
 
 export type QualityPoint = {

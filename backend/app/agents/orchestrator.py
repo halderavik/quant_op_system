@@ -490,7 +490,13 @@ class Orchestrator:
                 from app.services.decipher_program import upload_prepared_survey
 
                 self._event(db, task, "running", {"message": "Uploading the survey to Decipher"})
-                return upload_prepared_survey(db, self.storage, task.project_id, self.settings)
+                from starlette.concurrency import run_in_threadpool
+
+                # Reason: in a worker thread a rejected upload's AI fix can use the server's
+                # event loop, where the model clients live.
+                return await run_in_threadpool(
+                    upload_prepared_survey, db, self.storage, task.project_id, self.settings
+                )
             fixed = await self._plan_program(db, task)
             self._event(db, task, "running", {"message": "Programming the Decipher survey"})
             outcome = program_decipher_survey(db, self.storage, task.project_id, self.settings)

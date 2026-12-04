@@ -1,5 +1,7 @@
 """Program the saved questionnaire as a Decipher survey artifact."""
 
+from dataclasses import dataclass, field
+
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -7,9 +9,10 @@ from app.engines.decipher import compile_decipher
 from app.engines.decipher_quota import quota_workbook
 from app.errors import AppError
 from app.repositories.records import ArtifactRepository
-from app.schemas.decipher import QuotaSheet
+from app.schemas.decipher import MediaFile, QuotaSheet
 from app.schemas.questionnaire import Questionnaire
-from app.services.decipher_launch import launcher_from_settings
+from app.services.decipher_ai_fix import Reference, ai_repair
+from app.services.decipher_launch import _uploaded_message, launcher_from_settings
 from app.services.storage import Storage
 from app.services.stored_files import _write_export
 
@@ -82,9 +85,17 @@ def program_decipher_survey(
         )
     quota_files = _quota_files(program.quota_sheets)
     if confirmed or not active.decipher_api_key.strip():
-        xml, launch_status, launch_message, survey_path, survey_url, fixes = _upload(
-            active, program.xml, document.title, stored_path, quota_files
+        sent = _upload(
+            active,
+            program.xml,
+            document.title,
+            stored_path,
+            quota_files,
+            static_files=_media_bytes(db, storage, project_id, program.media_files),
         )
+        xml, launch_status, launch_message = sent.xml, sent.status, sent.message
+        survey_path, survey_url, fixes = sent.survey_path, sent.survey_url, sent.fixes
+        launch_errors, ai_needs = sent.errors, sent.needs
     else:
         # Reason: an upload creates or replaces a real Decipher survey, so it waits for a click.
         xml, launch_status, survey_path, survey_url, fixes = (
@@ -94,6 +105,7 @@ def program_decipher_survey(
             None,
             [],
         )
+        launch_errors, ai_needs = [], []
         launch_message = upload_target(stored_path)
     file_id = _write_export(
         db,
@@ -130,6 +142,8 @@ def program_decipher_survey(
             "questionnaire_version": current.version,
             "launch": launch_status,
             "launch_message": launch_message,
+            "launch_errors": launch_errors,
+            "ai_needs": ai_needs,
             "survey_path": survey_path,
             "survey_url": survey_url,
         }
@@ -202,6 +216,25 @@ def _tracking_id(db: Session, project_id: str) -> str | None:
     return settings["survey_id"]
 
 
+def _media_bytes(
+    db: Session, storage: Storage, project_id: str, media: list[MediaFile]
+) -> dict[str, bytes]:
+    """Read each media file the survey shows, by its name in the static folder.
+
+    Raises:
+        AppError: A media file is missing from the project.
+    """
+    from app.repositories.records import FileRepository
+
+    files: dict[str, bytes] = {}
+    for item in media:
+        row = FileRepository(db).get(item.file_id)
+        if row.project_id != project_id:
+            raise AppError(f"{item.filename} belongs to another project.", "unsupported_file")
+        files[item.filename] = storage.read_bytes(project_id, row.storage_relpath)
+    return files
+
+
 def _quota_files(sheets: list[QuotaSheet]) -> dict[str, bytes]:
     """quota.xls for the upload, or nothing when the survey has no quotas."""
     return {"quota.xls": quota_workbook(sheets)} if sheets else {}
@@ -216,51 +249,123 @@ def _quota_summary(calls: list) -> str:
     return f"Quotas are programmed in quota.xls ({len(tables)} {noun}: {', '.join(tables)})."
 
 
+# Model fixes tried after the fixed rules give up, each followed by another upload.
+_AI_ROUNDS = 2
+
+
+@dataclass
+class _Sent:
+    """Outcome of an upload, with every correction made on the way."""
+
+    xml: str
+    status: str
+    message: str | None
+    survey_path: str | None
+    survey_url: str | None
+    fixes: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    needs: list[str] = field(default_factory=list)
+
+
 def _upload(
     settings: Settings,
     xml: str,
     title: str,
     stored_path: str | None,
     files: dict[str, bytes] | None = None,
-) -> tuple[str, str, str | None, str | None, str | None, list[str]]:
-    """Upload the survey when an API key is set, and keep a corrected document.
+    note: str = "",
+    references: list[Reference] | None = None,
+    known_errors: list[str] | None = None,
+    static_files: dict[str, bytes] | None = None,
+) -> _Sent:
+    """Upload the survey when an API key is set, correcting what Decipher rejects.
+
+    The launcher first applies the fixed repair rules. When Decipher still rejects the
+    XML with validation errors and a model is set up, the model proposes edits from the
+    errors (and the programmer's note and files), and the survey is uploaded again, up to
+    ``_AI_ROUNDS`` times.
 
     Args:
         settings: Server settings.
         xml: Compiled survey XML.
         title: Research Hub name.
         stored_path: Path from an earlier program of this project.
-        files: Other survey files (quota.xls), uploaded before survey.xml.
+        files: Other survey files (quota.xls, attached files), uploaded before survey.xml.
+        note: The programmer's note for the AI fix.
+        references: Files the programmer attached, as text, for the AI fix.
+        known_errors: Errors from an earlier rejected upload; the AI fix runs on them first.
+        static_files: Images, videos and audio for the survey's static folder.
 
     Returns:
-        XML to save, launch status, message, path, public URL, and corrections.
+        XML to save, launch status, message, path, URL, corrections, last errors, and needs.
     """
     if not settings.decipher_api_key.strip():
-        return xml, "not_configured", None, stored_path, None, []
-    try:
-        launcher = launcher_from_settings(settings)
-        extra = {"files": files} if files else {}
-        result = launcher.launch(xml, title, survey_path=stored_path, **extra)
-    except AppError as exc:
-        repaired = getattr(exc, "xml", None)
-        fixes = [item for item in getattr(exc, "fixes", []) if isinstance(item, str)]
-        saved = repaired if isinstance(repaired, str) and repaired.strip() else xml
-        return (
-            saved,
-            "failed",
-            exc.message,
-            getattr(exc, "survey_path", None) or stored_path,
-            getattr(exc, "survey_url", None),
+        return _Sent(xml, "not_configured", None, stored_path, None)
+    launcher = launcher_from_settings(settings)
+    extra: dict[str, dict[str, bytes]] = {"files": files} if files else {}
+    if static_files:
+        extra["static_files"] = static_files
+    current, path, url = xml, stored_path, None
+    fixes: list[str] = []
+    needs: list[str] = []
+    if known_errors or note.strip():
+        first = ai_repair(settings, current, known_errors or [], note, references)
+        needs = first.needs
+        if first.repair.changed:
+            current = first.repair.xml
+            fixes.extend(first.repair.fixes)
+    for attempt in range(_AI_ROUNDS + 1):
+        try:
+            result = launcher.launch(current, title, survey_path=path, **extra)
+        except AppError as exc:
+            repaired = getattr(exc, "xml", None)
+            if isinstance(repaired, str) and repaired.strip():
+                current = repaired
+            fixes.extend(item for item in getattr(exc, "fixes", []) if isinstance(item, str))
+            path = getattr(exc, "survey_path", None) or path
+            url = getattr(exc, "survey_url", None) or url
+            errors = [item for item in getattr(exc, "errors", []) if isinstance(item, str)]
+            failed = _Sent(current, "failed", exc.message, path, url, fixes, errors, needs)
+            if (
+                attempt == _AI_ROUNDS
+                or getattr(exc, "decipher_status", 0) != 400
+                or not errors
+                # Reason: a refused media or quota file is not fixed by editing the XML.
+                or getattr(exc, "file", None)
+            ):
+                return _failed(failed)
+            ai = ai_repair(settings, current, errors, note, references)
+            failed.needs = needs = ai.needs or needs
+            if not ai.repair.changed:
+                return _failed(failed)
+            current = ai.repair.xml
+            fixes.extend(ai.repair.fixes)
+            continue
+        fixes.extend(result.fixes)
+        accepted_path = result.survey_path or path or ""
+        return _Sent(
+            result.xml or current,
+            "uploaded",
+            _uploaded_message(accepted_path, fixes),
+            result.survey_path,
+            result.survey_url,
             fixes,
+            [],
+            [],
         )
-    return (
-        result.xml or xml,
-        "uploaded",
-        result.message,
-        result.survey_path,
-        result.survey_url,
-        list(result.fixes),
-    )
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _failed(sent: _Sent) -> _Sent:
+    """Add the AI corrections and the open questions to a rejection message."""
+    ai_fixes = [fix for fix in sent.fixes if fix.startswith("AI fix:")]
+    message = sent.message or "Decipher rejected survey.xml."
+    if ai_fixes and "AI fix:" not in message:
+        message += " Tried with AI before the last attempt: " + "; ".join(ai_fixes)
+    if sent.needs:
+        message += " The AI fix needs: " + " ".join(sent.needs)
+    sent.message = message
+    return sent
 
 
 def upload_target(stored_path: str | None) -> str:
@@ -275,6 +380,9 @@ def upload_prepared_survey(
     storage: Storage,
     project_id: str,
     settings: Settings | None = None,
+    note: str = "",
+    references: list[Reference] | None = None,
+    extra_files: dict[str, bytes] | None = None,
 ) -> dict:
     """Upload the XML saved by the last programming run, after the person confirmed it.
 
@@ -283,6 +391,9 @@ def upload_prepared_survey(
         storage: Storage service.
         project_id: Project id.
         settings: Server settings.
+        note: The programmer's note for the AI fix (Fix with AI and upload again).
+        references: Attached files as text, for the AI fix.
+        extra_files: Attached files to put in the survey folder before survey.xml.
 
     Returns:
         Summary, status, artifact id, version, file id, survey path, and launch status.
@@ -307,9 +418,29 @@ def upload_prepared_survey(
     title = str(content.get("title") or "Survey")
     stored_path = _stored_path(content)
     sheets = [QuotaSheet.model_validate(sheet) for sheet in content.get("quota_sheets") or []]
-    xml, launch_status, launch_message, survey_path, survey_url, fixes = _upload(
-        active, content["xml"], title, stored_path, _quota_files(sheets)
+    files = {**(extra_files or {}), **_quota_files(sheets)}
+    asked = bool(note.strip() or references or extra_files)
+    known = [str(item) for item in content.get("launch_errors") or []]
+    if asked and not known and content.get("launch") == "failed" and content.get("launch_message"):
+        known = [str(content["launch_message"])]
+    sent = _upload(
+        active,
+        content["xml"],
+        title,
+        stored_path,
+        files,
+        note=note,
+        references=references,
+        known_errors=known if asked else None,
+        static_files=_media_bytes(
+            db,
+            storage,
+            project_id,
+            [MediaFile.model_validate(item) for item in content.get("media_files") or []],
+        ),
     )
+    xml, launch_status, launch_message = sent.xml, sent.status, sent.message
+    survey_path, survey_url, fixes = sent.survey_path, sent.survey_url, sent.fixes
     file_id = _write_export(
         db, storage, project_id, "survey.xml", xml.encode("utf-8"), "application/xml"
     )
@@ -324,6 +455,8 @@ def upload_prepared_survey(
         "file_id": file_id,
         "launch": launch_status,
         "launch_message": launch_message,
+        "launch_errors": sent.errors,
+        "ai_needs": sent.needs,
         "survey_path": survey_path,
         "survey_url": survey_url,
     }

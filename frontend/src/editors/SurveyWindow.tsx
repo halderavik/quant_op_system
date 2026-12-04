@@ -20,6 +20,7 @@ export function SurveyPreview({
   stale,
   issues,
   onClose,
+  mediaFiles = {},
 }: {
   projectId: string;
   xml: string;
@@ -27,6 +28,7 @@ export function SurveyPreview({
   stale: boolean;
   issues: string[];
   onClose: () => void;
+  mediaFiles?: Record<string, string>;
 }) {
   const [screen, setScreen] = useState<PreviewScreen | null>(null);
   const [answer, setAnswer] = useState<PreviewAnswer>(emptyAnswer());
@@ -164,7 +166,7 @@ export function SurveyPreview({
               <p className="text-xs uppercase text-muted">Question {stack.length + 1}</p>
             )}
             {!screen && !fault && <p className="text-sm text-ink-2">Opening the survey…</p>}
-            {screen && <ScreenBody answer={answer} rows={rows} screen={screen} setAnswer={setAnswer} />}
+            {screen && <ScreenBody answer={answer} mediaFiles={mediaFiles} rows={rows} screen={screen} setAnswer={setAnswer} />}
             {hint && <p className="mt-3 text-sm text-ink-2">{hint}</p>}
             {fault && <p className="mt-3 text-sm text-danger">{fault}</p>}
             <div className="mt-6 flex flex-wrap gap-2">

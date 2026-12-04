@@ -41,6 +41,14 @@ class QuotaCall(BaseModel):
     tables: list[str] = Field(default_factory=list)
 
 
+class MediaFile(BaseModel):
+    """A file the survey shows, uploaded to its static folder."""
+
+    filename: str
+    file_id: str
+    kind: str
+
+
 class DecipherProgram(BaseModel):
     """Importable survey XML plus the coverage report."""
 
@@ -54,8 +62,14 @@ class DecipherProgram(BaseModel):
     quota_sheets: list[QuotaSheet] = Field(default_factory=list)
     quota_calls: list[QuotaCall] = Field(default_factory=list)
     quota_file_id: str | None = None
+    # Images, videos and audio, uploaded to the survey's static folder.
+    media_files: list[MediaFile] = Field(default_factory=list)
     launch: Literal["not_configured", "uploaded", "failed"] = "not_configured"
     launch_message: str | None = None
+    # Decipher's error messages from the last rejected upload, for the AI fix.
+    launch_errors: list[str] = Field(default_factory=list)
+    # What the AI fix said only a person can give (a missing file, a value).
+    ai_needs: list[str] = Field(default_factory=list)
     survey_path: str | None = None
     survey_url: str | None = None
     file_id: str | None = None

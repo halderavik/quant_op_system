@@ -6,8 +6,10 @@ import { LogicQa } from "./LogicQa";
 import { XmlCompare } from "./XmlCompare";
 import { QuotaEditor } from "./QuotaEditor";
 import { ChoiceDesigns } from "./ChoiceDesigns";
+import { AiFixBox } from "./AiFixBox";
+import { MediaPanel } from "./MediaPanel";
 
-type Tab = "overview" | "todos" | "logic" | "designs" | "compare";
+type Tab = "overview" | "todos" | "logic" | "designs" | "media" | "compare";
 
 type CoverageItem = {
   question_id?: string;
@@ -50,6 +52,7 @@ export function DecipherViewer({
     ["todos", openTodos === null ? "To-dos" : `To-dos (${openTodos})`],
     ["logic", "Logic test"],
     ["designs", "Designs"],
+    ["media", "Media"],
     ["compare", "Compare XML"],
   ];
   return (
@@ -79,6 +82,8 @@ export function DecipherViewer({
         <LogicQa projectId={projectId} />
       ) : projectId && tab === "designs" ? (
         <ChoiceDesigns onChanged={onChanged} projectId={projectId} />
+      ) : projectId && tab === "media" ? (
+        <MediaPanel onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "compare" ? (
         <XmlCompare projectId={projectId} />
       ) : (
@@ -164,9 +169,17 @@ function Overview({
           </a>
         </p>
       ) : launch === "failed" ? (
-        <p>
-          {launchMessage || "Decipher did not accept this survey. Download the XML and import it."}
-        </p>
+        <div className="space-y-3">
+          <p>{launchMessage || "Decipher did not accept this survey. Download the XML and import it."}</p>
+          {projectId && (
+            <AiFixBox
+              errors={stringList(content.launch_errors)}
+              needs={stringList(content.ai_needs)}
+              onChanged={onChanged}
+              projectId={projectId}
+            />
+          )}
+        </div>
       ) : (
         <p>This XML is for import into Decipher. Direct launch is not connected.</p>
       )}

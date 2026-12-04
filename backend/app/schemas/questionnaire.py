@@ -402,6 +402,52 @@ class QuestionnaireSource(BaseModel):
     checked_items: int = 0
 
 
+# Files Decipher's static folder accepts (checked on a live survey: WebP, WAV, OGG, M4A
+# and every video format are refused). Video comes from a link instead.
+MEDIA_KINDS = {
+    "image": {"png", "jpg", "jpeg", "gif", "svg"},
+    "audio": {"mp3"},
+}
+
+
+class QuestionMedia(BaseModel):
+    """An image, video or audio shown to respondents in one place of a question.
+
+    A file is kept in the project's files and uploaded to the Decipher survey's static
+    folder, where the survey refers to it as ``[rel filename]``. A link (``url``) is shown
+    from where it is hosted: an MP4 or WebM video, YouTube or Vimeo, an image or MP3.
+    """
+
+    id: str
+    question_id: str
+    # A file: its project file id and its name in the survey's static folder.
+    file_id: str | None = None
+    filename: str = ""
+    # A link: an https address, shown from where it is hosted.
+    url: str | None = None
+    kind: Literal["image", "video", "audio"]
+    # question: under the wording; instruction: in the instruction line; answer / column:
+    # beside one answer row or column, chosen by its code.
+    place: Literal["question", "instruction", "answer", "column"] = "question"
+    code: str | None = None
+    position: Literal["after", "before"] = "after"
+    alt: str = ""
+    # Largest width in pixels; the media never grow beyond the respondent's screen.
+    width: int | None = Field(default=None, ge=16, le=2000)
+
+    @model_validator(mode="after")
+    def _file_or_link(self) -> "QuestionMedia":
+        """Exactly one source: a stored file, or a link."""
+        if bool(self.url) == bool(self.file_id and self.filename):
+            raise ValueError("A media item needs either a file or a link, not both.")
+        return self
+
+    @property
+    def name(self) -> str:
+        """What to call it: the file name, or the link."""
+        return self.filename or self.url or ""
+
+
 class Questionnaire(BaseModel):
     """Canonical questionnaire document."""
 
@@ -422,6 +468,9 @@ class Questionnaire(BaseModel):
     # Reason: the programming step plans quotas from the sample notes; drafting and
     # revision answers leave them out of their schema and the caller carries them over.
     quotas: SkipJsonSchema[QuotaPlan | None] = None
+    # Reason: media are added in the Decipher panel, not drafted; saves that leave them
+    # out (editors, AI revisions) keep the earlier list (``save_questionnaire``).
+    media: SkipJsonSchema[list[QuestionMedia]] = Field(default_factory=list)
     schema_version: str = "questionnaire/1"
 
 

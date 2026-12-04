@@ -58,6 +58,8 @@ class DecipherRequestError(AppError):
         self.errors = errors or []
         self.xml: str | None = None
         self.fixes: list[str] = []
+        # A survey file other than survey.xml (quota.xls, a media file) that was refused.
+        self.file: str | None = None
 
 
 class SurveyLauncher(Protocol):
@@ -69,6 +71,7 @@ class SurveyLauncher(Protocol):
         name: str,
         survey_path: str | None = None,
         files: dict[str, bytes] | None = None,
+        static_files: dict[str, bytes] | None = None,
     ) -> LaunchResult:
         """Send survey XML to Decipher.
 
@@ -77,6 +80,8 @@ class SurveyLauncher(Protocol):
             name: Survey name.
             survey_path: Existing Decipher path to update. A new survey is created when omitted.
             files: Other survey files (quota.xls) uploaded before survey.xml, which reads them.
+            static_files: Images, videos and audio for the survey's static folder, which
+                the survey shows as ``[rel filename]``.
 
         Returns:
             Launch result.
@@ -93,6 +98,7 @@ class NotConfiguredLauncher:
         name: str,
         survey_path: str | None = None,
         files: dict[str, bytes] | None = None,
+        static_files: dict[str, bytes] | None = None,
     ) -> LaunchResult:
         """Refuse a launch.
 
@@ -108,7 +114,7 @@ class NotConfiguredLauncher:
         Raises:
             AppError: Direct launch is not configured.
         """
-        del xml, name, survey_path, files
+        del xml, name, survey_path, files, static_files
         raise AppError(
             "Decipher API is not configured. Download the XML and import it in Decipher.",
             "decipher_not_configured",
@@ -134,6 +140,7 @@ class DecipherClient:
         name: str,
         survey_path: str | None = None,
         files: dict[str, bytes] | None = None,
+        static_files: dict[str, bytes] | None = None,
     ) -> LaunchResult:
         """Create a survey when needed, upload its other files, then replace its survey.xml.
 
@@ -143,6 +150,7 @@ class DecipherClient:
             survey_path: Existing path to update.
             files: Other survey files by name (quota.xls), uploaded first because
                 survey.xml refers to them and Decipher checks it on upload.
+            static_files: Images, videos and audio, put in the survey's static folder.
 
         Returns:
             Path, public URL, and the XML Decipher accepted. That XML includes a
@@ -167,6 +175,8 @@ class DecipherClient:
                     path = _create_survey(client, base, company, name, key)
                 for filename, contents in (files or {}).items():
                     _upload_file(client, base, path, filename, contents, key)
+                for filename, contents in (static_files or {}).items():
+                    _upload_file(client, base, path, filename, contents, key, location="static")
                 accepted, fixes = _upload_until_accepted(client, base, path, xml, key)
         except httpx.HTTPError as exc:
             raise DecipherRequestError(
@@ -492,7 +502,13 @@ def _upload_xml(client: httpx.Client, base: str, path: str, xml: str, key: str) 
 
 
 def _upload_file(
-    client: httpx.Client, base: str, path: str, filename: str, contents: bytes, key: str
+    client: httpx.Client,
+    base: str,
+    path: str,
+    filename: str,
+    contents: bytes,
+    key: str,
+    location: str = "root",
 ) -> None:
     """Replace one survey file other than survey.xml, such as quota.xls.
 
@@ -503,6 +519,8 @@ def _upload_file(
         filename: File name in the survey directory.
         contents: File bytes.
         key: API key, used only to scrub error text.
+        location: ``root`` for survey files, ``static`` for files respondents load
+            (``[rel filename]``).
 
     Raises:
         DecipherRequestError: Decipher rejected the file or the survey is not editable.
@@ -516,17 +534,33 @@ def _upload_file(
                 _MEDIA.get(filename.rsplit(".", 1)[-1], "application/octet-stream"),
             )
         },
-        data={"overwriteLive": "false", "location": "root"},
+        data={"overwriteLive": "false", "location": location},
     )
     body = _json_object(response)
     try:
         _raise_for_status(response, body, key, survey_path=path, survey_url=_public_url(base, path))
     except DecipherRequestError as exc:
         exc.message = exc.message.replace("survey.xml", filename)
+        exc.file = filename
         raise
 
 
-_MEDIA = {"xls": "application/vnd.ms-excel"}
+_MEDIA = {
+    "xls": "application/vnd.ms-excel",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "gif": "image/gif",
+    "webp": "image/webp",
+    "svg": "image/svg+xml",
+    "mp4": "video/mp4",
+    "webm": "video/webm",
+    "mov": "video/quicktime",
+    "mp3": "audio/mpeg",
+    "wav": "audio/wav",
+    "ogg": "audio/ogg",
+    "m4a": "audio/mp4",
+}
 
 
 def _json_object(response: httpx.Response) -> dict:

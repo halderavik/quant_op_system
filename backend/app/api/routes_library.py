@@ -1,6 +1,6 @@
 """Artifact, file, dataset, and questionnaire routes."""
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -437,6 +437,70 @@ def upload_decipher_route(project_id: str, request: Request, db: Session = Depen
     return outcome
 
 
+@router.post("/projects/{project_id}/decipher/ai-fix")
+async def ai_fix_decipher_route(
+    project_id: str,
+    request: Request,
+    note: str = Form(""),
+    send_files: bool = Form(False),
+    files: list[UploadFile] = File(default=[]),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Fix the rejected survey XML with AI, using the programmer's note and files, then upload again.
+
+    Args:
+        project_id: Project id.
+        request: Current request.
+        note: What the programmer knows about the error or wants changed.
+        send_files: Also put the attached files in the Decipher survey folder.
+        files: Reference or missing files.
+        db: Session.
+
+    Returns:
+        Summary, status, artifact id, file id, survey path, and launch status.
+
+    Raises:
+        AppError: No AI model is set up, or the files are too large.
+    """
+    from starlette.concurrency import run_in_threadpool
+
+    from app.services.decipher_ai_fix import read_attachments
+    from app.services.decipher_program import upload_prepared_survey
+
+    ProjectRepository(db).get(project_id)
+    settings = request.app.state.settings
+    if not settings.llm_configured:
+        raise AppError(
+            "No AI model is set up, so the XML cannot be fixed with AI.", "llm_not_configured", 400
+        )
+    limit = settings.max_upload_mb * 1024 * 1024
+    raw: list[tuple[str, bytes]] = []
+    total = 0
+    for upload in files:
+        data = await upload.read()
+        total += len(data)
+        if total > limit:
+            raise AppError(
+                f"The attached files are larger than {settings.max_upload_mb} MB.",
+                "file_too_large",
+                413,
+            )
+        raw.append((upload.filename or "attachment", data))
+    references, extra = read_attachments(raw, send_files)
+    outcome = await run_in_threadpool(
+        upload_prepared_survey,
+        db,
+        request.app.state.storage,
+        project_id,
+        settings,
+        note,
+        references,
+        extra,
+    )
+    db.commit()
+    return outcome
+
+
 @router.post("/projects/{project_id}/questionnaires/decipher/preview-source")
 def preview_decipher_source(
     project_id: str, body: Questionnaire, db: Session = Depends(get_db)
@@ -459,6 +523,7 @@ def preview_decipher_source(
         "warnings": program.warnings,
         "validation_status": program.validation_status,
         "issues": program.issues,
+        "media_files": [item.model_dump() for item in program.media_files],
     }
 
 

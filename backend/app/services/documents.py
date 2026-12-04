@@ -271,8 +271,9 @@ def save_questionnaire(
     Returns:
         Summary payload including the flow report.
     """
-    flow = validate_questionnaire(document)
     existing = ArtifactRepository(db).latest_of_type(project_id, "questionnaire")
+    document = _keep_media(document, existing.content if existing else None)
+    flow = validate_questionnaire(document)
     revision = ArtifactRepository(db).create(
         project_id=project_id,
         artifact_type="questionnaire",
@@ -378,3 +379,31 @@ def respondent_preview(document: Questionnaire, answers: dict[str, Any]) -> Any:
         Path preview.
     """
     return preview_path(document, answers)
+
+
+def _keep_media(document: Questionnaire, earlier: object) -> Questionnaire:
+    """Carry media added in the panel into a save that does not mention them.
+
+    Media on questions that no longer exist are dropped.
+
+    Args:
+        document: Questionnaire being saved.
+        earlier: Content of the latest saved revision.
+
+    Returns:
+        The document, with the earlier media when it gave none.
+    """
+    if "media" in document.model_fields_set or not isinstance(earlier, dict):
+        return document
+    previous = earlier.get("media") or []
+    if not previous:
+        return document
+    ids = {question.id for question in document.questions}
+    from app.schemas.questionnaire import QuestionMedia
+
+    kept = [
+        QuestionMedia.model_validate(item)
+        for item in previous
+        if isinstance(item, dict) and item.get("question_id") in ids
+    ]
+    return document.model_copy(update={"media": kept})

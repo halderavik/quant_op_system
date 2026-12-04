@@ -109,8 +109,11 @@ def _serialize(root: ET.Element, original: str) -> str:
     Returns:
         XML text.
     """
+    from app.engines.decipher_media import restore_players
+
     ET.indent(root, space="  ")
-    body = ET.tostring(root, encoding="unicode")
+    # Reason: parsing turns a player's CDATA into text; write it back as CDATA.
+    body = restore_players(ET.tostring(root, encoding="unicode"))
     if original.lstrip().startswith("<?xml"):
         return '<?xml version="1.0" encoding="UTF-8"?>\n' + body
     return body

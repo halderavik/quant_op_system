@@ -60,9 +60,18 @@ A marker with `when: null` counts everyone (a Decipher `plus` marker). A cell li
 - `derived_variables[].assign` (`least_fill` or `random`) with optional `assign_when`, and `values[].terminate_immediately`.
 - `derived_variables[].link_variable` and `values[].link_values`: a variable read from the survey link, such as the market: `{"id":"HV_COUNTRY","link_variable":"country","values":[{"code":1,"label":"Japan","link_values":["JP"],"when":null}]}`.
 
+
+### Question media (`questionnaire.media`)
+
+Set from the survey panel's Media tab, not by a model (hidden from its schema), and kept when an editor save leaves the field out. One item per image, audio or video:
+`{"id":"m1a2b3c4","question_id":"Q1","file_id":"…","filename":"New_pack.png","url":null,"kind":"image","place":"answer","code":"1","position":"before","alt":"The new pack","width":320}`. A file item has `file_id` and `filename` (PNG, JPG, GIF, SVG or MP3, the types Decipher's static folder takes); a link item has an https `url` instead (YouTube, Vimeo, or a file link ending .mp4, .webm, .mp3, .png, .jpg, .gif or .svg). `place` is `question`, `instruction`, `answer` (an answer code, or a grid row code) or `column` (a grid column code). In the XML an image is an `<img src="[rel file]">` and a player (`<video>`, `<audio>`, a YouTube or Vimeo `<iframe>`) is HTML in CDATA, because Decipher refuses those tags in a title.
+
+`decipher_survey.media_files` (`[{"filename":"New_pack.png","file_id":"…","kind":"image"}]`) are uploaded to the survey's static folder before survey.xml. Preview screens list `media` (`{"kind":"video","filename":"","url":"https://www.youtube-nocookie.com/embed/…","embed":true,"place":"title","label":null,"alt":"New ad"}`; `place` is `title`, `comment`, `row` or `col`, with the row or column label).
 ### `decipher_survey` content additions
 
 `quota_sheets` (quota.xls cell by cell: `[{"name":"defines","rows":[["Male","S1.r1",null]]},{"name":"Gender","rows":[["# 400 = Gender"],["Male","50%"]]}]`), `quota_calls` (`[{"sheet":"Gender","label":"quota_Gender","after":"S2","tables":["Gender","Total"]}]`) and `quota_file_id` (the quota.xls download).
+
+After a rejected upload: `launch_errors` (Decipher's error messages, `["line 41: Q9 is not defined"]`) and `ai_needs` (what the AI fix said only a person can give, `["Which question replaced Q9?"]`); both are empty once Decipher accepts the survey. Corrections, rule-based or AI, are listed in `warnings` as `Decipher correction: …`; AI ones start `AI fix:`.
 
 ### `choice_design` artifact (one per MaxDiff or conjoint question)
 

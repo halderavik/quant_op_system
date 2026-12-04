@@ -22,6 +22,21 @@ class PreviewColumn(BaseModel):
     text: str
 
 
+class PreviewMedia(BaseModel):
+    """An image, video or audio file on the screen, by its name in the static folder."""
+
+    kind: Literal["image", "video", "audio"]
+    filename: str
+    # A hosted file or player instead of a file in the static folder.
+    url: str | None = None
+    # A YouTube or Vimeo player, shown in a frame.
+    embed: bool = False
+    # title, comment, row or col; ``label`` names the row or column.
+    place: str
+    label: str | None = None
+    alt: str = ""
+
+
 class PreviewAnswer(BaseModel):
     """The respondent's answer for one question label."""
 
@@ -53,6 +68,7 @@ class PreviewScreen(BaseModel):
     rows: list[PreviewRow] = Field(default_factory=list)
     cols: list[PreviewColumn] = Field(default_factory=list)
     choices: list[PreviewColumn] = Field(default_factory=list)
+    media: list[PreviewMedia] = Field(default_factory=list)
     shuffle: bool = False
     verify: str | None = None
     check: Literal["none", "date", "total100"] = "none"

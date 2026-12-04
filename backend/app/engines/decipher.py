@@ -9,7 +9,14 @@ from app.engines.decipher_questions import emit_loop, emit_question, loop_plan
 from app.engines.decipher_quota import QuotaBuild, build_quotas
 from app.engines.flow import reference_table, validate_questionnaire
 from app.schemas.choice import ChoiceDesign
-from app.schemas.decipher import CoverageItem, DecipherProgram, Punch, QuotaCall, QuotaSheet
+from app.schemas.decipher import (
+    CoverageItem,
+    DecipherProgram,
+    MediaFile,
+    Punch,
+    QuotaCall,
+    QuotaSheet,
+)
 from app.schemas.questionnaire import DerivedVariable, Module, Questionnaire
 
 _COND_REF = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:r\d+|c\d+|ival|val|any|count)\b")
@@ -58,6 +65,7 @@ def compile_decipher(
         validation_status=status,
         issues=issues,
         quota_sheets=quotas.sheets,
+        media_files=_media_files(document),
         quota_calls=quotas.calls,
     )
 
@@ -279,8 +287,18 @@ def _build(
     if not build.needs_group_rows:
         survey.remove(library)
     quotas = _with_assignments(quotas, build)
+    players: list[str] = []
+    if document.media:
+        from app.engines.decipher_media import place_media
+
+        players = place_media(survey, document, build)
     ET.indent(survey, space="  ")
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(survey, encoding="unicode")
+    if players:
+        from app.engines.decipher_media import with_players
+
+        # Reason: Decipher refuses <video>, <audio> and <iframe> as tags but plays them in CDATA.
+        xml = with_players(xml, players)
     return xml, items, [*build.warnings, *quotas.warnings], build.issues, quotas
 
 
@@ -907,3 +925,15 @@ def _cell_issues(root: ET.Element) -> list[str]:
                         f"column {cell}; Decipher stops the survey when a respondent reaches it."
                     )
     return issues
+
+
+def _media_files(document: Questionnaire) -> list[MediaFile]:
+    """The files the survey shows, once each, for its static folder."""
+    files: dict[str, MediaFile] = {}
+    for item in document.media:
+        if not item.file_id or not item.filename:
+            continue
+        files.setdefault(
+            item.filename, MediaFile(filename=item.filename, file_id=item.file_id, kind=item.kind)
+        )
+    return list(files.values())

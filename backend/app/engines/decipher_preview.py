@@ -1,11 +1,18 @@
 """Walk a Decipher survey XML file the way a respondent would."""
 
+import html
 import re
 import xml.etree.ElementTree as ET
 from typing import Any
 
 from app.engines.decipher_cond import ConditionError, condition_holds
-from app.schemas.preview import PreviewAnswer, PreviewColumn, PreviewRow, PreviewScreen
+from app.schemas.preview import (
+    PreviewAnswer,
+    PreviewColumn,
+    PreviewMedia,
+    PreviewRow,
+    PreviewScreen,
+)
 
 _STEPS = {
     "radio",
@@ -213,6 +220,7 @@ def _question(element: ET.Element, xml: str) -> PreviewScreen:
         rows=_rows(element),
         cols=_named(element, "col"),
         choices=_named(element, "choice"),
+        media=_media(element),
         shuffle=element.get("shuffle") == "rows",
         verify=element.get("verify"),
         check=_check(element),
@@ -246,9 +254,9 @@ def _child_text(element: ET.Element, tag: str) -> str | None:
         Text, or None when the child is missing or blank.
     """
     child = element.find(tag)
-    if child is None or not child.text:
+    if child is None:
         return None
-    text = child.text.strip()
+    text = _text(child)
     return text or None
 
 
@@ -267,7 +275,7 @@ def _rows(element: ET.Element) -> list[PreviewRow]:
             rows.append(
                 PreviewRow(
                     label=child.get("label") or "",
-                    text=(child.text or "").strip(),
+                    text=_text(child),
                     exclusive=child.get("exclusive") == "1",
                     open=child.get("open") == "1",
                     randomize=child.get("randomize") != "0",
@@ -293,10 +301,73 @@ def _named(element: ET.Element, tag: str) -> list[PreviewColumn]:
         Children of that tag.
     """
     return [
-        PreviewColumn(label=child.get("label") or "", text=(child.text or "").strip())
+        PreviewColumn(label=child.get("label") or "", text=_text(child))
         for child in list(element)
         if child.tag == tag
     ]
+
+
+_REL = re.compile(r"^\[rel\s+([^\]\s]+)\]$")
+# Players sit in CDATA (Decipher refuses them as tags), so they arrive as text.
+_PLAYER = re.compile(r"<(video|audio|iframe)\b(.*?)</\1>", re.S | re.I)
+_SRC = re.compile(r'\bsrc="([^"]+)"')
+_LABEL = re.compile(r'\b(?:aria-label|title)="([^"]*)"')
+
+
+def _text(element: ET.Element) -> str:
+    """The element's own words, skipping images, players and their markup."""
+    parts = [element.text or ""]
+    for child in element:
+        if child.tag == "br":
+            parts.append(" ")
+        parts.append(child.tail or "")
+    return " ".join(_PLAYER.sub(" ", "".join(parts)).split())
+
+
+def _media(element: ET.Element) -> list[PreviewMedia]:
+    """Images, videos and audio in the title, instruction, rows and columns."""
+    found: list[PreviewMedia] = []
+    for part in list(element):
+        if part.tag not in {"title", "comment", "row", "col", "choice"}:
+            continue
+        for child in part:
+            if child.tag == "img":
+                item = _media_item("image", child.get("src") or "", child.get("alt") or "", part)
+                if item:
+                    found.append(item)
+        text = "".join([part.text or "", *(child.tail or "" for child in part)])
+        for match in _PLAYER.finditer(text):
+            tag, body = match.group(1).lower(), match.group(2)
+            source = _SRC.search(body)
+            label = _LABEL.search(body)
+            kind = "audio" if tag == "audio" else "video"
+            item = _media_item(
+                kind, source.group(1) if source else "", label.group(1) if label else "", part
+            )
+            if item:
+                found.append(item)
+    return found
+
+
+def _media_item(kind: str, source: str, alt: str, part: ET.Element) -> PreviewMedia | None:
+    """One preview item from a ``[rel file]`` or an https link; None for anything else."""
+    source = html.unescape(source.strip())
+    match = _REL.match(source)
+    if match:
+        return PreviewMedia(
+            kind=kind, filename=match.group(1), place=part.tag, label=part.get("label"), alt=alt
+        )
+    if source.startswith("https://"):
+        return PreviewMedia(
+            kind=kind,
+            filename="",
+            url=source,
+            embed="/embed/" in source or "player.vimeo.com" in source,
+            place=part.tag,
+            label=part.get("label"),
+            alt=alt,
+        )
+    return None
 
 
 def _required(element: ET.Element) -> bool:

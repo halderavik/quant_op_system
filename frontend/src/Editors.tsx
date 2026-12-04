@@ -29,6 +29,8 @@ type SurveyWindow = {
   title: string;
   stale: boolean;
   issues: string[];
+  // Media file names in the XML to project file ids, so the preview can show them.
+  media?: Record<string, string>;
 };
 
 export function ArtifactEditor({
@@ -125,6 +127,7 @@ export function ArtifactEditor({
       setPreview({
         xml: source.xml,
         title: source.title,
+        media: mediaMap(source.media_files),
         stale: false,
         issues: failed
           ? source.issues.length > 0
@@ -145,6 +148,7 @@ export function ArtifactEditor({
     setPreview({
       xml,
       title: storedTitle,
+      media: mediaMap(draft.media_files),
       stale: latest?.stale ?? false,
       issues: xml ? [] : ["The XML file is not ready."],
     });
@@ -331,6 +335,7 @@ export function ArtifactEditor({
           title={preview.title}
           stale={preview.stale}
           issues={preview.issues}
+          mediaFiles={preview.media}
           onClose={() => setPreview(null)}
         />
       )}
@@ -350,4 +355,16 @@ function ChartView({ content, version }: { content: Record<string, unknown>; ver
       <ProvenancePanel content={content} version={version} />
     </div>
   );
+}
+
+/** File name to file id, from a program's media_files. */
+function mediaMap(value: unknown): Record<string, string> {
+  if (!Array.isArray(value)) return {};
+  const map: Record<string, string> = {};
+  for (const item of value) {
+    if (item && typeof item === "object" && "filename" in item && "file_id" in item) {
+      map[String(item.filename)] = String(item.file_id);
+    }
+  }
+  return map;
 }

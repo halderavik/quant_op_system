@@ -26,7 +26,27 @@ export type PreviewScreen = {
   check: "none" | "date" | "total100";
   warning: string | null;
   message: string;
+  media?: PreviewMedia[];
 };
+
+/** An image, video or audio file on a preview screen; ``place`` is title, comment, row or col. */
+export type PreviewMedia = {
+  kind: "image" | "video" | "audio";
+  filename: string;
+  // A hosted file or player instead of a file in the static folder; ``embed`` is a YouTube or Vimeo player.
+  url?: string | null;
+  embed?: boolean;
+  place: string;
+  label: string | null;
+  alt: string;
+};
+
+/** Media on one part of the screen: the title, the instruction, or one row or column. */
+export function mediaFor(screen: PreviewScreen, place: string, label?: string | null): PreviewMedia[] {
+  return (screen.media ?? []).filter(
+    (item) => item.place === place && (label === undefined || item.label === label),
+  );
+}
 
 export type PreviewAnswer = {
   rows: string[];
