@@ -422,7 +422,7 @@ story += [
             "<b>Preview survey:</b> take the survey as a respondent, with routing, before anything is programmed.",
             "<b>Program in Decipher</b> plans the logic and builds the XML. Nothing is uploaded.",
             "<b>Download</b> as Word or PDF, with programmer notes kept apart from respondent text.",
-            "<b>Helpful / Not helpful:</b> tell us what was wrong. Every rating is read.",
+            "<b>Helpful / Not helpful:</b> each asks why. Your reason is learned as a rule: what to keep, or what to change.",
             "<b>Save</b> your edits as a new version.",
             "<b>Add question.</b>",
             "<b>Question wording</b> as imported, editable in place.",
@@ -684,7 +684,8 @@ story += [
             [
                 "Images, embedded Excel objects, Word comments",
                 "Not read from the file.",
-                "Put the instruction in the question's programmer notes, or add the images in Decipher.",
+                "Add images, MP3 audio and video links on the survey's Media tab; put other instructions in the "
+                "question's programmer notes.",
             ],
             [
                 "Loops in testing",
@@ -702,7 +703,9 @@ story += [
                 "Decipher upload errors",
                 "Repairs are structural only: required attributes, tags in the wrong parent, attributes or styles "
                 "your account doesn't allow. Wording, codes and routing are never changed to get past an error.",
-                "If an error remains, it's shown to you. Fix it in the XML or the logic and upload again.",
+                "When those repairs can't help, an AI fix makes small edits from Decipher's errors (each listed as "
+                "AI fix) and uploads again, at most twice. If an error remains, the Fix with AI box takes your note "
+                "and any missing file.",
             ],
             [
                 "Judgement calls",
@@ -858,7 +861,7 @@ story += [
         "Upload, keep or download",
         [
             "<b>Survey tabs:</b> Overview, To-dos, Logic test, Designs and Compare XML.",
-            "<b>Upload to Decipher</b> creates or updates a test survey. If Decipher rejects the file, the part it names is repaired structurally and tried again.",
+            "<b>Upload to Decipher</b> creates or updates a test survey. If Decipher rejects the file, the part it names is repaired, then fixed with AI, and tried again.",
             "<b>Keep XML only</b> keeps the XML without uploading.",
             "<b>Download XML</b> to import it yourself; <b>Preview survey</b> to click through the built survey.",
         ],
@@ -901,11 +904,11 @@ story += [
             ["A base, piped list, range or terminate is wrong", "Fix with AI, or Edit logic if you know exactly what it should be"],
             ["A to-do the reviewer found", "Fix with AI"],
             ["A to-do that came back after Fix with AI", "Do it in Decipher, then Mark done"],
-            ["Timers, layout, images", "Decipher, then Mark done"],
-            ["A quota limit to change", "Edit limits on the Overview tab; Apply limits in Decipher once the survey is there"],
-            ["A MaxDiff or conjoint design to replace", "Designs tab: Generate again, or Upload design (.xlsx) in the example layout"],
+            ["Timers, layout; images, audio, video", "Decipher, then Mark done; media on the Media tab"],
+            ["A quota limit to change", "Overview tab: Edit limits, then Apply limits in Decipher"],
+            ["A MaxDiff or conjoint design to replace", "Designs tab: Generate again, or Upload design (.xlsx)"],
             ["Respondents routed the wrong way", "Logic test: open the problem, fix the question it names, run again"],
-            ["Decipher rejects the upload", "Read the error shown; fix the logic or XML and upload again"],
+            ["Decipher rejects the upload", "Fix with AI on the Overview tab: add a note or the missing file"],
             ["Planned before an improvement", "To-dos tab: Plan again"],
             ["A learned rule keeps making the same mistake", "Learned rules: switch it off"],
         ],
@@ -918,7 +921,7 @@ story += [
         [
             ["Show in the file, Edit logic", "The questionnaire output, on each question"],
             ["Program in Decipher", "The questionnaire output, at the top"],
-            ["To-dos, Logic test, Designs, Compare XML", "The Decipher survey output, tabs at the top"],
+            ["To-dos, Logic test, Designs, Media, Compare XML", "The Decipher survey output, tabs at the top"],
             ["Quota sheets, Edit limits, Download quota.xls", "The Decipher survey output, Overview tab"],
             ["Upload, Keep XML only, Download XML, Preview survey", "The Decipher survey output, Overview tab"],
             ["Learned rules", "The projects panel, at the bottom"],
@@ -927,7 +930,7 @@ story += [
     ),
     Spacer(1, 12),
     tip(
-        "<b>Tell us what it got wrong.</b> Every Not helpful rating and every logic correction is read, and the "
+        "<b>Tell us what it got right and wrong.</b> Every rating, its reason, and every logic correction is read, and the "
         "benchmark surveys are re-run before each release. The to-do count has fallen from 880 to 670 across the "
         "benchmarks this way, and your feedback is how it keeps falling."
     ),

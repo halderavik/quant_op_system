@@ -336,7 +336,7 @@ This takes a few minutes. Point at the stage messages ("Checking the XML against
 
 **Fallback:**
 - **The live run isn't done when you've finished steps 1–2:** show Backup's Decipher card and preview, and come back to the live upload card at the start of Act 3.
-- **The upload fails:** show the XML and the preview. Say the upload depends on the environment. If Decipher rejects the file, the agent corrects the part Decipher named and tries again.
+- **The upload fails:** show the XML and the preview. Say the upload depends on the environment. If Decipher rejects the file, the agent corrects the part Decipher named, then tries an AI fix, and uploads again. If it's still refused, the **Fix with AI** box on the Overview takes a note and any missing file.
 
 ---
 
@@ -725,8 +725,8 @@ Open **Demo – Wave 2** (built the day before), then **Study tools**.
   > "If it reads a request the wrong way, one click runs the same message the other way. You don't need to retype it."
 - **Stop** next to Send while a task runs. You don't need to start a task for this; just point at where it appears.
   > "Long tasks can be stopped at any point. If you send the same request again, it picks up the parts that already finished."
-- **Feedback:** click **Not helpful** on an output, type "Should have used top-2 box" in *What should be different?*, and submit.
-  > "Every edit, correction and rating is captured."
+- **Feedback:** click **Not helpful** on an output, type "Should have used top-2 box" in *What should be different?*, and submit. Then click **Helpful** on another output: it asks *What worked well?*
+  > "Every edit, correction and rating is captured, and the reason behind a rating, good or bad, becomes a rule."
 - **Learned rules** (sidebar). Open one rule and show:
   - the example it came from;
   - what was read or planned, against what was correct;

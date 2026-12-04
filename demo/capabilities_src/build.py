@@ -334,12 +334,13 @@ story += [
         [
             "Plans the logic: who sees each question, piped rows and text (brands typed into Other included), ranges, totals, terminates, rotations, derived variables, A–Z lists, images and market-specific rows.",
             "Programs <b>quotas</b> into Decipher's quota.xls, with limits you can edit and apply from the panel, and <b>MaxDiff and conjoint</b> from a design it generates or one you upload in Excel.",
-            "A reviewer reads each question's instructions next to its XML, and the planner fixes what's missing. This repeats until nothing is left or nothing more changes, re-reading only what changed.",
+            "A reviewer reads each question's instructions next to its XML, and the planner fixes what's missing, until nothing more changes.",
             "House rules are applied in code: None and Don't know are exclusive and anchored, Other gets a text box, piped rows are matched by wording, and lists named in the notes are copied.",
             "Also programs <b>loops</b> (a block asked once per brand or category), autopunches, ZIP code, digit and email checks, decimals, ranking limits and straight-lining flags.",
             "Shows each question's logic in plain words, with <b>Edit logic</b> to change it in a form. What it can't settle goes to the <b>To-dos</b> tab, where each one can be fixed with AI (and re-checked) or marked done.",
             "A <b>Logic test</b> runs simulated respondents through the XML and checks every base, terminate and quota against the questionnaire. <b>Compare XML</b> lines up each question with a reference XML.",
-            "Preview the survey as a respondent. Upload to Decipher only when a person confirms; if Decipher rejects the file, the structure it names is repaired. Live surveys are never replaced.",
+            "Adds <b>images, audio and video</b> to any question or answer; video plays from a YouTube, Vimeo or MP4 link.",
+            "Preview the survey as a respondent. Upload only when a person confirms; a rejected file is repaired, then fixed with AI. Live surveys are never replaced.",
         ],
     ),
     stage_card(
@@ -455,7 +456,7 @@ story += [
             "The Logic test simulates the XML locally rather than driving Decipher's own test link, and doesn't check select-all grids or the questions inside loops.",
             "Advanced analyses, including segmentation, run unweighted. Tables, tab books and the deck are weighted.",
             "Prolific is the connected sample panel today; other panels are not yet connected.",
-            "Images, embedded spreadsheets and comments inside Word questionnaires aren't read.",
+            "Images, embedded spreadsheets and comments inside Word questionnaires aren't read; images, audio and video links are added on the Media tab instead. Decipher takes no video files, so video is link only.",
             "MaxDiff and conjoint are designed and programmed, but scoring their data is out of scope by design.",
         ]
     ),
@@ -493,7 +494,7 @@ story += [
     ),
     Paragraph(
         "<b>3. Capturing what researchers think of the output.</b> Every edit, correction and rating is recorded, "
-        "including what a researcher says should be different. That record is the base for the next steps of learning.",
+        "including the reason given with a thumbs up or down. Those reasons become rules too: what to change, and what to keep doing. That record is the base for the next steps of learning.",
         body,
     ),
     Paragraph("What gets better, and how we can see it", h2),

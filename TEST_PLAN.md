@@ -74,6 +74,12 @@ After questionnaire and tabs exist, request “Make a chart from the latest Q5 t
 ### E2E-9 Programming quotas, markets and exercises (real models, Decipher test survey)
 Upload a Word questionnaire with a total, a 50/50 gender quota, age nested within gender, a Japan-only question, a US-only option, an Other (specify) brand piped later, a MaxDiff and a conjoint. Import it exactly and program it. Check: the quota plan and quota.xls; `HV_COUNTRY` read from the link with its link values; the Japan-only base and the US-only option (and the question itself asked in every market); the pipe from the specify box; both exercises with their setup. Generate both designs and upload one design file through the Designs tab, including a file that must be refused. Upload the survey and quota.xls to the Decipher test survey and read the limits back; edit and apply limits. Run the logic test and synthetic data (quotas from the plan). Take the survey in a browser as a Japan and a US respondent through every MaxDiff and conjoint screen, and read the stored record back from Decipher. Delete the project.
 
+### E2E-10 Decipher AI fix and survey media (real models, Decipher test survey)
+Upload a survey with a broken condition: the AI fix must correct it and Decipher must accept it, with the fix listed as `AI fix: …`. Upload one that needs a file Decipher names (quota.xls missing): the **Fix with AI** box must take a note and the file and the survey must be accepted. On the Media tab, add a PNG to a question, a logo beside one answer, an MP3 to an instruction, a YouTube link and a hosted MP4 link; a video file and a WAV must be refused with a reason. Upload and take the survey as a respondent: every image loads and every player plays.
+
+### E2E-11 Rating reasons become rules
+Rate an agent output thumbs up with a reason that names a practice, and another thumbs down with what to change. Both prompts must appear; Skip must send a rating alone. Run rule distillation: each reason becomes a project rule on the Learned rules page; a bare thumbs up teaches nothing.
+
 ## 7. UI quality criteria
 
 No horizontal overlap at a typical 1440px desktop width; right panel can be resized; keyboard navigation works for chat and grid editing; panel supports visible saved/unsaved/conflict states; a result that cannot be edited does not show a misleading edit button; every action has corresponding effect; numeric cell tooltips indicate weighted/unweighted bases and table notes; long tables virtualized; errors are concise and actionable.

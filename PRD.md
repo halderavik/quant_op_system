@@ -162,6 +162,7 @@ IDs are stable for implementation, test cases, and issue tracking.
 - **FR-094** Validation failures lead to bounded repair/recompute (max two automated retries per stage), otherwise present partial output with explicit failure status.
 - **FR-095** Show clear task status (`queued`, `clarification_needed`, `running`, `validating`, `completed`, `completed_with_warnings`, `failed`, `cancelled`) and artifact statuses.
 - **FR-096** Each run logs agent, model ID, tools, data fingerprints, input artifact versions, elapsed time, error class, and validation results; avoid logging raw respondent text by default.
+- **FR-098** Every thumbs up or thumbs down asks why ("What worked well?" / "What should be different?"; the reason is optional). Reasons with either rating are written up as learned rules for the agent that made the output: what to change, or what to keep doing.
 - **FR-097** Global agent instructions prohibit fabricated results, misleading status, destructive edits, and unauthorized external transfer.
 
 ### 4.8 General sandbox

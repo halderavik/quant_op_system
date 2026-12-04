@@ -344,7 +344,7 @@ story += [
             "<b>Preview survey:</b> take the survey as a respondent, with routing, before anything is programmed.",
             "<b>Program in Decipher:</b> plan the logic and build the survey XML (next pages). Nothing is uploaded yet.",
             "<b>Download</b> as Word or PDF. Programming notes are kept separate from the respondent text.",
-            "<b>Helpful / Not helpful.</b> Rate any output and say what should be different. Every rating is recorded and used to improve Quant OS.",
+            "<b>Helpful / Not helpful.</b> Rate any output; each asks why (what worked well, or what should be different). Your reason becomes a learned rule, so Quant OS keeps what you liked and changes what you didn't.",
             "<b>Save</b> your edits as a new version. Outputs built on the old version are marked Stale.",
             "<b>Add question.</b>",
             "<b>Question wording</b> and the respondent instruction, editable in place.",
@@ -398,7 +398,7 @@ GUIDE_SHOTS_DECIPHER = [
         "Overview: upload only when you say so",
         [
             "<b>Survey tabs:</b> Overview, To-dos, Logic test, Designs and Compare XML.",
-            "<b>Upload to Decipher</b> creates or updates a test survey in the company Decipher account. Nothing is sent until you press it. A survey that is already live is never replaced. If Decipher rejects the file, the part it names is repaired and tried again.",
+            "<b>Upload to Decipher</b> creates or updates a test survey in the company Decipher account. Nothing is sent until you press it. A survey that is already live is never replaced. If Decipher rejects the file, the part it names is repaired, then fixed with AI, and tried again.",
             "<b>Keep XML only</b> keeps the XML without uploading.",
             "<b>Download XML</b> to import it into Decipher yourself, and <b>Preview survey</b> to click through the built survey. When the survey has quotas, <b>Download quota.xls</b> sits beside it.",
         ],
@@ -811,7 +811,7 @@ PART7 = chapter(
         "learned_rules",
         "Learned rules",
         [
-            "<b>Rules</b> learned from corrections: the importer's own fixes when it misreads a file, and changes people make to wording or logic before programming.",
+            "<b>Rules</b> learned from corrections: the importer's own fixes when it misreads a file, changes people make to wording or logic before programming, and the reasons given with a thumbs up or down.",
             "<b>Progress:</b> re-reads and corrections per 10 questions over time. Lower is better.",
             "<b>Search</b> and filter rules by kind.",
             "<b>Learned from:</b> the example the rule came from, what was read or planned, and what was correct.",
@@ -869,12 +869,14 @@ PART8 = chapter(
 
 
 QUOTAS_AND_DESIGNS = [
-    Paragraph("Quotas and MaxDiff or conjoint designs", h2),
+    Paragraph("Quotas, designs, media, and rejected uploads", h2),
     *bullets(
         [
             "<b>Quotas</b> come from the questionnaire's sample and quota notes (\"N=400, 50/50 men and women, age nested within gender\"). They are programmed into Decipher's quota.xls and uploaded with the survey. The <b>Overview</b> tab shows the quota sheets and who counts in each group, and warns when a table would screen people out at the quota check.",
             "<b>Edit limits</b> on the Overview tab changes the total and each cell. <b>Save limits</b> rebuilds the XML and quota.xls; for a survey already in Decipher, <b>Apply limits in Decipher</b> sets them on the survey, live surveys included.",
             "<b>MaxDiff and conjoint</b> questions are recognised on import. The <b>Designs</b> tab makes each one's design: <b>Generate design</b>, or <b>Upload design (.xlsx)</b> in the layout of the example files linked there (also in docs/examples). Each respondent gets a random design version. Scoring the results is not built.",
+            "<b>Images, audio and video</b> (the <b>Media</b> tab): pick a question and where the media go (the question text, the instruction, or beside one answer or grid column), then upload a PNG, JPG, GIF, SVG or MP3, or paste a video link (YouTube, Vimeo, or a hosted MP4). Decipher takes no video files. The XML is rebuilt, and the files go to the survey's folder when it is uploaded.",
+            "<b>Fix with AI</b> (Overview tab) appears when Decipher still rejects the survey. It lists Decipher's errors and what the AI needs; add a note or the missing file (such as a library or quota file) and press <b>Fix with AI and upload again</b>.",
             "<b>Markets from the survey link:</b> when parts of the survey are for one market (\"[US ONLY]\", \"Ask Japan sample only\") and no question asks the country, the market comes from the link, such as ?country=US.",
         ]
     ),

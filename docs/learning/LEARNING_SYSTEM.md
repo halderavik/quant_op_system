@@ -1,4 +1,6 @@
-# How Survey Studio learns from the people who use it
+# How Quant OS learns from the people who use it
+
+*Created by Avik Halder, b<sup>3</sup>Intelligence.*
 
 This document covers only the learning part of the system: how every edit, follow-up,
 rating and download becomes a signal, and how that signal changes what the agents do
@@ -35,7 +37,7 @@ provider for training unless a person downloads a file and does that themselves.
 In the strict sense it is a **contextual bandit with human preference data**, which is
 the part of reinforcement learning that fits this product:
 
-| RL idea | In Survey Studio |
+| RL idea | In Quant OS |
 |---|---|
 | Agent / policy | An AI agent (questionnaire writer, report planner, …) plus the rules, model and prompt it was given |
 | Action | One draft it produces |
@@ -134,7 +136,9 @@ There are two sources:
   lesson for the programming planner.
 - **Agent rules** (all other agents). When a person edits an agent's draft, or asks for
   it to be redone, the **rule writer** reads the change and writes zero or more short
-  rules: *"When X, do Y."*
+  rules: *"When X, do Y."* A rating with a reason counts too: both thumbs ask why, and a
+  thumbs-down reason says what to change while a thumbs-up reason says what to keep
+  doing. A thumbs up that only says "good" teaches nothing.
 
 The rule writer is told to **skip one-offs and content requests**. "Add a question about
 price" is a request, not a lesson. "Always include an attention check in surveys longer
