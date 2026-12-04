@@ -95,7 +95,46 @@ def test_only_corrections_to_agent_work_are_pending(client) -> None:
     assert report["changes"] == leaf_changes(DRAFT, EDITED)
     feedback = next(item for item in corrections if item["stage"] == "analysis")
     assert feedback["words"] == "Use Shapley regression for drivers"
+    assert feedback["kind"].startswith("rated not helpful")
     assert len(events) >= 3
+    db.close()
+
+
+def test_a_thumbs_up_with_a_reason_teaches_what_to_keep_doing(client) -> None:
+    """A helpful rating's reason is learned from; a bare thumbs up is not."""
+    project = create_project(client)
+    ids = []
+    for name in ("Drivers", "Segments"):
+        made = client.post(
+            f"/api/projects/{project['id']}/artifacts",
+            json={"type": "analysis", "name": name, "content": {"x": 1}, "created_by": "analysis"},
+        )
+        ids.append(_artifact_id(made))
+    client.post(
+        f"/api/artifacts/{ids[0]}/feedback",
+        json={"rating": "up", "note": "Showing the base size on every chart was right"},
+    )
+    client.post(f"/api/artifacts/{ids[1]}/feedback", json={"rating": "up"})
+    db = _session(client)
+    corrections, _events = pending_corrections(db, project["id"])
+    assert [(item["kind"], item["words"]) for item in corrections] == [
+        (
+            "rated helpful (the words say what to keep doing)",
+            "Showing the base size on every chart was right",
+        )
+    ]
+    seen: list[list[dict]] = []
+
+    async def write(settings, items, session_id):
+        seen.append(items)
+        return [WrittenRule(correction=0, rule="Show the base size on every chart.")]
+
+    assert (
+        asyncio.run(distill_pending(db, client.app.state.settings, project["id"], writer=write))
+        == 1
+    )
+    assert seen[0][0]["kind"].startswith("rated helpful")
+    assert db.query(LearnedRule).one().rule == "Show the base size on every chart."
     db.close()
 
 
