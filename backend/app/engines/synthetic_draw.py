@@ -59,6 +59,8 @@ def draw(
         return _multi(spec, profile, forced, rng, pull)
     if spec.kind == "grid":
         return _grid(spec, profile, rng, pull)
+    if spec.kind == "maxdiff":
+        return _maxdiff(spec, profile, rng, pull)
     if spec.kind == "rank":
         return _rank(spec, profile, rng, pull)
     if spec.kind == "allocation":
@@ -290,6 +292,30 @@ def _grid(
         column = _pick(spec.cols, weights, rng)
         values[spec.names[index]] = code_value(column.code)
         cells[row.label] = column.label
+    return Drawn(values, PreviewAnswer(cells=cells))
+
+
+def _maxdiff(
+    spec: Spec, profile: PersonaAnswers | None, rng: random.Random, pull: dict[str, float]
+) -> Drawn:
+    """Pick the most and the least important of the items shown, never the same one.
+
+    ``spec.rows`` are the items this respondent's version shows in this task; each
+    column (best, worst) stores the chosen item's code, as Decipher does.
+    """
+    weights = _tilt(spec.rows, _weights(spec.rows, profile.weights if profile else []), pull)
+    if len(spec.rows) < 2 or len(spec.cols) < 2:
+        return Drawn({name: None for name in spec.names}, PreviewAnswer())
+    best = _pick(spec.rows, weights, rng)
+    rest = [row for row in spec.rows if row is not best]
+    # Reason: the least important is drawn against the appeal, so the two ends agree.
+    inverse = [1 / max(weights[spec.rows.index(row)], 1e-6) for row in rest]
+    worst = _pick(rest, inverse, rng)
+    values = {
+        spec.names[0]: code_value(best.code),
+        spec.names[1]: code_value(worst.code),
+    }
+    cells = {best.label: spec.cols[0].label, worst.label: spec.cols[1].label}
     return Drawn(values, PreviewAnswer(cells=cells))
 
 

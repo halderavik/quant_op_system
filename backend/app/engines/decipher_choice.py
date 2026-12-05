@@ -2,18 +2,21 @@
 
 Each exercise gets three parts, checked on a live Decipher survey:
 
-* ``<exec when="init">`` holds the design as Python data (and, for conjoint, a function
-  that writes a concept's levels);
+* ``<exec when="init">`` holds the design as Python data, and a function that puts a
+  MaxDiff task's items in the design's order or writes a conjoint concept's levels;
 * a hidden ``v<label>`` question gives each respondent one design version at random,
   followed by a page break so later conditions can read it;
 * a ``<loop>`` with one pass per task. MaxDiff asks a grid with a Most and a Least
   column (one answer per column, never the same item twice), showing only the rows the
-  version puts in that task. Conjoint asks a single choice between the task's concepts,
-  each written from the design, plus "None of these" when the question offers it.
+  version puts in that task, in the design's order (``rows.order`` set after the
+  shuffle, as ``first_row`` does). Conjoint asks a single choice between the task's
+  concepts, each written from the design, plus "None of these" when the question
+  offers it.
 
 Data: ``v<label>`` (version, 1-based) and ``<label>_<task>``: MaxDiff per column the
-chosen item's row, conjoint the chosen concept (99 for none). With the design file,
-that is what the analysis needs.
+chosen item's code (whole-number codes; other codes store the row's position),
+conjoint the chosen concept (99 for none). With the design file, that is what the
+analysis needs.
 """
 
 import xml.etree.ElementTree as ET
@@ -64,7 +67,21 @@ def emit_choice(parent: ET.Element, question: Question, build: SurveyBuild) -> C
     version = safe_label(f"v{name}", build.used)
     tasks = _tasks(design)
     init = f"{data} = {tasks!r}"
-    if design.kind == "conjoint":
+    if design.kind == "maxdiff":
+        writer = safe_label(f"{name}_order", build.used)
+        rows = dict(_item_rows(question, design, build))
+        # Reason: the rows are written in the question's order, and a task shows its items
+        # in the design's order, so their place on screen is balanced as the design intends.
+        init += (
+            f"\n{data}_ROWS = {rows!r}\n"
+            f"def {writer}(question, version, task):\n"
+            f"    wanted = [{data}_ROWS[code] for code in {data}[version][task - 1]]\n"
+            "    index = dict((row.label, row.index) for row in question.rows)\n"
+            "    order = [index[label] for label in wanted]\n"
+            "    question.rows.order = order + "
+            "[row.index for row in question.rows.order if row.index not in order]"
+        )
+    else:
         writer = safe_label(f"{name}_concept", build.used)
         levels = [[attribute.name, attribute.levels] for attribute in design.attributes]
         init += (
@@ -100,7 +117,7 @@ def emit_choice(parent: ET.Element, question: Question, build: SurveyBuild) -> C
     block = add_element(loop, "block", label=safe_label(f"{name}_tasks", build.used))
     punches: list[Punch] = []
     if design.kind == "maxdiff":
-        punches = _maxdiff_task(block, question, design, name, data, version, build)
+        punches = _maxdiff_task(block, question, design, name, data, version, writer, build)
     else:
         punches = _conjoint_task(block, question, design, name, writer, version, build)
     add_element(block, "suspend")
@@ -108,6 +125,9 @@ def emit_choice(parent: ET.Element, question: Question, build: SurveyBuild) -> C
         row = add_element(loop, "looprow", label=str(task))
         add_element(row, "loopvar", str(task), name="task")
     warnings = list(design.stats.warnings)
+    stale = _stale(question, design)
+    if stale:
+        warnings.append(stale)
     for warning in warnings:
         _warn(build, f"{question.id} design: {warning}")
     return _item(
@@ -122,38 +142,95 @@ def _maxdiff_task(
     name: str,
     data: str,
     version: str,
+    order: str,
     build: SurveyBuild,
 ) -> list[Punch]:
     """One MaxDiff task: Most and Least columns over the items the version shows."""
     setup = spec_of(question).choice
+    label = f"{name}_[loopvar: label]"
     node = add_element(
         block,
         "radio",
-        label=f"{name}_[loopvar: label]",
+        label=label,
         adim="cols",
         grouping="cols",
         unique="1",
         optional="0",
+        shuffle="rows",
     )
     _titles(node, question, build)
+    add_element(node, "exec", f"{order}({label}, {version}.selected.index, [loopvar: task])")
     add_element(node, "col", setup.best_label if setup else "Most important", label="best")
     add_element(node, "col", setup.worst_label if setup else "Least important", label="worst")
-    rows = build.rows.get(question.id, {})
     labels = dict(zip([str(code) for code in design.item_codes], design.item_labels, strict=False))
+    codes = [str(code) for code in design.item_codes]
+    # Reason: Decipher stores a row's position (1, 2, 3 ...) unless the row has a value, so
+    # codes that are not 1..n in order are written as values and the data holds the codes.
+    valued = all(code.lstrip("-").isdigit() for code in codes) and [
+        int(code) for code in codes
+    ] != list(range(1, len(codes) + 1))
     punches: list[Punch] = []
     options = {str(option.code): option.label for option in question.options}
-    for index, code in enumerate(design.item_codes, start=1):
-        row = rows.get(str(code), f"r{index}")
+    for code, row in _item_rows(question, design, build):
         text = options.get(str(code)) or labels.get(str(code)) or str(code)
         add_element(
             node,
             "row",
             text,
             label=row,
+            value=str(int(code)) if valued else None,
             cond=f"{code!r} in {data}[{version}.selected.index][[loopvar: task] - 1]",
         )
         punches.append(Punch(code=str(code), label=text, row_label=row))
     return punches
+
+
+def _item_rows(
+    question: Question, design: ChoiceDesign, build: SurveyBuild
+) -> list[tuple[int | str, str]]:
+    """Each design item's code and row label, in the order the rows are written."""
+    rows = build.rows.get(question.id, {})
+    return [
+        (code, rows.get(str(code), f"r{index}"))
+        for index, code in enumerate(design.item_codes, start=1)
+    ]
+
+
+def _stale(question: Question, design: ChoiceDesign) -> str:
+    """Why the design no longer fits the question, or "" when it does."""
+    if design.kind == "maxdiff":
+        mine = [str(option.code) for option in question.options]
+        theirs = [str(code) for code in design.item_codes]
+        added = [code for code in mine if code not in theirs]
+        gone = [code for code in theirs if code not in mine]
+        if mine and (added or gone):
+            parts = []
+            if added:
+                parts.append(f"not in the design: {', '.join(added)}")
+            if gone:
+                parts.append(f"no longer in the question: {', '.join(gone)}")
+            return (
+                f"The design was made for other items ({'; '.join(parts)}). "
+                "Generate or upload the design again."
+            )
+        return ""
+    setup = spec_of(question).choice
+    wanted = setup.attributes if setup else []
+
+    def key(attributes: list) -> dict[str, list[str]]:
+        return {
+            " ".join(a.name.split()).casefold(): [
+                " ".join(level.split()).casefold() for level in a.levels
+            ]
+            for a in attributes
+        }
+
+    if wanted and key(wanted) != key(design.attributes):
+        return (
+            "The design's attributes and levels differ from the question's. "
+            "Generate or upload the design again."
+        )
+    return ""
 
 
 def _conjoint_task(
@@ -181,7 +258,9 @@ def _conjoint_task(
         punches.append(
             Punch(code=str(concept), label=f"Concept {concept}", row_label=f"c{concept}")
         )
-    if design.none_option:
+    # Reason: None is not part of the design but a setting of the question, which may have
+    # changed since the design was made.
+    if setup.none_option if setup else design.none_option:
         label = setup.none_label if setup else "None of these"
         add_element(node, "row", label, label="none", value=str(NONE_VALUE))
         punches.append(Punch(code=str(NONE_VALUE), label=label, row_label="none"))

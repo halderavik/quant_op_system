@@ -21,7 +21,7 @@ from typing import Any
 from app.engines.decipher_cond import ConditionError, condition_holds
 from app.engines.decipher_preview import _apply
 from app.engines.synthetic_draw import _weights, draw, match_choice
-from app.engines.synthetic_survey import Spec
+from app.engines.synthetic_survey import Spec, task_view
 from app.errors import AppError
 from app.schemas.synthetic import Persona, PersonaAnswers, QuestionProfile, QuotaTarget
 
@@ -193,9 +193,17 @@ def _interview(
             return spec.label or "a terminate"
         if spec.kind == "loop" and shown:
             warned.add(f"{spec.label} is a loop with no questions inside, so it has no data.")
-        if spec.answered and shown:
+        if spec.answered and shown and spec.exercise is not None and not spec.task:
+            # Reason: Decipher gives each respondent a design version at random.
+            drawn = draw(spec, None, None, rng)
+            person.values.update(drawn.values)
+            person.asked.add(spec.label)
+            _apply(facts, spec.label, drawn.answer)
+        elif spec.answered and shown:
             profile = _persona_profile(profiles.get(spec.label), persona)
             shifts = _shifts((loadings or {}).get(spec.label, []), traits or {})
+            # Reason: a MaxDiff task shows only the items the respondent's version puts in it.
+            spec = task_view(spec, facts)
             drawn = draw(spec, profile, forced.get(spec.label), rng, shifts)
             person.values.update(drawn.values)
             person.asked.add(spec.label)

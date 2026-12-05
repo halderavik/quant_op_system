@@ -85,7 +85,7 @@ After a rejected upload: `launch_errors` (Decipher's error messages, `["line 41:
 
 MaxDiff rows are `[version, task, item code, ...]`; conjoint rows are `[version, task, concept, level of attribute 1, ...]`, counting from 1. The upload file has a `Design` sheet in the same layout (header `Version, Task, Item 1..k` or `Version, Task, Concept, <attribute names>`) and an `Items` sheet (`Code, Label`) or `Attributes` sheet (`Attribute, Level, Label`). Examples: `docs/examples/maxdiff-design-example.xlsx`, `docs/examples/cbc-design-example.xlsx`.
 
-In Decipher data, `v<label>` is the respondent's version (1-based) and `<label>_<task>` the answers: MaxDiff `best` and `worst` columns hold item codes, conjoint holds the chosen concept, 99 for None.
+In Decipher data, `v<label>` is the respondent's version (1-based) and `<label>_<task>` the answers: MaxDiff `best` and `worst` columns hold item codes (rows carry the codes as values when they are not 1..n; non-numeric codes store the row's position), conjoint holds the chosen concept, 99 for None.
 
 ### `synthetic_data` content addition
 

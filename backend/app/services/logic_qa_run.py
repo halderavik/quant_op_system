@@ -55,7 +55,15 @@ def logic_qa(db: Session, project_id: str, respondents: int = RESPONDENTS) -> di
         raise AppError("There is no questionnaire to test the XML against.", "not_found", 404)
     document = Questionnaire.model_validate(revision.content)
     count = max(50, min(int(respondents), 2000))
-    result = run_logic_qa(document, str(content["xml"]), list(content.get("items") or []), count)
+    from app.services.choice_designs import designs_for
+
+    result = run_logic_qa(
+        document,
+        str(content["xml"]),
+        list(content.get("items") or []),
+        count,
+        designs=designs_for(db, project_id),
+    )
     result["survey_version"] = survey.version if survey else None
     result["questionnaire_version"] = revision.version
     return result

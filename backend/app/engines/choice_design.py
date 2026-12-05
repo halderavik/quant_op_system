@@ -2,7 +2,8 @@
 
 MaxDiff: each task shows ``per_task`` of the items. Within a version every item is
 shown as evenly as the numbers allow, and across versions the pairs of items shown
-together are spread as evenly as a short random search finds.
+together, and the places on screen each item takes, are spread as evenly as a short
+random search finds. The survey shows a task's items in the design's order.
 
 Conjoint: each task shows ``per_task`` concepts, each a level of every attribute.
 Within a version every level of an attribute is shown as evenly as possible, a task
@@ -68,6 +69,7 @@ def generate_maxdiff(
     items = list(range(len(codes)))
     shown: Counter[int] = Counter()
     pairs: Counter[tuple[int, int]] = Counter()
+    places: Counter[tuple[int, int]] = Counter()
     rows: list[list[int | str]] = []
     for version in range(1, versions + 1):
         local: Counter[int] = Counter()
@@ -84,7 +86,7 @@ def generate_maxdiff(
                 score = 4 * sum(local_pairs[p] for p in together) + sum(pairs[p] for p in together)
                 if score < best_score:
                     best, best_score = chosen, score
-            rng.shuffle(best)
+            best = _placed(best, places, rng)
             for index in best:
                 local[index] += 1
                 shown[index] += 1
@@ -176,6 +178,24 @@ def generate_conjoint(
         seed=seed,
     )
     return design.model_copy(update={"stats": design_stats(design)})
+
+
+def _placed(chosen: list[int], places: Counter[tuple[int, int]], rng: random.Random) -> list[int]:
+    """A task's items in the order shown, each put where it has been least often.
+
+    Reason: respondents favour the top of a list, so every item should take every
+    place about equally often across the design.
+    """
+    best, best_score = list(chosen), float("inf")
+    order = list(chosen)
+    for _ in range(_TRIES):
+        rng.shuffle(order)
+        score = sum(places[(item, place)] ** 2 for place, item in enumerate(order))
+        if score < best_score:
+            best, best_score = list(order), score
+    for place, item in enumerate(best):
+        places[(item, place)] += 1
+    return best
 
 
 def _levels(count: int, concepts: int, used: Counter, rng: random.Random) -> list[int]:
@@ -337,7 +357,7 @@ def example_workbook(kind: str) -> bytes:
             "MaxDiff design file for Quant OS.",
             "Design sheet: one row per task. Version and Task count from 1. Item 1, Item 2 ... are the item codes shown in that task, in the order shown.",
             "Every version must have the same number of tasks, and every task the same number of items.",
-            "Items sheet (optional): Code and Label of every item. The codes must match the answer codes of the MaxDiff question in the questionnaire.",
+            "Items sheet (optional): Code and Label of every item. The codes must match the answer codes of the MaxDiff question in the questionnaire, with the same labels.",
             "Each respondent is given one version at random.",
         ]
     elif kind == "conjoint":
@@ -352,7 +372,7 @@ def example_workbook(kind: str) -> bytes:
             "Choice-based conjoint (CBC) design file for Quant OS.",
             "Design sheet: one row per concept. Version, Task and Concept count from 1. Each attribute has its own column, named exactly as in the Attributes sheet, holding the level number shown.",
             "Every task must have the same number of concepts. A None option is not part of the design; it is set on the question.",
-            "Attributes sheet: one row per level, with the attribute name, the level number (1, 2, 3 ...), and the text respondents see.",
+            "Attributes sheet: one row per level, with the attribute name, the level number (1, 2, 3 ...), and the text respondents see. When the question already lists its attributes, the sheet must give each level number the same text.",
             "Each respondent is given one version at random.",
         ]
     else:
@@ -413,10 +433,15 @@ def read_design(
     header = [str(cell or "").strip() for cell in table[0]]
     body = [row for row in table[1:] if any(cell not in (None, "") for cell in row)]
     if kind == "maxdiff":
+        file_items = _items(book[names["items"]]) if "items" in names else {}
         return _read_maxdiff(
-            header, body, filename, question_id, item_codes or [], item_labels or []
+            header, body, filename, question_id, item_codes or [], item_labels or [], file_items
         )
     file_attributes = _attributes(book[names["attributes"]]) if "attributes" in names else []
+    if attributes and file_attributes:
+        # Reason: the level numbers are read with the question's text, so a file whose own
+        # Attributes sheet gives them other text would be programmed with the wrong levels.
+        _check_same_attributes(attributes, file_attributes)
     return _read_conjoint(
         header, body, filename, question_id, attributes or file_attributes, none_option
     )
@@ -429,6 +454,7 @@ def _read_maxdiff(
     question_id: str,
     codes: list[int | str],
     labels: list[str],
+    file_items: dict[str, str] | None = None,
 ) -> ChoiceDesign:
     if [h.lower() for h in header[:2]] != ["version", "task"] or len(header) < 4:
         raise AppError(
@@ -438,9 +464,29 @@ def _read_maxdiff(
         )
     width = len([h for h in header[2:] if h])
     known = {str(code): code for code in codes}
+    if known and width >= len(known):
+        raise AppError(
+            f"A task shows {width} items, but the question has only {len(known)}; "
+            "each task must show fewer items than the question has.",
+            "invalid_request",
+            422,
+        )
+    file_items = file_items or {}
+    if known and file_items:
+        _check_same_items(known, dict(zip(known, labels, strict=False)), file_items)
     rows: list[list[int | str]] = []
+    first_row: dict[tuple[int, int], int] = {}
     for number, raw in enumerate(body, start=2):
         version, task = _whole(raw[0], "Version", number), _whole(raw[1], "Task", number)
+        if (version, task) in first_row:
+            raise AppError(
+                f"Row {number} repeats version {version} task {task} "
+                f"(already in row {first_row[(version, task)]}).",
+                "invalid_request",
+                422,
+            )
+        first_row[(version, task)] = number
+        _check_no_extra_cells(raw, 2 + width, number, "Item")
         cells = [cell for cell in raw[2 : 2 + width] if cell not in (None, "")]
         if len(cells) != width:
             raise AppError(
@@ -450,11 +496,7 @@ def _read_maxdiff(
             )
         items: list[int | str] = []
         for cell in cells:
-            key = (
-                str(int(cell))
-                if isinstance(cell, float) and cell.is_integer()
-                else str(cell).strip()
-            )
+            key = _code(cell)
             if known and key not in known:
                 raise AppError(
                     f"Row {number} uses item code {key}, which the question does not have. "
@@ -467,12 +509,17 @@ def _read_maxdiff(
             raise AppError(f"Row {number} shows an item twice.", "invalid_request", 422)
         rows.append([version, task, *items])
     versions, tasks = _shape(rows)
+    item_codes = list(codes) or sorted(
+        {row[i] for row in rows for i in range(2, len(row))}, key=str
+    )
     design = ChoiceDesign(
         question_id=question_id,
         kind="maxdiff",
-        item_codes=list(codes)
-        or sorted({row[i] for row in rows for i in range(2, len(row))}, key=str),
-        item_labels=list(labels),
+        item_codes=item_codes,
+        # Reason: a question without items takes their text from the file's Items sheet.
+        item_labels=list(labels)
+        if codes
+        else [file_items.get(str(code), str(code)) for code in item_codes],
         per_task=width,
         tasks=tasks,
         versions=versions,
@@ -522,6 +569,7 @@ def _read_conjoint(
             _whole(raw[1], "Task", number),
             _whole(raw[2], "Concept", number),
         )
+        _check_no_extra_cells(raw, 3 + len(names), number, "attribute")
         levels = []
         for attribute, cell in zip(ordered, raw[3 : 3 + len(names)], strict=False):
             level = _whole(cell, attribute.name, number)
@@ -539,6 +587,19 @@ def _read_conjoint(
     concepts = Counter((int(row[0]), int(row[1])) for row in rows)
     if len(set(concepts.values())) != 1:
         raise AppError("Every task must have the same number of concepts.", "invalid_request", 422)
+    numbers: dict[tuple[int, int], list[int]] = {}
+    for row in rows:
+        numbers.setdefault((int(row[0]), int(row[1])), []).append(int(row[2]))
+    for (version, task), found in numbers.items():
+        # Reason: concepts are shown in concept order, so a repeated or skipped number
+        # would show a different concept from the one the file puts in that place.
+        if sorted(found) != list(range(1, len(found) + 1)):
+            raise AppError(
+                f"Version {version} task {task} has concepts {', '.join(map(str, found))}; "
+                f"number them 1 to {len(found)}, once each.",
+                "invalid_request",
+                422,
+            )
     versions, tasks = _shape(rows)
     design = ChoiceDesign(
         question_id=question_id,
@@ -592,6 +653,91 @@ def _attributes(sheet) -> list[ChoiceAttribute]:
             raise AppError(f"{name}'s levels must be numbered 1, 2, 3 ...", "invalid_request", 422)
         attributes.append(ChoiceAttribute(name=name, levels=[levels[i] for i in sorted(levels)]))
     return attributes
+
+
+def _items(sheet) -> dict[str, str]:
+    """Item text from an ``Items`` sheet: Code, Label, keyed by the code as text."""
+    found: dict[str, str] = {}
+    for row in _table(sheet)[1:]:
+        if not row or row[0] in (None, ""):
+            continue
+        label = row[1] if len(row) > 1 else None
+        found[_code(row[0])] = "" if label in (None, "") else str(label).strip()
+    return found
+
+
+def _code(cell: object) -> str:
+    """An item code from a cell, as text: 3.0 is read as 3."""
+    return str(int(cell)) if isinstance(cell, float) and cell.is_integer() else str(cell).strip()
+
+
+def _same_text(left: str, right: str) -> bool:
+    return " ".join(str(left).split()).casefold() == " ".join(str(right).split()).casefold()
+
+
+def _check_same_items(
+    known: dict[str, int | str], labels: dict[str, str], file_items: dict[str, str]
+) -> None:
+    """The Items sheet must give each code the question's text for that code."""
+    for code, text in file_items.items():
+        if code not in known:
+            raise AppError(
+                f"The Items sheet has code {code}, which the question does not have. "
+                f"Its codes are {', '.join(known)}.",
+                "invalid_request",
+                422,
+            )
+        mine = labels.get(code)
+        if text and mine and not _same_text(text, mine):
+            raise AppError(
+                f'The Items sheet calls code {code} "{text}", but in the question code {code} '
+                f'is "{mine}". Make the codes match the question, or leave the Items sheet out.',
+                "invalid_request",
+                422,
+            )
+
+
+def _check_same_attributes(mine: list[ChoiceAttribute], theirs: list[ChoiceAttribute]) -> None:
+    """The file's Attributes sheet must give each level number the question's text."""
+    by_name = {" ".join(a.name.split()).casefold(): a for a in mine}
+    for attribute in theirs:
+        own = by_name.get(" ".join(attribute.name.split()).casefold())
+        if own is None:
+            raise AppError(
+                f"The Attributes sheet has {attribute.name}, which the question does not have. "
+                f"Its attributes are {', '.join(a.name for a in mine)}.",
+                "invalid_request",
+                422,
+            )
+        if len(attribute.levels) > len(own.levels):
+            raise AppError(
+                f"The Attributes sheet gives {attribute.name} {len(attribute.levels)} levels; "
+                f"the question has {len(own.levels)}.",
+                "invalid_request",
+                422,
+            )
+        for number, (text, wanted) in enumerate(
+            zip(attribute.levels, own.levels, strict=False), start=1
+        ):
+            if not _same_text(text, wanted):
+                raise AppError(
+                    f'The Attributes sheet calls {attribute.name} level {number} "{text}", but '
+                    f'in the question it is "{wanted}". Number the levels as the question does, '
+                    "or leave the Attributes sheet out.",
+                    "invalid_request",
+                    422,
+                )
+
+
+def _check_no_extra_cells(raw: list, width: int, row: int, what: str) -> None:
+    """A row may not hold values to the right of the header's last column."""
+    if any(cell not in (None, "") for cell in raw[width:]):
+        raise AppError(
+            f"Row {row} has more values than the header has {what} columns; "
+            "add a header for each column or remove the extra values.",
+            "invalid_request",
+            422,
+        )
 
 
 def _table(sheet) -> list[list]:

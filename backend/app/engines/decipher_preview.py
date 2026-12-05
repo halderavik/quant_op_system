@@ -1,10 +1,12 @@
 """Walk a Decipher survey XML file the way a respondent would."""
 
+import copy
 import html
 import re
 import xml.etree.ElementTree as ET
 from typing import Any
 
+from app.engines.choice_xml import Exercise, read_exercises
 from app.engines.decipher_cond import ConditionError, condition_holds
 from app.schemas.preview import (
     PreviewAnswer,
@@ -31,6 +33,8 @@ _LOOP_NOTE = "Nested questions are not in the questionnaire schema."
 _DATE = "Please enter a date as YYYY-MM-DD"
 _TOTAL = "Please make sure the numbers total 100"
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+_LOOPVAR = re.compile(r"\[loopvar:\s*(\w+)\s*\]")
+_EXERCISE = "exercise"  # marks a task screen built from a MaxDiff or conjoint design
 
 
 def step_preview(
@@ -52,7 +56,7 @@ def step_preview(
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
         return PreviewScreen(status="error", message=f"The survey XML is not well-formed ({exc}).")
-    nodes = _flatten(root)
+    nodes = _flatten(_with_exercise_tasks(root))
     start = 0
     if current_label is not None:
         found = _index_of(nodes, current_label)
@@ -126,6 +130,9 @@ def _walk(
     jumps: set[int] = set()
     while index < len(nodes):
         element = nodes[index]
+        if element.tag not in {"term", "goto"} and "execute" in (element.get("where") or ""):
+            index += 1  # a hidden question Decipher fills in code, such as a design version
+            continue
         visible, error = _visible(element.get("cond"), facts)
         if error is not None:
             return error
@@ -224,8 +231,80 @@ def _question(element: ET.Element, xml: str) -> PreviewScreen:
         shuffle=element.get("shuffle") == "rows",
         verify=element.get("verify"),
         check=_check(element),
-        warning=_LOOP_NOTE if element.tag == "loop" and _LOOP_NOTE in xml else None,
+        warning=element.get(_EXERCISE)
+        or (_LOOP_NOTE if element.tag == "loop" and _LOOP_NOTE in xml else None),
     )
+
+
+def _with_exercise_tasks(root: ET.Element) -> ET.Element:
+    """Replace each MaxDiff and conjoint loop with one screen per task of design version 1.
+
+    Decipher draws a version per respondent in code the preview does not run, so the
+    preview shows version 1: each task's items in the design's order, or its concepts
+    written out, under the loop's condition.
+    """
+    exercises = read_exercises(root)
+    if not exercises:
+        return root
+    parents = {child: parent for parent in root.iter() for child in parent}
+    for loop in list(root.iter("loop")):
+        exercise = exercises.get(loop.get("label") or "")
+        parent = parents.get(loop)
+        task = loop.find("block/radio")
+        if exercise is None or parent is None or task is None or not exercise.design:
+            continue
+        screens = [
+            _task_screen(task, exercise, number, loop.get("cond"))
+            for number in range(1, exercise.tasks + 1)
+        ]
+        index = list(parent).index(loop)
+        parent.remove(loop)
+        for offset, screen in enumerate(screens):
+            parent.insert(index + offset, screen)
+    return root
+
+
+def _task_screen(task: ET.Element, exercise: Exercise, number: int, cond: str | None) -> ET.Element:
+    """One task of version 1, as Decipher would show it."""
+    screen = copy.deepcopy(task)
+    for node in screen.iter():
+        node.text = (
+            _LOOPVAR.sub(
+                lambda m: str(number) if m.group(1) in {"task", "label"} else m.group(0),
+                node.text or "",
+            )
+            or node.text
+        )
+    screen.set("label", (task.get("label") or "").replace("[loopvar: label]", str(number)))
+    for key in ("cond", "shuffle"):
+        screen.attrib.pop(key, None)
+    if cond:
+        screen.set("cond", cond)
+    for statement in screen.findall("exec"):
+        screen.remove(statement)
+    rows = screen.findall("row")
+    for row in rows:
+        screen.remove(row)
+    if exercise.kind == "maxdiff":
+        by_item = {str(exercise.item_of_row[row.get("label") or ""]): row for row in rows}
+        kept = [by_item[str(code)] for code in exercise.shown(0, number) if str(code) in by_item]
+    else:
+        kept = []
+        for row in rows:
+            if row.get("label") in exercise.concepts:
+                concept = exercise.concepts.index(row.get("label")) + 1
+                row.text = exercise.concept_text(0, number, concept).replace("<br/>", "; ")
+            kept.append(row)
+    for row in kept:
+        row.attrib.pop("cond", None)
+        screen.append(row)
+    kind = "MaxDiff" if exercise.kind == "maxdiff" else "Conjoint"
+    screen.set(
+        _EXERCISE,
+        f"{kind} task {number} of {exercise.tasks}, shown for design version 1 of "
+        f"{len(exercise.design)}. Each respondent gets one version at random.",
+    )
+    return screen
 
 
 def _title(element: ET.Element) -> str:

@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
+from app.engines.choice_xml import Exercise, read_exercises, task_number, version_index
 from app.engines.decipher_preview import _flatten
 from app.errors import AppError
 
@@ -53,6 +54,10 @@ class Spec:
     names: list[str] = field(default_factory=list)
     open_names: dict[str, str] = field(default_factory=dict)
     ending: set[str] = field(default_factory=set)
+    # A MaxDiff or conjoint task (``task`` counts from 1), or the exercise's hidden
+    # version question (``task`` 0); the design says which items each version shows.
+    exercise: Exercise | None = None
+    task: int = 0
 
     @property
     def answered(self) -> bool:
@@ -66,6 +71,7 @@ class Spec:
             "allocation",
             "text",
             "date",
+            "maxdiff",
         }
 
 
@@ -93,14 +99,20 @@ def parse_survey(
         raise AppError(f"The survey XML is not well-formed ({exc}).", "bad_xml") from exc
     punches = _punches(items)
     by_label = _questions_by_label(items, questions or [])
+    exercises = read_exercises(root)
     origin = _expand_loops(root)
     specs = [
-        _spec(node, punches.get(origin.get(id(node), node.get("label") or ""), {}))
+        _spec(node, _codes(punches, origin.get(id(node), node.get("label") or "")))
         for node in _flatten(root)
     ]
     looped = {node.get("label") for node in root.iter() if id(node) in origin}
     for spec in specs:
-        if spec.answered:
+        _mark_exercise(spec, exercises)
+        if spec.kind == "maxdiff":
+            # Reason: Decipher stores a Most/Least task per column (Q10_1best), each
+            # holding the chosen item's code.
+            spec.names = [_safe(f"{spec.label}{col.label}") for col in spec.cols]
+        elif spec.answered:
             # Reason: a looped copy (Q10_1) is named from its own label, not the questionnaire's.
             spec.names = _names(spec, None if spec.label in looped else by_label.get(spec.label))
             spec.open_names = {
@@ -116,6 +128,45 @@ def parse_survey(
 
 
 _LOOPVAR = re.compile(r"\[loopvar:\s*(\w+)\s*\]")
+_LOOPED_LABEL = re.compile(r"_?\[loopvar:[^\]]*\]$")
+
+
+def _codes(punches: dict[str, dict[str, str]], label: str) -> dict[str, str]:
+    """A question's codes; a looped copy (Q10_[loopvar: label]) uses its loop's (Q10)."""
+    return punches.get(label) or punches.get(_LOOPED_LABEL.sub("", label), {})
+
+
+def _mark_exercise(spec: Spec, exercises: dict[str, Exercise]) -> None:
+    """Tie an exercise's version question and task copies to its design."""
+    for exercise in exercises.values():
+        if spec.label == exercise.version_label:
+            spec.exercise, spec.task = exercise, 0
+            return
+        number = task_number(exercise, spec.label)
+        if number is not None and spec.tag == "radio":
+            spec.exercise, spec.task = exercise, number
+            if exercise.kind == "maxdiff" and spec.kind == "grid":
+                spec.kind = "maxdiff"
+            return
+
+
+def task_view(spec: Spec, facts: dict[str, Any]) -> Spec:
+    """A MaxDiff task as this respondent sees it: the version's items, in its order.
+
+    Args:
+        spec: Any step.
+        facts: The respondent's answers so far, holding the version question's answer.
+
+    Returns:
+        The step itself, or for a MaxDiff task a copy with only the items shown.
+    """
+    exercise = spec.exercise
+    if exercise is None or spec.kind != "maxdiff" or not spec.task:
+        return spec
+    by_code = {str(code): row for row, code in exercise.item_of_row.items()}
+    labels = [by_code.get(str(code)) for code in exercise.shown(version_index(exercise, facts), spec.task)]
+    rows = {row.label: row for row in spec.rows}
+    return replace(spec, rows=[rows[label] for label in labels if label in rows])
 
 
 def _expand_loops(root: ET.Element) -> dict[int, str]:

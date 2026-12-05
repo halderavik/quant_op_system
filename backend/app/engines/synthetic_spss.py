@@ -155,6 +155,7 @@ def check_file(
     )
     checks.append(_labeled(specs, people))
     checks.append(_ranks(specs, people))
+    checks.append(_best_worst(specs, people))
     checks.append(_totals(specs, people))
     checks.append(_skips(specs, people))
     checks.append(_readback(payload, frame))
@@ -190,9 +191,9 @@ def _labeled(specs: list[Spec], people: list[Any]) -> ValidationCheck:
     """Every single-select and grid value is one of the question's codes."""
     bad: list[str] = []
     for spec in specs:
-        if spec.kind not in {"single", "grid"}:
+        if spec.kind not in {"single", "grid", "maxdiff"}:
             continue
-        choices = spec.rows if spec.kind == "single" else spec.cols
+        choices = spec.rows if spec.kind in {"single", "maxdiff"} else spec.cols
         allowed = {code_value(choice.code) for choice in choices}
         for name in spec.names:
             if any(
@@ -230,6 +231,28 @@ def _ranks(specs: list[Spec], people: list[Any]) -> ValidationCheck:
         "Every rank question uses each position once."
         if not bad
         else "Repeated or missing ranks in " + ", ".join(bad),
+    )
+
+
+def _best_worst(specs: list[Spec], people: list[Any]) -> ValidationCheck:
+    """Each MaxDiff task has a most and a least important item, never the same one."""
+    bad: list[str] = []
+    for spec in specs:
+        if spec.kind != "maxdiff" or len(spec.names) < 2:
+            continue
+        for person in people:
+            if spec.label not in person.asked:
+                continue
+            best, worst = (person.values.get(name) for name in spec.names[:2])
+            if best is None or worst is None or best == worst:
+                bad.append(spec.label)
+                break
+    return _check(
+        "best_differs_from_worst",
+        not bad,
+        "Every MaxDiff task has a different most and least important item."
+        if not bad
+        else "Same or missing best and worst in " + ", ".join(bad[:8]),
     )
 
 
@@ -297,6 +320,9 @@ def _label(spec: Spec, index: int) -> str:
     """Variable label for one stored value."""
     if spec.kind in {"single", "number", "text", "date"}:
         return _clip(f"{spec.label}: {spec.title}")
+    if spec.kind == "maxdiff":
+        column = spec.cols[index] if index < len(spec.cols) else None
+        return _clip(f"{spec.label} {column.text if column else ''}: {spec.title}")
     row = spec.rows[index] if index < len(spec.rows) else None
     return _clip(f"{spec.label} {row.text if row else ''}: {spec.title}")
 
@@ -318,7 +344,7 @@ def _measure(spec: Spec) -> str:
 
 def _string_codes(spec: Spec) -> bool:
     """Return whether any code is not a number, so the column must be text."""
-    choices = spec.rows if spec.kind == "single" else spec.cols
+    choices = spec.rows if spec.kind in {"single", "maxdiff"} else spec.cols
     return any(isinstance(code_value(choice.code), str) for choice in choices)
 
 
@@ -329,9 +355,9 @@ def _value_labels(spec: Spec) -> dict[Any, str] | None:
     if spec.kind == "rank":
         positions = min(spec.positions or len(spec.rows), len(spec.rows))
         return {rank: f"Rank {rank}" for rank in range(1, positions + 1)}
-    if spec.kind not in {"single", "grid"}:
+    if spec.kind not in {"single", "grid", "maxdiff"}:
         return None
     if _string_codes(spec):
         return None
-    choices = spec.rows if spec.kind == "single" else spec.cols
+    choices = spec.rows if spec.kind in {"single", "maxdiff"} else spec.cols
     return {code_value(choice.code): _clip(choice.text) for choice in choices}

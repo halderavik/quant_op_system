@@ -168,9 +168,14 @@ def restore_players(xml: str) -> str:
 
 
 def _question_node(survey: ET.Element, label: str) -> ET.Element | None:
-    """The question element with this label, inside loops and blocks too."""
+    """The question element with this label, inside loops and blocks too.
+
+    Reason: a MaxDiff or conjoint exercise is a loop labelled after the question, and the
+    question it asks on every pass is ``<label>_[loopvar: label]``; media go on that one.
+    """
+    looped = f"{label}_[loopvar: label]"
     for node in survey.iter():
-        if node.tag in _QUESTION_TAGS and node.get("label") == label:
+        if node.tag in _QUESTION_TAGS and node.get("label") in (label, looped):
             return node
     return None
 

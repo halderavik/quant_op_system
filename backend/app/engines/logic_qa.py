@@ -28,7 +28,8 @@ from app.engines.decipher_similarity import _parse, _questions
 from app.engines.flow import describe_comparison, reference_table
 from app.engines.synthetic_draw import draw
 from app.engines.synthetic_sim import _shown
-from app.engines.synthetic_survey import Spec, parse_survey
+from app.engines.synthetic_survey import Spec, parse_survey, task_view
+from app.schemas.choice import ChoiceDesign
 from app.schemas.expression import BoolExpr, Comparison, Expr
 from app.schemas.preview import PreviewAnswer
 from app.schemas.questionnaire import DerivedVariable, Question, Questionnaire
@@ -62,6 +63,8 @@ _ANSWERED = {
     "date",
     "grid",
     "screener",
+    "maxdiff",
+    "conjoint",
 }
 
 
@@ -80,6 +83,7 @@ def run_logic_qa(
     items: list[dict[str, Any]],
     respondents: int = RESPONDENTS,
     seed: int = 11,
+    designs: dict[str, ChoiceDesign] | None = None,
 ) -> dict[str, Any]:
     """Run simulated respondents through the XML and check them against the questionnaire.
 
@@ -89,6 +93,9 @@ def run_logic_qa(
         items: Coverage items stored with the XML; they map question ids to labels and codes.
         respondents: How many respondents to simulate.
         seed: Random seed, so a run can be repeated.
+        designs: The stored MaxDiff and conjoint designs by question id. Every version and
+            task the XML holds is checked against them; without them, the XML is checked
+            against itself only.
 
     Returns:
         Agreement, per-question counts, issues with example answers, and warnings.
@@ -191,6 +198,11 @@ def run_logic_qa(
     for item in listed:
         item["message"] = _message(item, respondents, questions)
     listed.extend(_quota_issues(document, outside, completes))
+    from app.engines.logic_qa_choice import exercise_issues
+
+    found, notes = exercise_issues(document, xml, label_of, designs)
+    listed.extend(found)
+    warned.update(notes)
     return {
         "respondents": respondents,
         "agreement": round(100 * agreed / respondents, 1) if respondents else None,
@@ -299,6 +311,10 @@ def _walk_xml(
         if spec.kind == "term" and shown:
             run.term = spec.label or "a terminate"
             return run
+        if spec.exercise is not None and spec.answered and shown:
+            _exercise_step(spec, facts, id_of, run, rng)
+            index += 1
+            continue
         if spec.answered and shown and spec.label not in hidden_labels:
             qid = id_of.get(spec.label, spec.label)
             drawn = draw(spec, None, None, rng)
@@ -329,6 +345,23 @@ def _walk_xml(
             run.answers[qid] = _value(spec, answer)
         index += 1
     return run
+
+
+def _exercise_step(
+    spec: Spec, facts: dict[str, Any], id_of: dict[str, str], run: _Run, rng: random.Random
+) -> None:
+    """A MaxDiff or conjoint step: the hidden version draw, or one task of the loop."""
+    if not spec.task:
+        # Reason: Decipher draws the version in the hidden question's exec.
+        _apply(facts, spec.label, draw(spec, None, None, rng).answer)
+        return
+    exercise = spec.exercise
+    qid = id_of.get(exercise.label, exercise.label) if exercise else spec.label
+    view = task_view(spec, facts)
+    _apply(facts, spec.label, draw(view, None, None, rng).answer)
+    if qid not in run.asked:
+        run.asked.append(qid)
+    run.answers[qid] = "answered"
 
 
 def _would_screen_out(

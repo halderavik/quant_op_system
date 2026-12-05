@@ -2,6 +2,7 @@
 
 import io
 import xml.etree.ElementTree as ET
+from collections import Counter
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,7 +21,13 @@ from app.engines.logic_qa import run_logic_qa
 from app.errors import AppError
 from app.main import create_app
 from app.schemas.choice import ChoiceAttribute, ChoiceSetup
-from app.schemas.questionnaire import Option, ProgrammingSpec, Question, Questionnaire
+from app.schemas.questionnaire import (
+    Option,
+    ProgrammingSpec,
+    Question,
+    QuestionMedia,
+    Questionnaire,
+)
 from tests.conftest import create_project
 from tests.test_decipher_launch import _settings
 
@@ -130,15 +137,18 @@ def test_the_example_files_are_valid_designs() -> None:
         assert design.versions == 3 and design.stats.warnings == []
 
 
-def _workbook(rows: list[list], attributes: list[list] | None = None) -> bytes:
+def _workbook(
+    rows: list[list], attributes: list[list] | None = None, items: list[list] | None = None
+) -> bytes:
     book = Workbook()
     book.active.title = "Design"
     for row in rows:
         book.active.append(row)
-    if attributes is not None:
-        sheet = book.create_sheet("Attributes")
-        for row in attributes:
-            sheet.append(row)
+    for name, extra in (("Attributes", attributes), ("Items", items)):
+        if extra is not None:
+            sheet = book.create_sheet(name)
+            for row in extra:
+                sheet.append(row)
     buffer = io.BytesIO()
     book.save(buffer)
     return buffer.getvalue()
@@ -165,6 +175,44 @@ def _workbook(rows: list[list], attributes: list[list] | None = None) -> bytes:
             [["Version", "Task", "Concept", "Brand", "Colour"], [1, 1, 1, 1, 1]],
             "conjoint",
             "Not found: Colour",
+        ),
+        (
+            [["Version", "Task", "Item 1", "Item 2"], [1, 1, 1, 2], [1, 1, 3, 4], [1, 2, 5, 6]],
+            "maxdiff",
+            "Row 3 repeats version 1 task 1",
+        ),
+        (
+            [["Version", "Task", "Item 1", "Item 2"], [1, 1, 1, 2, 3]],
+            "maxdiff",
+            "more values than the header has Item columns",
+        ),
+        (
+            [["Version", "Task", *(f"Item {i}" for i in range(1, 9))], [1, 1, *range(1, 9)]],
+            "maxdiff",
+            "must show fewer items than the question has",
+        ),
+        (
+            [
+                ["Version", "Task", "Concept", "Brand", "Price", "Warranty"],
+                [1, 1, 1, 1, 1, 1],
+                [1, 1, 1, 2, 2, 2],
+            ],
+            "conjoint",
+            "has concepts 1, 1; number them 1 to 2",
+        ),
+        (
+            [
+                ["Version", "Task", "Concept", "Brand", "Price", "Warranty"],
+                [1, 1, 1, 1, 1, 1],
+                [1, 1, 3, 2, 2, 2],
+            ],
+            "conjoint",
+            "has concepts 1, 3",
+        ),
+        (
+            [["Version", "Task", "Concept", "Brand", "Price", "Warranty"], [1, 1, 1, 1, 1, 1, 2]],
+            "conjoint",
+            "more values than the header has attribute columns",
         ),
     ],
 )
@@ -195,7 +243,192 @@ def test_a_conjoint_file_brings_its_own_attributes() -> None:
     assert design.attributes[0].levels == ["Small", "Large"] and design.per_task == 2
 
 
+def test_a_file_whose_own_text_contradicts_the_question_is_refused() -> None:
+    maxdiff = [["Version", "Task", "Item 1", "Item 2"], [1, 1, 1, 2]]
+    conjoint = [["Version", "Task", "Concept", "Brand", "Price", "Warranty"], [1, 1, 1, 1, 1, 1]]
+    reversed_levels = [["Attribute", "Level", "Label"]] + [
+        [a.name, number, label]
+        for a in ATTRIBUTES
+        for number, label in enumerate(reversed(a.levels), 1)
+    ]
+
+    with pytest.raises(AppError) as items:
+        read_design(
+            _workbook(maxdiff, items=[["Code", "Label"], [1, "Taste"], [2, "Price"]]),
+            "md.xlsx",
+            "Q10",
+            "maxdiff",
+            list(range(1, 9)),
+            ITEMS,
+        )
+    with pytest.raises(AppError) as levels:
+        read_design(
+            _workbook(conjoint, attributes=reversed_levels),
+            "cbc.xlsx",
+            "Q20",
+            "conjoint",
+            attributes=ATTRIBUTES,
+        )
+    same = read_design(
+        _workbook(maxdiff, items=[["Code", "Label"], [1, " price "], [2, "Taste"]]),
+        "md.xlsx",
+        "Q10",
+        "maxdiff",
+        list(range(1, 9)),
+        ITEMS,
+    )
+    own_items = read_design(
+        _workbook(
+            [["Version", "Task", "Item 1", "Item 2"], [1, 1, 1, 2], [1, 2, 2, 3]],
+            items=[["Code", "Label"], [1, "Red"], [2, "Green"], [3, "Blue"]],
+        ),
+        "md.xlsx",
+        "Q10",
+        "maxdiff",
+    )
+
+    assert 'calls code 1 "Taste", but in the question code 1 is "Price"' in items.value.message
+    assert 'calls Brand level 1 "Cuppa", but in the question it is "BrewCo"' in (
+        levels.value.message
+    )
+    assert same.rows == [[1, 1, 1, 2]]
+    assert own_items.item_labels == ["Red", "Green", "Blue"]
+
+
+def test_a_generated_maxdiff_puts_each_item_in_each_place_about_equally() -> None:
+    design = generate_maxdiff("Q10", list(range(1, 9)), ITEMS, 4, 6, 10, seed=3)
+
+    places = Counter((code, place) for row in design.rows for place, code in enumerate(row[2:]))
+
+    # Reason: each item is shown 30 times over 4 places, so 7 or 8 times in each.
+    assert {places[(code, place)] for code in range(1, 9) for place in range(4)} <= {7, 8}
+
+
 # ------------------------------------------------------------------ the XML
+
+
+class _Row:
+    def __init__(self, label: str, index: int) -> None:
+        self.label, self.index = label, index
+
+
+class _Rows(list):
+    order: list
+
+
+class _Question:
+    """Enough of a Decipher question for the exec that orders a MaxDiff task's rows."""
+
+    def __init__(self, labels: list[str]) -> None:
+        self.rows = _Rows(_Row(label, index) for index, label in enumerate(labels))
+        # Reason: shuffle="rows" runs before the exec, so the exec must not rely on the order.
+        self.rows.order = list(reversed(self.rows))
+
+
+def _shown(root: ET.Element, label: str, version: int, task: int) -> list:
+    """What a respondent with this version sees in this task, in order, as the XML runs."""
+    names: dict = {}
+    for node in root.iter("exec"):
+        if node.get("when") == "init" and node.text.startswith(f"{label}_DESIGN"):
+            exec(node.text, names)  # noqa: S102 - the init exec the survey runs
+    radio = next(loop for loop in root.iter("loop") if loop.get("label") == label).find(
+        "block/radio"
+    )
+    rows = radio.findall("row")
+
+    class Version:
+        class selected:  # noqa: N801 - Decipher's attribute name
+            index = version - 1
+
+    names[f"v{label}"] = Version
+    if label.startswith("Q20"):
+        return [
+            names[f"{label}_concept"](version - 1, task, number)
+            for number in range(1, len(rows) + 1)
+            if rows[number - 1].get("label") != "none"
+        ]
+    question = _Question([row.get("label") for row in rows])
+    names["current"] = question
+    statement = radio.find("exec").text.replace("[loopvar: task]", str(task))
+    exec(statement.replace(f"{label}_[loopvar: label]", "current"), names)  # noqa: S102
+    visible = [
+        row
+        for row in rows
+        if eval(  # noqa: S307 - the row's own condition, as Decipher evaluates it
+            row.get("cond").replace("[loopvar: task]", str(task)), names
+        )
+    ]
+    return [
+        row.get("value") or row.get("label")
+        for row in (rows[place.index] for place in _indexes(question.rows.order))
+        if row in visible
+    ]
+
+
+def _indexes(order: list) -> list:
+    return [_Row("", item) if isinstance(item, int) else item for item in order]
+
+
+@pytest.mark.parametrize("codes", [list(range(1, 9)), [10, 20, 30, 40, 50, 60, 70, 80]])
+def test_every_version_and_task_of_a_maxdiff_is_shown_as_designed(codes) -> None:
+    question = _maxdiff().model_copy(
+        update={
+            "options": [Option(code=c, label=label) for c, label in zip(codes, ITEMS, strict=True)]
+        }
+    )
+    generated = generate_maxdiff("Q10", codes, ITEMS, 4, 6, 3, seed=4)
+    uploaded = read_design(design_workbook(generated), "md.xlsx", "Q10", "maxdiff", codes, ITEMS)
+
+    for design in (generated, uploaded):
+        root = ET.fromstring(compile_decipher(_document(question), {"Q10": design}).xml)
+        radio = next(loop for loop in root.iter("loop")).find("block/radio")
+        values = [row.get("value") for row in radio.findall("row")]
+        for version, task, *items in design.rows:
+            wanted = [str(code) if values[0] else f"r{code}" for code in items]
+            assert _shown(root, "Q10", version, task) == wanted
+    # Reason: Decipher stores a row's position unless it has a value; codes 1..8 are positions.
+    assert values == ([None] * 8 if codes[0] == 1 else [str(code) for code in codes])
+    assert radio.get("shuffle") == "rows"
+
+
+def test_every_conjoint_concept_shows_the_designed_levels() -> None:
+    design = generate_conjoint("Q20", ATTRIBUTES, 3, 4, 3, none_option=True, seed=4)
+    root = ET.fromstring(compile_decipher(_document(_conjoint()), {"Q20": design}).xml)
+
+    for version, task in {(row[0], row[1]) for row in design.rows}:
+        wanted = [
+            "<br/>".join(
+                f"{a.name}: {a.levels[level - 1]}"
+                for a, level in zip(ATTRIBUTES, row[3:], strict=True)
+            )
+            for row in design.rows
+            if (row[0], row[1]) == (version, task)
+        ]
+        assert _shown(root, "Q20", version, task) == wanted
+
+
+def test_a_design_that_no_longer_fits_its_question_is_flagged() -> None:
+    maxdiff = generate_maxdiff("Q10", list(range(1, 7)), ITEMS[:6], 3, 4, 2, seed=1)
+    conjoint = generate_conjoint("Q20", ATTRIBUTES[:2], 3, 4, 2, none_option=True, seed=1)
+
+    program = compile_decipher(
+        _document(_maxdiff(), _conjoint(attributes=ATTRIBUTES[:2], none_option=False)),
+        {"Q10": maxdiff, "Q20": conjoint},
+    )
+    loop = next(
+        node for node in ET.fromstring(program.xml).iter("loop") if node.get("label") == "Q20"
+    )
+
+    assert program.validation_status == "passed_with_warnings"
+    assert any("not in the design: 7, 8" in warning for warning in program.warnings)
+    # Reason: None is a setting of the question, so turning it off drops it from the survey.
+    assert [row.get("label") for row in loop.find("block/radio").findall("row")] == [
+        "c1",
+        "c2",
+        "c3",
+    ]
+    changed = compile_decipher(_document(_conjoint()), {"Q20": conjoint})
+    assert any("attributes and levels differ" in warning for warning in changed.warnings)
 
 
 def test_exercises_are_programmed_as_loops_over_their_design() -> None:
@@ -325,3 +558,41 @@ def test_a_conjoint_without_attributes_asks_for_them(tmp_path) -> None:
         project_id = _project(client, _conjoint(attributes=[]))
         refused = client.post(f"/api/projects/{project_id}/choice-designs/Q20/generate", json={})
     assert refused.status_code != 200 and "no attributes and levels yet" in refused.text
+
+
+def test_media_go_on_the_question_each_exercise_task_asks() -> None:
+    media = [
+        QuestionMedia(
+            id="m1",
+            question_id="Q10",
+            file_id="f1",
+            filename="pack1.png",
+            kind="image",
+            place="answer",
+            code="1",
+        ),
+        QuestionMedia(id="m2", question_id="Q10", file_id="f2", filename="top.png", kind="image"),
+        QuestionMedia(
+            id="m3", question_id="Q20", file_id="f3", filename="machine.png", kind="image"
+        ),
+    ]
+    document = _document(_maxdiff(), _conjoint()).model_copy(update={"media": media})
+    designs = {
+        "Q10": generate_maxdiff("Q10", list(range(1, 9)), ITEMS, 4, 6, 2, seed=1),
+        "Q20": generate_conjoint("Q20", ATTRIBUTES, 3, 4, 2, none_option=True, seed=1),
+    }
+
+    program = compile_decipher(document, designs)
+    root = ET.fromstring(program.xml)
+    tasks = {
+        loop.get("label"): loop.find("block/radio")
+        for loop in root.iter("loop")
+        if loop.get("label") in {"Q10", "Q20"}
+    }
+
+    # Reason: checked live, the images load beside each MaxDiff item and under the wording.
+    assert not [warning for warning in program.warnings if "media not placed" in warning]
+    item = next(row for row in tasks["Q10"].findall("row") if row.get("label") == "r1")
+    assert item.find("img").get("src") == "[rel pack1.png]"
+    assert tasks["Q10"].find("title/img").get("src") == "[rel top.png]"
+    assert tasks["Q20"].find("title/img").get("src") == "[rel machine.png]"
