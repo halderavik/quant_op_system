@@ -1056,6 +1056,7 @@ export type ProgrammingRequest = {
   status: "passed" | "failed" | "needs_input" | "check_live" | "building";
   results: RequestCheckResult[];
   live_results: RequestCheckResult[];
+  live_checks?: RequestCheckResult[];
   needs: string[];
   summary: string;
   review: boolean;

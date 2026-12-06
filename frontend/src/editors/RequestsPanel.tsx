@@ -179,7 +179,7 @@ function RequestCard({
         </div>
         <Badge tone={status.tone}>{status.label}</Badge>
         {request.review && <Badge tone="warn">Uses JavaScript: review before launch</Badge>}
-        {request.style_checks.length > 0 && (
+        {(request.style_checks.length > 0 || request.checks.length > 0) && (
           <Button disabled={busy} onClick={onLive} size="sm" variant="ghost">
             <Eye aria-hidden className="h-3.5 w-3.5" />
             Check live
@@ -202,7 +202,12 @@ function RequestCard({
           </div>
         )}
         {request.checks.length > 0 && (
-          <Checks checks={request.checks} results={request.results} title="Checks (scripted respondents)" />
+          <Checks
+            checks={request.checks}
+            live={request.live_checks ?? []}
+            results={request.results}
+            title="Checks (scripted respondents)"
+          />
         )}
         {request.style_checks.length > 0 && (
           <div>
@@ -263,13 +268,24 @@ function RequestCard({
   );
 }
 
-function Checks({ checks, results, title }: { checks: RequestCheck[]; results: RequestCheckResult[]; title: string }) {
+function Checks({
+  checks,
+  live,
+  results,
+  title,
+}: {
+  checks: RequestCheck[];
+  live: RequestCheckResult[];
+  results: RequestCheckResult[];
+  title: string;
+}) {
   return (
     <div>
       <p className="text-xs font-medium text-ink-2">{title}</p>
       <ul className="mt-1 space-y-1">
         {checks.map((check) => {
           const result = results.find((item) => item.name === check.name);
+          const onLive = live.find((item) => item.name === check.name);
           return (
             <li className="flex gap-2 text-xs" key={check.name}>
               <ResultMark result={result} />
@@ -277,6 +293,12 @@ function Checks({ checks, results, title }: { checks: RequestCheck[]; results: R
                 {check.name}
                 <span className="block text-muted">{check.expect.map(describeExpectation).join("; ")}</span>
                 {result?.detail && result.status !== "passed" && <span className="block text-danger">{result.detail}</span>}
+                {onLive && (
+                  <span className={`block ${onLive.status === "failed" ? "text-danger" : "text-muted"}`}>
+                    Live survey: {onLive.status === "passed" ? "passed" : onLive.status === "failed" ? "failed" : "not run"}
+                    {onLive.detail ? ` · ${onLive.detail}` : ""}
+                  </span>
+                )}
               </span>
             </li>
           );

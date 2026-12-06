@@ -151,6 +151,33 @@ def logic_qa_route(project_id: str, body: LogicQaIn, db: Session = Depends(get_d
     return logic_qa(db, project_id, body.respondents)
 
 
+class LiveRespondentsIn(BaseModel):
+    """How many random respondents to take through the live survey."""
+
+    respondents: int = Field(default=5, ge=1, le=20)
+
+
+@router.post("/projects/{project_id}/decipher/live-respondents")
+async def live_respondents_route(
+    project_id: str, body: LiveRespondentsIn, request: Request, db: Session = Depends(get_db)
+) -> dict:
+    """Take random respondents through the uploaded test survey and replay them offline.
+
+    Args:
+        project_id: Project id.
+        body: Respondent count.
+        request: Current request.
+        db: Session.
+
+    Returns:
+        Per respondent the live and offline paths and endings, and screenshot file ids.
+    """
+    from app.services.live_respondent import live_respondents
+
+    ProjectRepository(db).get(project_id)
+    return await live_respondents(db, request.app.state.storage, project_id, body.respondents)
+
+
 class RequestIn(BaseModel):
     """A special case for the programmer: the researcher's words, or chosen to-dos."""
 

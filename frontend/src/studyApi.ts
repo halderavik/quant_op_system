@@ -39,6 +39,32 @@ export async function runLogicQa(projectId: string, respondents = 400): Promise<
   return parse(await send(`/api/projects/${projectId}/decipher/qa`, { respondents }));
 }
 
+export type LiveRespondent = {
+  respondent: number;
+  live_ending: string;
+  offline_ending: string;
+  pages: number;
+  asked: string[];
+  errors: Record<string, string>;
+  problem: string;
+  agrees: boolean;
+  difference: string;
+  screenshot?: string;
+};
+export type LiveRespondents = {
+  respondents: LiveRespondent[];
+  agree: number;
+  total: number;
+  completed: number;
+  terminated: number;
+  screenshots: string[];
+};
+
+/** Random respondents through the uploaded test survey, each replayed offline to compare paths. */
+export async function runLiveRespondents(projectId: string, respondents = 5): Promise<LiveRespondents> {
+  return parse(await send(`/api/projects/${projectId}/decipher/live-respondents`, { respondents }));
+}
+
 // ---------------------------------------------------------------- tracking
 
 export type Wave = { project_id: string; name: string; wave: number; label: string; has_data: boolean; current: boolean };

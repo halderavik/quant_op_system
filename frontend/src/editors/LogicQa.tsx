@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { type LogicQaResult, runLogicQa } from "../studyApi";
+import { downloadUrl } from "../api";
+import { type LiveRespondents, type LogicQaResult, runLiveRespondents, runLogicQa } from "../studyApi";
 import { Badge, Button } from "../ui";
 
 const KIND: Record<string, string> = {
@@ -54,6 +55,7 @@ export function LogicQa({ projectId }: { projectId: string }) {
         </Button>
       </div>
       {error && <p className="text-danger" role="alert">{error}</p>}
+      <LiveRun projectId={projectId} />
       {result && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -133,5 +135,81 @@ export function LogicQa({ projectId }: { projectId: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** Random respondents take the uploaded test survey; each path is replayed offline to compare. */
+function LiveRun({ projectId }: { projectId: string }) {
+  const [count, setCount] = useState(5);
+  const [report, setReport] = useState<LiveRespondents | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function run() {
+    setBusy(true);
+    setError("");
+    try {
+      setReport(await runLiveRespondents(projectId, count));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The live run failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-line bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-ink">Live respondents</span>
+        <span className="text-xs text-muted">
+          Takes the uploaded test survey in a browser with random answers, loops included, and checks the offline walk
+          agrees. Test records only.
+        </span>
+        <select
+          aria-label="Live respondents"
+          className="h-7 rounded-md border border-line-strong bg-surface px-1.5 text-xs"
+          onChange={(event) => setCount(Number(event.target.value))}
+          value={count}
+        >
+          {[1, 3, 5, 10, 20].map((n) => (
+            <option key={n} value={n}>{n}</option>
+          ))}
+        </select>
+        <Button disabled={busy} onClick={() => void run()} size="sm" variant="secondary">
+          {busy ? "Taking the survey…" : "Run live respondents"}
+        </Button>
+      </div>
+      {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+      {report && (
+        <div className="space-y-1 text-xs">
+          <p className="text-ink">
+            {report.agree} of {report.total} agree with the offline walk · {report.completed} completed,{" "}
+            {report.terminated} screened out
+          </p>
+          <ul className="space-y-1">
+            {report.respondents.map((person) => (
+              <li className={person.agrees ? "text-ink-2" : "text-warn"} key={person.respondent}>
+                Respondent {person.respondent}: live {person.live_ending}, offline {person.offline_ending},{" "}
+                {person.pages} pages
+                {person.difference && ` · ${person.difference}`}
+                {person.problem && ` · ${person.problem}`}
+                {Object.keys(person.errors).length > 0 &&
+                  ` · error at ${Object.entries(person.errors)
+                    .map(([label, message]) => `${label}: ${message}`)
+                    .join("; ")}`}
+                {person.screenshot && (
+                  <>
+                    {" "}
+                    <a className="text-accent underline" href={downloadUrl(person.screenshot)} rel="noreferrer" target="_blank">
+                      last page
+                    </a>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }

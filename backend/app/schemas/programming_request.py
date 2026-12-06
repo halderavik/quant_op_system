@@ -174,6 +174,9 @@ class ProgrammingRequest(BaseModel):
     status: RequestStatus = "building"
     results: list[CheckResult] = Field(default_factory=list)
     live_results: list[CheckResult] = Field(default_factory=list)
+    # The checks' scripted respondents taken through the uploaded survey (live respondent
+    # runner); a live pass settles a check the offline walk could not simulate.
+    live_checks: list[CheckResult] = Field(default_factory=list)
     # What only the person can give (a file, a definition); the request waits for it.
     needs: list[str] = Field(default_factory=list)
     summary: str = ""

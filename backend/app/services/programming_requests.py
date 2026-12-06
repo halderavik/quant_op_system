@@ -155,7 +155,24 @@ def recheck(document: Questionnaire, program: DecipherProgram) -> list[Programmi
     return updated
 
 
+def _with_live(results: list[CheckResult], live: list[CheckResult]) -> list[CheckResult]:
+    """Offline results, with live runs settling unsimulated checks and live failures counting."""
+    by_name = {result.name: result for result in live}
+    merged: list[CheckResult] = []
+    for result in results:
+        found = by_name.get(result.name)
+        if found is not None and (
+            found.status == "failed"
+            or (result.status == "not_simulated" and found.status == "passed")
+        ):
+            merged.append(found)
+        else:
+            merged.append(result)
+    return merged
+
+
 def _status(request: ProgrammingRequest, results: list[CheckResult]) -> str:
+    results = _with_live(results, request.live_checks)
     if any(result.status == "failed" for result in results):
         return "failed"
     if request.needs and not request.custom and not results:
@@ -665,13 +682,17 @@ def save_live_results(
     project_id: str,
     request_id: str,
     results: list[CheckResult],
+    live_checks: list[CheckResult] | None = None,
 ) -> ProgrammingRequest:
     """Keep the live checks' results on the request (a new questionnaire version)."""
     document = _latest(db, project_id)
     found = next((item for item in document.requests if item.id == request_id), None)
     if found is None:
         raise AppError("That request is not on this survey.", "not_found", 404)
-    updated = found.model_copy(update={"live_results": results})
+    changes: dict[str, Any] = {"live_results": results or found.live_results}
+    if live_checks is not None:
+        changes["live_checks"] = live_checks
+    updated = found.model_copy(update=changes)
     updated = updated.model_copy(update={"status": _status(updated, updated.results)})
     from app.services.documents import save_questionnaire
 

@@ -39,7 +39,10 @@ _LOAD_MS = 30_000
 async def check_live(
     db: Session, storage: Storage, settings: Settings, project_id: str, request_id: str
 ) -> dict[str, Any]:
-    """Run one request's style checks on the live test survey and keep the results.
+    """Run one request's checks on the live test survey and keep the results.
+
+    Look-and-feel checks read computed styles; logic checks take each scripted
+    respondent through the survey from the first page (``services/live_respondent.py``).
 
     Args:
         db: Session.
@@ -51,22 +54,21 @@ async def check_live(
     Returns:
         The request with its live results, and the screenshot file ids.
     """
+    from app.services.live_respondent import labels_from_content, run_live_checks
     from app.services.programming_requests import _latest, save_live_results
 
     document = _latest(db, project_id)
     request = next((item for item in document.requests if item.id == request_id), None)
     if request is None:
         raise AppError("That request is not on this survey.", "not_found", 404)
-    if not request.style_checks:
-        raise AppError("This request has no look-and-feel checks to run.", "bad_request", 400)
+    if not request.style_checks and not request.checks:
+        raise AppError("This request has no checks to run live.", "bad_request", 400)
     survey = ArtifactRepository(db).latest_of_type(project_id, "decipher_survey")
     content = (survey.content or {}) if survey is not None else {}
     url = content.get("survey_url") or ""
-    if (
-        not url
-        or f"({request.id})" not in (content.get("xml") or "")
-        and (f"/* {request.id}:" not in (content.get("xml") or ""))
-    ):
+    xml = content.get("xml") or ""
+    has_code = f"({request.id})" in xml or f"/* {request.id}:" in xml
+    if not url or (request.custom and not has_code):
         raise AppError(
             "Upload the survey to Decipher with this request in it first, then run the live check.",
             "not_uploaded",
@@ -74,15 +76,23 @@ async def check_live(
         )
     if urlparse(url).scheme != "https":
         raise AppError("The survey link is not an https address.", "bad_request", 400)
-    labels = _labels(content)
     db.commit()
-    results, shots = await run_style_checks(url, request.style_checks, labels)
+    results: list[CheckResult] = []
+    shots: list[tuple[str, bytes]] = []
+    if request.style_checks:
+        results, shots = await run_style_checks(url, request.style_checks, _labels(content))
+    live_checks: list[CheckResult] | None = None
+    if request.checks:
+        live_checks, more = await run_live_checks(
+            url, xml, request.checks, labels_from_content(document, content)
+        )
+        shots.extend(more)
     from app.services.stored_files import _write_export
 
     files = [
         _write_export(db, storage, project_id, name, data, "image/png") for name, data in shots
     ]
-    updated = save_live_results(db, storage, settings, project_id, request_id, results)
+    updated = save_live_results(db, storage, settings, project_id, request_id, results, live_checks)
     return {"request": updated.model_dump(mode="json"), "screenshots": files}
 
 
