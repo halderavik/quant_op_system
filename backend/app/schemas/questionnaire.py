@@ -8,6 +8,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from app.schemas.choice import ChoiceSetup
 from app.schemas.expression import Expr
+from app.schemas.programming_request import ProgrammingRequest
 
 QuestionType = Literal[
     "single_select",
@@ -471,6 +472,9 @@ class Questionnaire(BaseModel):
     # Reason: media are added in the Decipher panel, not drafted; saves that leave them
     # out (editors, AI revisions) keep the earlier list (``save_questionnaire``).
     media: SkipJsonSchema[list[QuestionMedia]] = Field(default_factory=list)
+    # Reason: special cases asked of the programmer agent, with their custom code and checks;
+    # kept like media when a save leaves them out (``save_questionnaire``).
+    requests: SkipJsonSchema[list[ProgrammingRequest]] = Field(default_factory=list)
     schema_version: str = "questionnaire/1"
 
 

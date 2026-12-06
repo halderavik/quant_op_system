@@ -273,6 +273,7 @@ def save_questionnaire(
     """
     existing = ArtifactRepository(db).latest_of_type(project_id, "questionnaire")
     document = _keep_media(document, existing.content if existing else None)
+    document = _keep_requests(document, existing.content if existing else None)
     flow = validate_questionnaire(document)
     revision = ArtifactRepository(db).create(
         project_id=project_id,
@@ -407,3 +408,24 @@ def _keep_media(document: Questionnaire, earlier: object) -> Questionnaire:
         if isinstance(item, dict) and item.get("question_id") in ids
     ]
     return document.model_copy(update={"media": kept})
+
+
+def _keep_requests(document: Questionnaire, earlier: object) -> Questionnaire:
+    """Carry the programmer requests into a save that does not mention them.
+
+    Args:
+        document: Questionnaire being saved.
+        earlier: Content of the latest saved revision.
+
+    Returns:
+        The document, with the earlier requests when it gave none.
+    """
+    if "requests" in document.model_fields_set or not isinstance(earlier, dict):
+        return document
+    previous = earlier.get("requests") or []
+    if not previous:
+        return document
+    from app.schemas.programming_request import ProgrammingRequest
+
+    kept = [ProgrammingRequest.model_validate(item) for item in previous if isinstance(item, dict)]
+    return document.model_copy(update={"requests": kept})

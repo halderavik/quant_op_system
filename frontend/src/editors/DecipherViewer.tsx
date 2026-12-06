@@ -8,8 +8,9 @@ import { QuotaEditor } from "./QuotaEditor";
 import { ChoiceDesigns } from "./ChoiceDesigns";
 import { AiFixBox } from "./AiFixBox";
 import { MediaPanel } from "./MediaPanel";
+import { RequestsPanel } from "./RequestsPanel";
 
-type Tab = "overview" | "todos" | "logic" | "designs" | "media" | "compare";
+type Tab = "overview" | "todos" | "requests" | "logic" | "designs" | "media" | "compare";
 
 type CoverageItem = {
   question_id?: string;
@@ -50,6 +51,7 @@ export function DecipherViewer({
   const tabs: [Tab, string][] = [
     ["overview", "Overview"],
     ["todos", openTodos === null ? "To-dos" : `To-dos (${openTodos})`],
+    ["requests", "Requests"],
     ["logic", "Logic test"],
     ["designs", "Designs"],
     ["media", "Media"],
@@ -78,6 +80,8 @@ export function DecipherViewer({
       )}
       {projectId && tab === "todos" ? (
         <TodoPanel onChanged={onChanged ?? (() => undefined)} onCount={setOpenTodos} projectId={projectId} version={version} />
+      ) : projectId && tab === "requests" ? (
+        <RequestsPanel onChanged={onChanged} projectId={projectId} version={version ?? 0} />
       ) : projectId && tab === "logic" ? (
         <LogicQa projectId={projectId} />
       ) : projectId && tab === "designs" ? (

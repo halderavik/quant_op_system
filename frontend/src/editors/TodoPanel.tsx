@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, RotateCcw, Sparkles } from "lucide-react";
-import { fixTodos, listTodos, markTodos, replanTodos, type ProgrammerTodo, type TodoList } from "../api";
+import { Check, RotateCcw, Sparkles, Wrench } from "lucide-react";
+import { addRequest, fixTodos, listTodos, markTodos, replanTodos, type ProgrammerTodo, type TodoList } from "../api";
 import { Badge, Button, cn } from "../ui";
 
 type View = "open" | "done";
@@ -22,7 +22,7 @@ export function TodoPanel({
   const [view, setView] = useState<View>("open");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<"" | "fix" | "mark" | "replan">("");
+  const [busy, setBusy] = useState<"" | "fix" | "mark" | "replan" | "build">("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -57,6 +57,7 @@ export function TodoPanel({
 
   const picked = shown.filter((todo) => selected.has(todo.id));
   const fixable = picked.filter((todo) => todo.fixable);
+  const buildable = picked.filter((todo) => !todo.done && todo.owner_kind !== "quota");
 
   async function run(kind: "fix" | "mark" | "replan", ids: string[], done = true) {
     if (!ids.length && kind !== "replan") return;
@@ -81,6 +82,27 @@ export function TodoPanel({
       setSelected(new Set());
       setMessage(next.summary ?? "");
       if (next.artifact_id) await onChanged(next.artifact_id);
+    } catch (reason) {
+      setMessage("");
+      setError(reason instanceof Error ? reason.message : "That did not work.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function build(ids: string[]) {
+    if (!ids.length) return;
+    setBusy("build");
+    setError("");
+    setMessage(
+      "Building as a special case: writing checks, building it with custom code where needed, and testing it. This can take a few minutes.",
+    );
+    try {
+      const outcome = await addRequest(projectId, { todo_ids: ids });
+      setMessage(`${outcome.summary ?? ""} See the Requests tab for its checks.`.trim());
+      setSelected(new Set());
+      if (outcome.artifact_id) await onChanged(outcome.artifact_id);
+      await load();
     } catch (reason) {
       setMessage("");
       setError(reason instanceof Error ? reason.message : "That did not work.");
@@ -169,6 +191,15 @@ export function TodoPanel({
               <Sparkles aria-hidden className="h-3.5 w-3.5" />
               {busy === "fix" ? "Fixing…" : `Fix ${fixable.length || ""} with AI`.replace("  ", " ")}
             </Button>
+            <Button
+              disabled={!!busy || !buildable.length}
+              onClick={() => void build(buildable.map((t) => t.id))}
+              size="sm"
+              title="Build the chosen to-dos as one special case, with custom code where needed, and test it"
+            >
+              <Wrench aria-hidden className="h-3.5 w-3.5" />
+              {busy === "build" ? "Building…" : "Build as request"}
+            </Button>
             <Button disabled={!!busy || !picked.length} onClick={() => void run("mark", picked.map((t) => t.id), true)} size="sm">
               <Check aria-hidden className="h-3.5 w-3.5" />
               Mark {picked.length || ""} done
@@ -233,6 +264,18 @@ export function TodoPanel({
                               <Button disabled={!!busy} onClick={() => void run("fix", [todo.id])} size="sm" variant="ghost">
                                 <Sparkles aria-hidden className="h-3.5 w-3.5" />
                                 Fix with AI
+                              </Button>
+                            )}
+                            {todo.owner_kind !== "quota" && (
+                              <Button
+                                disabled={!!busy}
+                                onClick={() => void build([todo.id])}
+                                size="sm"
+                                title="Build as a special case with custom code where needed, and test it"
+                                variant="ghost"
+                              >
+                                <Wrench aria-hidden className="h-3.5 w-3.5" />
+                                Build
                               </Button>
                             )}
                             <Button disabled={!!busy} onClick={() => void run("mark", [todo.id], true)} size="sm" variant="ghost">

@@ -292,6 +292,16 @@ def _build(
         from app.engines.decipher_media import place_media
 
         players = place_media(survey, document, build)
+    if document.requests:
+        from app.engines.decipher_custom import apply_custom
+
+        for warning in apply_custom(
+            survey,
+            document.requests,
+            build.labels,
+            {question.id for question in document.questions},
+        ):
+            _note_warning(build, warning)
     ET.indent(survey, space="  ")
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(survey, encoding="unicode")
     if players:

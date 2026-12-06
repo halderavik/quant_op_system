@@ -1013,6 +1013,95 @@ export async function replanTodos(projectId: string): Promise<TodoList> {
   return parse(await fetch(`/api/projects/${projectId}/decipher/replan`, { method: "POST" }));
 }
 
+export type RequestCheckResult = { name: string; status: "passed" | "failed" | "not_simulated"; detail: string };
+
+export type RequestExpectation = { kind: string; question: string; value: string; codes: string[] };
+
+export type RequestCheck = {
+  name: string;
+  answers: { question: string; codes: string[]; value: string | null; cells: { row: string; value: string }[] }[];
+  expect: RequestExpectation[];
+};
+
+export type RequestCustomCode = {
+  kind: "exec" | "validate" | "attrs" | "pipe" | "style" | "script";
+  target: string;
+  code: string;
+  attrs: { name: string; value: string }[];
+  replace: string;
+  position: string;
+  when: string | null;
+  note: string;
+};
+
+export type RequestStyleCheck = {
+  name: string;
+  selector: string;
+  property: string;
+  expected: string;
+  device: "desktop" | "phone";
+  question: string;
+};
+
+export type ProgrammingRequest = {
+  id: string;
+  text: string;
+  source: "chat" | "todo" | "panel" | "note";
+  created_at: string;
+  questions: string[];
+  look: boolean;
+  checks: RequestCheck[];
+  style_checks: RequestStyleCheck[];
+  custom: RequestCustomCode[];
+  status: "passed" | "failed" | "needs_input" | "check_live" | "building";
+  results: RequestCheckResult[];
+  live_results: RequestCheckResult[];
+  needs: string[];
+  summary: string;
+  review: boolean;
+};
+
+export type RequestList = {
+  requests: ProgrammingRequest[];
+  counts: Record<string, number>;
+  request?: ProgrammingRequest;
+  summary?: string;
+  artifact_id?: string | null;
+  screenshots?: string[];
+};
+
+export async function listRequests(projectId: string): Promise<RequestList> {
+  return parse(await fetch(`/api/projects/${projectId}/decipher/requests`));
+}
+
+export async function addRequest(
+  projectId: string,
+  body: { text?: string; questions?: string[]; todo_ids?: string[] },
+): Promise<RequestList> {
+  return parse(
+    await fetch(`/api/projects/${projectId}/decipher/requests`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+export async function removeRequest(projectId: string, requestId: string): Promise<RequestList> {
+  return parse(
+    await fetch(`/api/projects/${projectId}/decipher/requests/${encodeURIComponent(requestId)}`, { method: "DELETE" }),
+  );
+}
+
+export async function checkRequestLive(
+  projectId: string,
+  requestId: string,
+): Promise<{ request: ProgrammingRequest; screenshots: string[] }> {
+  return parse(
+    await fetch(`/api/projects/${projectId}/decipher/requests/${encodeURIComponent(requestId)}/live`, { method: "POST" }),
+  );
+}
+
 export type XmlCheck = { area: string; check: string; passed: boolean; detail: string; item: string };
 
 export type XmlCompareRow = {

@@ -457,6 +457,10 @@ class Orchestrator:
                 session_id=ProjectRepository(db).conversation(task.conversation_id).sdk_session_id,
                 on_stage=_stage,
             )
+        if contract.intent in {"program_decipher", "revise_questionnaire"}:
+            special = await self._programming_request(db, task, text, file_ids)
+            if special is not None:
+                return special
         if contract.intent == "program_decipher":
             from app.services.decipher_program import program_decipher_survey
 
@@ -1022,6 +1026,51 @@ class Orchestrator:
         if errors:
             raise AppError(" ".join(issue.message for issue in errors), "questionnaire_logic")
         return checked, repairs
+
+    async def _programming_request(
+        self, db: Session, task: Task, text: str, file_ids: list[str] | None
+    ) -> dict | None:
+        """Build a special case asked in chat into the programmed survey, and test it.
+
+        Args:
+            db: Session.
+            task: Task row.
+            text: User message.
+            file_ids: Attached files; a message with files is not a special case.
+
+        Returns:
+            The outcome, or None when the message is not a special case or the survey
+            has not been programmed yet.
+        """
+        from app.agents.questionnaire_route import is_programming_request
+
+        if file_ids or not self.settings.llm_configured or not is_programming_request(text):
+            return None
+        artifacts = ArtifactRepository(db)
+        current = artifacts.latest_of_type(task.project_id, "questionnaire")
+        survey = artifacts.latest_of_type(task.project_id, "decipher_survey")
+        if current is None or survey is None:
+            return None
+        if (survey.content or {}).get("source") == "uploaded_xml":
+            return None
+        from app.services.programming_requests import run_request
+
+        self._event(db, task, "running", {"message": "Writing checks and building the request"})
+        outcome = await run_request(
+            db, self.storage, self.settings, task.project_id, text, source="chat"
+        )
+        request = outcome["request"]
+        status = "completed" if request["status"] == "passed" else "completed_with_warnings"
+        lines = [outcome["summary"]]
+        for result in request.get("results") or []:
+            mark = {"passed": "passed", "failed": "failed", "not_simulated": "needs the live survey"}
+            lines.append(f"- {result['name']}: {mark.get(result['status'], result['status'])}")
+        lines.append("The XML was rebuilt and is not uploaded; see the Requests tab.")
+        return {
+            "summary": "\n".join(lines),
+            "status": status,
+            "artifact_id": outcome.get("artifact_id"),
+        }
 
     def _release(self, db: Session) -> None:
         """Commit before a model call so other chat writes can proceed.
