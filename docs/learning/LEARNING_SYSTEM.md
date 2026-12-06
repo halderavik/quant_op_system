@@ -243,6 +243,22 @@ are **never** chosen by a bandit. Varying them between studies would silently ch
 which respondents are removed and which differences are reported. Bandits only choose
 things a person reviews anyway.
 
+### 7.4 A bandit designed for this feedback (studied, not used yet)
+
+The bandit above credits a draft's whole correction cost to every rule shown on it.
+**Footprint Thompson sampling** (`app/learning/footprint.py`) instead judges each rule
+on the part of the draft it is about: a rule on answer lists by the corrections to answer
+lists. It also uses the measured spread of costs rather than a worst case, a prior shared
+by the rules of a stage and scope, and rating reasons that blame or credit a rule shown.
+
+In a simulation fitted to the stored drafts (`scripts/bandit_simulation.py`), it left
+32% less avoidable correction cost than today's bandit after 4,000 drafts and 72% less
+over the second half of 20,000. It beat every general-purpose method tried, and it
+decides faster. It did **not** help when rules change parts of the draft outside their
+footprint, so footprints would have to be confirmed by people. It is not wired into the
+app. The maths paper (section "Footprint Thompson sampling") has the proofs, the
+simulation, and what using it would take.
+
 ---
 
 ## 8. Layer 3: fine-tuning data
