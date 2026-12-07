@@ -18,6 +18,7 @@ import textwrap
 import xml.etree.ElementTree as ET
 
 from app.engines.decipher_exec import lint
+from app.engines.decipher_styles import STYLE_VERSIONS
 from app.schemas.programming_request import CustomCode, ProgrammingRequest
 
 QUESTION_TAGS = {"radio", "checkbox", "number", "float", "text", "textarea", "select", "html"}
@@ -30,6 +31,8 @@ _PLAIN_ATTRIBUTE = re.compile(
     r"autoRecover|onLoad|rightOf|leftOf|pages|keepRows)$"
 )
 _PREFIXED_ATTRIBUTE = re.compile(r"^(?:ss|html):[A-Za-z][A-Za-z0-9_]*$")
+# Reason: a dynamic style only in a version that works at the survey's compat level.
+_STYLE_SETTING = re.compile(r"^(" + "|".join(STYLE_VERSIONS) + r"):[A-Za-z][A-Za-z0-9_]*$")
 _CSS_REFUSED = (
     (re.compile(r"@import", re.I), "@import"),
     (re.compile(r"url\(\s*['\"]?\s*(?:https?:|//)", re.I), "files from other sites"),
@@ -106,8 +109,17 @@ def code_problems(
             name = attribute.name.strip()
             if name in _LOCKED:
                 problems.append(f"A request may not change the {name} attribute.")
-            elif not (_PLAIN_ATTRIBUTE.match(name) or _PREFIXED_ATTRIBUTE.match(name)):
+            elif not (
+                _PLAIN_ATTRIBUTE.match(name)
+                or _PREFIXED_ATTRIBUTE.match(name)
+                or _STYLE_SETTING.match(name)
+            ):
                 problems.append(f"{name} is not an attribute requests may set.")
+            elif name == "uses" and attribute.value.strip() not in STYLE_VERSIONS.values():
+                problems.append(
+                    f"uses={attribute.value!r} is not a style version this survey can use; "
+                    f"use one of {', '.join(sorted(STYLE_VERSIONS.values()))}."
+                )
             if attribute.name in {"cond", "rowCond", "colCond", "choiceCond"}:
                 problems.extend(lint(attribute.value, known | {"row", "col", "choice"}))
     elif item.kind == "pipe":

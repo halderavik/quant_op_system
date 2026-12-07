@@ -3,6 +3,7 @@
 import re
 from difflib import SequenceMatcher
 
+from app.engines.decipher_styles import uses_select
 from app.schemas.expression import Comparison, Expr
 from app.schemas.questionnaire import Question, Questionnaire
 
@@ -64,6 +65,7 @@ def horizontal_scale(question: Question) -> bool:
             spec is not None
             and (
                 spec.dropdown
+                or spec.style is not None
                 or spec.noanswer_codes
                 or spec.option_conditions
             )
@@ -107,7 +109,7 @@ def punch_maps(
             }
         else:
             rows[question.id] = piped_row_labels(question, by_id)
-            if question.programming and question.programming.dropdown:
+            if uses_select(question):
                 rows[question.id] = {
                     code: "ch" + label[1:] for code, label in rows[question.id].items()
                 }

@@ -18,12 +18,13 @@ from app.engines.decipher_markup import (
     add_element,
     spec_of,
 )
+from app.engines.decipher_styles import STYLE_VERSIONS, apply_style, uses_select
 from app.schemas.decipher import CoverageItem, Punch
 from app.schemas.questionnaire import Question
 
 _CHOICE = {"single_select", "screener", "rating"}
 # Reason: Forsta's rank sort style. Pinned so a live survey's style does not change under it.
-_RANKSORT = "ranksort.7"
+_RANKSORT = STYLE_VERSIONS["ranksort"]
 _NUMBER_WORDS = {
     "one": 1,
     "two": 2,
@@ -101,9 +102,10 @@ def _choice(parent: ET.Element, question: Question, build: SurveyBuild) -> Cover
     """
     multi = question.type == "multi_select"
     spec = spec_of(question)
-    if spec.dropdown and not multi:
+    if uses_select(question):
         return _dropdown(parent, question, build)
     node = _question_element(parent, "checkbox" if multi else "radio", question, build)
+    _style(node, question, build)
     if multi and question.required:
         node.set("atleast", str(spec.min_choices or 1))
     if multi and spec.max_choices:
@@ -121,8 +123,9 @@ def _choice(parent: ET.Element, question: Question, build: SurveyBuild) -> Cover
 
 
 def _dropdown(parent: ET.Element, question: Question, build: SurveyBuild) -> CoverageItem:
-    """A single choice shown as a drop-down list (Decipher select with choices)."""
+    """A single choice as Decipher's select with choices: a drop-down, slider or stars."""
     node = _question_element(parent, "select", question, build)
+    _style(node, question, build)
     labels = build.rows.get(question.id, {})
     punches: list[Punch] = []
     # Reason: values go on every choice or none; Decipher rejects a mix.
@@ -140,6 +143,13 @@ def _dropdown(parent: ET.Element, question: Question, build: SurveyBuild) -> Cov
         punches.append(Punch(code=code, label=option.label, row_label=label))
     _terms_and_gotos(parent, question, build, punches)
     return _item(question, build, "select", "programmed", [], punches)
+
+
+def _style(node: ET.Element, question: Question, build: SurveyBuild) -> None:
+    """Apply the question's respondent-facing style, or warn that it does not fit."""
+    warning = apply_style(node, question)
+    if warning:
+        _warn(build, warning)
 
 
 def _boxes(node: ET.Element, question: Question, build: SurveyBuild) -> list[Punch]:
@@ -177,6 +187,7 @@ def _grid(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
     """
     tag = "checkbox" if spec_of(question).multiple else "radio"
     node = _question_element(parent, tag, question, build)
+    _style(node, question, build)
     if tag == "checkbox" and question.required:
         node.set("atleast", "1")
     punches: list[Punch] = []
@@ -258,6 +269,7 @@ def _numeric(parent: ET.Element, question: Question, build: SurveyBuild) -> Cove
         amount=_whole(spec.total),
         **({"ss:listDisplay": "0"} if _rows_of(question) else {}),
     )
+    _style(node, question, build)
     punches = (
         _option_rows(node, question, build) if _rows_of(question) else _boxes(node, question, build)
     )

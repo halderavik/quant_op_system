@@ -178,6 +178,21 @@ class Validation(BaseModel):
     message: str
 
 
+class QuestionStyle(BaseModel):
+    """How a question looks to the respondent (a Decipher dynamic question); data is unchanged.
+
+    buttons: answers as clickable buttons (choices and grids); slider: a slider over a
+    rating or a number range; stars: a star rating; card_sort: a grid shown one row (card)
+    at a time, sorted into the columns.
+    """
+
+    model_config = {"extra": "forbid"}
+
+    kind: Literal["buttons", "slider", "stars", "card_sort"]
+    # Buttons only: buttons per row, tiled.
+    columns: int | None = Field(default=None, ge=1, le=6)
+
+
 class ProgrammingSpec(BaseModel):
     """How a question is programmed, worked out from its written instructions.
 
@@ -227,6 +242,8 @@ class ProgrammingSpec(BaseModel):
     # Number of separate entry boxes for a text or number question with no listed rows.
     boxes: int | None = None
     dropdown: bool = False
+    # Respondent-facing style (buttons, slider, stars, card sort); None is the plain layout.
+    style: QuestionStyle | None = None
     # Rank only the top N items ("rank your top 3", "RANK 1,2,3").
     rank_positions: int | None = None
     # Text entry checks.

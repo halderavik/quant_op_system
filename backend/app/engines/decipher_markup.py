@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 from app.engines.decipher_expr import combined_condition, safe_label, translate
+from app.engines.decipher_styles import STYLE_NAMESPACES
 from app.schemas.decipher import CoverageItem, Punch
 from app.schemas.expression import Comparison
 from app.schemas.questionnaire import Option, ProgrammingSpec, Question
@@ -25,6 +26,8 @@ def qualified(name: str) -> str:
     prefix, _, local = name.partition(":")
     if local and prefix in DECIPHER_NAMESPACES:
         return f"{{{DECIPHER_NAMESPACES[prefix]}}}{local}"
+    if local and prefix in STYLE_NAMESPACES:
+        return f"{{{STYLE_NAMESPACES[prefix]}}}{local}"
     return name
 
 

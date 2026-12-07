@@ -289,6 +289,10 @@ def _drop_styles(root: ET.Element, messages: list[str]) -> list[str]:
                 del element.attrib["uses"]
                 for name in _STYLE_ATTRS.get(style, set()):
                     element.attrib.pop(name, None)
+                # The style's own settings (atm1d:numCols) mean nothing without it.
+                for name in list(element.attrib):
+                    if name.startswith((f"{{http://decipherinc.com/{style}}}", f"{style}:")):
+                        del element.attrib[name]
                 labels.append(element.get("label") or _local(element.tag))
             if labels:
                 fixes.append(
