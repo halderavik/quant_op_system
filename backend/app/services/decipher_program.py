@@ -1,6 +1,7 @@
 """Program the saved questionnaire as a Decipher survey artifact."""
 
 from dataclasses import dataclass, field
+from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
@@ -388,6 +389,7 @@ def upload_prepared_survey(
     note: str = "",
     references: list[Reference] | None = None,
     extra_files: dict[str, bytes] | None = None,
+    live_edit: Literal["check", "repair", "override"] = "check",
 ) -> dict:
     """Upload the XML saved by the last programming run, after the person confirmed it.
 
@@ -399,12 +401,15 @@ def upload_prepared_survey(
         note: The programmer's note for the AI fix (Fix with AI and upload again).
         references: Attached files as text, for the AI fix.
         extra_files: Attached files to put in the survey folder before survey.xml.
+        live_edit: For a live survey: check (refuse changes that damage collected data),
+            repair them first, or override (upload anyway; recorded).
 
     Returns:
         Summary, status, artifact id, version, file id, survey path, and launch status.
 
     Raises:
-        AppError: Nothing has been programmed yet, or no Decipher key is set.
+        AppError: Nothing has been programmed yet, no Decipher key is set, or the survey
+            is live and the update would damage its data (``live_edit_blocked``, 409).
     """
     active = settings or get_settings()
     existing = ArtifactRepository(db).latest_of_type(project_id, "decipher_survey")
@@ -428,13 +433,14 @@ def upload_prepared_survey(
         **_quota_files(sheets),
         **_language_bytes(content.get("language_files") or {}),
     }
+    xml_to_send, live_record = _live_gate(active, stored_path, content["xml"], live_edit)
     asked = bool(note.strip() or references or extra_files)
     known = [str(item) for item in content.get("launch_errors") or []]
     if asked and not known and content.get("launch") == "failed" and content.get("launch_message"):
         known = [str(content["launch_message"])]
     sent = _upload(
         active,
-        content["xml"],
+        xml_to_send,
         title,
         stored_path,
         files,
@@ -468,6 +474,7 @@ def upload_prepared_survey(
         "ai_needs": sent.needs,
         "survey_path": survey_path,
         "survey_url": survey_url,
+        **({"live_edit": live_record} if live_record else {}),
     }
     revision = ArtifactRepository(db).create(
         project_id=project_id,
@@ -494,6 +501,48 @@ def upload_prepared_survey(
         "file_id": file_id,
         "survey_path": survey_path,
         "launch": launch_status,
+    }
+
+
+def _live_gate(
+    settings: Settings, path: str | None, xml: str, mode: str
+) -> tuple[str, dict[str, Any] | None]:
+    """Check an update to a live survey: refuse, repair or record what would damage its data.
+
+    Returns:
+        The XML to upload (with the live state kept, and repairs applied when asked) and a
+        record of the check for the artifact, or None when the survey is not live.
+    """
+    from app.engines.live_edit_check import check_live_edit, keep_state, repair
+    from app.services.live_edit import blocked_message, live_status
+
+    if not path:
+        return xml, None
+    status = live_status(settings, path)
+    if not status["live"]:
+        return xml, None
+    # Reason: the build says state="testing"; a live survey must stay live.
+    xml = keep_state(xml, status["state"])
+    report = check_live_edit(status["xml"], xml)
+    repairs: list[str] = []
+    if report.blocked and mode == "repair":
+        try:
+            xml, repairs = repair(status["xml"], xml)
+        except ValueError as exc:
+            raise AppError(str(exc), "live_edit_blocked", 409) from exc
+        report = check_live_edit(status["xml"], xml)
+    if report.blocked and mode != "override":
+        raise AppError(blocked_message(report), "live_edit_blocked", 409)
+    from datetime import UTC, datetime
+
+    return xml, {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "mode": mode,
+        "state": status["state"],
+        "respondents": status["respondents"],
+        "overridden": [change.message for change in report.blocked],
+        "repairs": repairs,
+        "change_log": report.plain()["change_log"],
     }
 
 

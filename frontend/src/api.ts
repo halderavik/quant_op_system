@@ -806,12 +806,29 @@ export async function setProgrammingLessonStatus(
   }));
 }
 
-export async function uploadDecipher(projectId: string): Promise<{
+export type LiveEditMode = "check" | "repair" | "override";
+
+export type LiveEditChange = { level: string; kind: string; label: string; message: string; repair: string };
+
+export type LiveCheck = {
+  live: boolean;
+  state: string;
+  respondents: Record<string, number>;
+  path?: string;
+  report: { block: LiveEditChange[]; warn: LiveEditChange[]; safe: LiveEditChange[]; change_log: string } | null;
+};
+
+/** Whether the Decipher survey is live, and what uploading the saved build would do to its data. */
+export async function liveCheck(projectId: string): Promise<LiveCheck> {
+  return parse(await fetch(`/api/projects/${projectId}/decipher/live-check`));
+}
+
+export async function uploadDecipher(projectId: string, liveEdit: LiveEditMode = "check"): Promise<{
   artifact_id: string;
   summary: string;
   launch: string;
 }> {
-  return parse(await fetch(`/api/projects/${projectId}/decipher/upload`, { method: "POST" }));
+  return parse(await fetch(`/api/projects/${projectId}/decipher/upload?live_edit=${liveEdit}`, { method: "POST" }));
 }
 
 /** Fix the rejected survey XML with AI, using a note and files, then upload again. */

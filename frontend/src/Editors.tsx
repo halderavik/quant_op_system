@@ -248,8 +248,8 @@ export function ArtifactEditor({
             onPreview={openStoredPreview}
             projectId={projectId}
             version={latest.version}
-            onUpload={async () => {
-              const result = await uploadDecipher(projectId);
+            onUpload={async (liveEdit) => {
+              const result = await uploadDecipher(projectId, liveEdit);
               setMessage(result.summary);
               await onProgrammed(result.artifact_id);
             }}

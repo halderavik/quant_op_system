@@ -1,5 +1,7 @@
 """Artifact, file, dataset, and questionnaire routes."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
@@ -416,13 +418,28 @@ def program_decipher_route(
     )
 
 
+@router.get("/projects/{project_id}/decipher/live-check")
+def live_check_route(project_id: str, request: Request, db: Session = Depends(get_db)) -> dict:
+    """Whether the Decipher survey is live, and what an upload would do to its data."""
+    from app.services.live_edit import live_check
+
+    ProjectRepository(db).get(project_id)
+    return live_check(db, project_id, request.app.state.settings)
+
+
 @router.post("/projects/{project_id}/decipher/upload")
-def upload_decipher_route(project_id: str, request: Request, db: Session = Depends(get_db)) -> dict:
+def upload_decipher_route(
+    project_id: str,
+    request: Request,
+    live_edit: Literal["check", "repair", "override"] = "check",
+    db: Session = Depends(get_db),
+) -> dict:
     """Upload the survey XML saved by the last programming run, after the person confirmed it.
 
     Args:
         project_id: Project id.
         request: Current request.
+        live_edit: For a live survey: check, repair damaging changes, or override them.
         db: Session.
 
     Returns:
@@ -431,7 +448,11 @@ def upload_decipher_route(project_id: str, request: Request, db: Session = Depen
     from app.services.decipher_program import upload_prepared_survey
 
     outcome = upload_prepared_survey(
-        db, request.app.state.storage, project_id, request.app.state.settings
+        db,
+        request.app.state.storage,
+        project_id,
+        request.app.state.settings,
+        live_edit=live_edit,
     )
     db.commit()
     return outcome
