@@ -162,7 +162,9 @@ def datamap_issues(document: Questionnaire) -> list[str]:
     return issues
 
 
-def virtual_issues(xml: str, respondents: int = 25) -> list[dict[str, Any]]:
+def virtual_issues(
+    xml: str, respondents: int = 25, files: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
     """Run every virtual question's code over default and random respondents.
 
     A virtual question that would fail in Decipher's report shows up here, before upload.
@@ -174,7 +176,7 @@ def virtual_issues(xml: str, respondents: int = 25) -> list[dict[str, Any]]:
 
     from app.engines.request_check import Labels, Survey, walk
 
-    survey = Survey(xml)
+    survey = Survey(xml, files)
     if not survey.virtuals:
         return []
     identity = Labels(questions={label: label for label in survey.questions}, rows={}, cols={})

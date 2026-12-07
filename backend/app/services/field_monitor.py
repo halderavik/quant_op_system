@@ -240,7 +240,9 @@ async def pull(
     imported = None
     previous = (state.get("dataset") or {}).get("completes")
     if current.import_data and counts["complete"] and counts["complete"] != previous:
-        imported = await _import_dataset(db, storage, settings, project_id, client, path, counts["complete"], state)
+        imported = await _import_dataset(
+            db, storage, settings, project_id, client, path, counts["complete"], state, rows=rows
+        )
         message += " " + imported["message"]
         if not scheduled and session_factory is not None:
             from app.services.report_triggers import schedule_data_stage
@@ -377,8 +379,13 @@ async def _import_dataset(
     path: str,
     completes: int,
     state: dict[str, Any],
+    rows: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Save the completes as SPSS and load them as a project dataset."""
+    """Save the completes as SPSS and load them as a project dataset.
+
+    Autosuggest answers, which the SPSS file leaves out, are added from ``rows`` (the JSON
+    data) as the coded question the plan expects.
+    """
     from app.services.execute import ingest_spss
     from app.services.quality_merge import merge_into_dataset
 
@@ -403,6 +410,7 @@ async def _import_dataset(
     except Exception as exc:  # a file Decipher sent that pyreadstat can't read
         logger.warning("Pulled SPSS file could not be read: %s", exc)
         return {"message": "The SPSS file Decipher sent couldn't be read, so no dataset was made."}
+    typed_note = _add_autosuggest(db, storage, project_id, dataset, rows or [])
     project = ProjectRepository(db).get(project_id)
     previous = (state.get("dataset") or {}).get("id")
     made_active = project.active_dataset_id in (None, previous, dataset.id)
@@ -415,11 +423,46 @@ async def _import_dataset(
         logger.info("Live quality flags were not merged into the pulled data.")
     state["dataset"] = {"id": dataset.id, "completes": completes, "at": _now(), "active": made_active}
     if made_active:
-        return {"message": f"{completes:,} completes loaded as the active dataset."}
+        return {"message": f"{completes:,} completes loaded as the active dataset.{typed_note}"}
     return {
         "message": f"{completes:,} completes saved as a dataset. Your active dataset is a version you've worked on, "
-        "so it was left as it is."
+        f"so it was left as it is.{typed_note}"
     }
+
+
+def _add_autosuggest(
+    db: Session, storage: Storage, project_id: str, dataset: Any, rows: list[dict[str, Any]]
+) -> str:
+    """Add the survey's autosuggest answers to the pulled dataset; a sentence saying so, or ""."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.schemas.questionnaire import Questionnaire
+    from app.services.autosuggest_data import add_autosuggest_columns, autosuggest_questions
+    from app.services.execute import load_frame
+
+    repo = ArtifactRepository(db)
+    survey = repo.latest_of_type(project_id, "decipher_survey")
+    content = (survey.content or {}) if survey is not None else {}
+    if not rows or "autosuggest" not in str(content.get("xml") or ""):
+        return ""
+    current = repo.latest_of_type(project_id, "questionnaire")
+    try:
+        document = Questionnaire.model_validate(current.content) if current is not None else None
+    except ValueError:
+        document = None
+    questions = autosuggest_questions(str(content["xml"]), list(content.get("items") or []), document)
+    if not questions:
+        return ""
+    frame, variables, added = add_autosuggest_columns(
+        load_frame(storage, dataset), list(dataset.variables or []), rows, questions
+    )
+    if not added:
+        return ""
+    frame.to_parquet(storage.resolve(project_id, dataset.parquet_relpath))
+    dataset.variables = variables
+    flag_modified(dataset, "variables")
+    labels = ", ".join(question.label for question in questions)
+    return f" Autosuggest answers ({labels}) were added from the response data as coded questions."
 
 
 def _programmed_path(db: Session, project_id: str) -> str | None:

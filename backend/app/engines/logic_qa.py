@@ -38,6 +38,8 @@ RESPONDENTS = 400
 # Share of respondents who re-draw an answer that would screen them out.
 KEEP_GOING = 0.85
 _REDRAWS = 12
+# Share of typed answers to a lookup question that are not in its table.
+_UNKNOWN_KEY = 0.1
 _TYPICAL_NUMBERS = [1, 2, 3, 5, 10, 18, 21, 25, 30, 35, 40, 45, 50, 55, 60, 65, 100]
 _EXAMPLES = 3
 _BASE_NOTE = re.compile(
@@ -84,6 +86,7 @@ def run_logic_qa(
     respondents: int = RESPONDENTS,
     seed: int = 11,
     designs: dict[str, ChoiceDesign] | None = None,
+    files: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run simulated respondents through the XML and check them against the questionnaire.
 
@@ -96,10 +99,15 @@ def run_logic_qa(
         designs: The stored MaxDiff and conjoint designs by question id. Every version and
             task the XML holds is checked against them; without them, the XML is checked
             against itself only.
+        files: Data files the survey reads (lookup tables, autosuggest lists), by name.
 
     Returns:
         Agreement, per-question counts, issues with example answers, and warnings.
     """
+    from app.engines.decipher_modules import with_lookups
+
+    # Reason: lookup tables are derived variables only once built; the test reads them too.
+    document = with_lookups(document)
     specs = parse_survey(xml, items, [q.model_dump(mode="json") for q in document.questions])
     for spec in specs:
         # Reason: synthetic data makes screen-out answers rare; a logic test wants
@@ -204,7 +212,7 @@ def run_logic_qa(
     listed.extend(found)
     from app.engines.decipher_virtual import virtual_issues
 
-    listed.extend(virtual_issues(xml))
+    listed.extend(virtual_issues(xml, files=files))
     warned.update(notes)
     return {
         "respondents": respondents,
@@ -299,6 +307,11 @@ def _walk_xml(
 ) -> _Run:
     """Take the survey as Decipher would: conditions, gotos, and terminates from the XML."""
     questions = {question.id: question for question in document.questions}
+    lookup_keys = {
+        table.question: sorted(table.table)
+        for table in document.lookups
+        if table.table and table.question in questions
+    }
     run = _Run()
     facts: dict[str, Any] = {}
     jumps: set[int] = set()
@@ -343,11 +356,22 @@ def _walk_xml(
                             ):
                                 answer = candidate
                                 break
+            keys = lookup_keys.get(qid)
+            if keys:
+                answer = PreviewAnswer(value=_lookup_answer(keys, rng))
             _apply(facts, spec.label, answer)
             run.asked.append(qid)
-            run.answers[qid] = _value(spec, answer)
+            # Reason: a lookup reads the typed text itself, not just that it was answered.
+            run.answers[qid] = answer.value if keys else _value(spec, answer)
         index += 1
     return run
+
+
+def _lookup_answer(keys: list[str], rng: random.Random) -> str:
+    """A typed answer for a question a lookup reads: mostly a key in its table, sometimes not."""
+    if rng.random() < _UNKNOWN_KEY:
+        return "0" * len(keys[0]) if keys[0].isdigit() else "ZZ"
+    return rng.choice(keys)
 
 
 def _exercise_step(
@@ -439,6 +463,22 @@ def _inject_derived(
             facts[f"{label}.count"] = len(codes)
 
 
+def _looked_up(variable: DerivedVariable, answers: dict[str, Any]) -> Any:
+    """The value a lookup table gives the typed answer, or None for a key it does not have."""
+    from app.engines.decipher_modules import normal_key
+
+    table = variable.lookup
+    assert table is not None
+    typed = answers.get(table.question)
+    if not isinstance(typed, str) or not typed.strip():
+        return None
+    code = table.table.get(normal_key(typed, table.digits))
+    if code is None:
+        return None
+    value = next((v.code for v in variable.values if str(v.code) == str(code)), None)
+    return value
+
+
 def derived_value(
     variable: DerivedVariable,
     answers: dict[str, Any],
@@ -456,6 +496,8 @@ def derived_value(
     Returns:
         A code, a list of codes, a number, or None when it cannot be worked out yet.
     """
+    if variable.lookup is not None:
+        return _looked_up(variable, answers)
     if variable.id in answers and variable.values and all(v.when is None for v in variable.values):
         return answers[variable.id]  # an assigned value stays the same for the respondent
     questions = {question.id: question for question in document.questions}

@@ -362,6 +362,19 @@ class LookupTable(BaseModel):
     values: list[DerivedValue] = Field(default_factory=list)
     table: dict[str, str] = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def _normal_keys(self) -> "LookupTable":
+        # Reason: keys are compared as the survey compares the typed answer: no spaces,
+        # upper case, first ``digits`` characters (Decipher's exec does the same).
+        normal: dict[str, str] = {}
+        for key, code in self.table.items():
+            cut = "".join(str(key).split()).upper()
+            cut = cut[: self.digits] if self.digits else cut
+            if cut:
+                normal.setdefault(cut, str(code))
+        self.table = normal
+        return self
+
 
 class DerivedVariable(BaseModel):
     """A hidden or classification variable the questionnaire defines, such as a reader segment.

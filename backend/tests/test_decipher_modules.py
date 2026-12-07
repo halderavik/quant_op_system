@@ -218,3 +218,160 @@ def test_autosuggest_and_lookups_through_the_routes(client) -> None:
     ] == ["hREGION"]
     removed = client.delete(f"/api/projects/{pid}/decipher/lookups/hREGION")
     assert removed.status_code == 200 and removed.json()["lookups"] == []
+
+
+def test_the_logic_test_reads_the_lookup_so_region_quotas_are_checked() -> None:
+    from app.engines.logic_qa import run_logic_qa
+    from app.schemas.questionnaire import QuotaCell, QuotaMarker, QuotaPlan, QuotaTable
+
+    def plan(cells: list[str]) -> QuotaPlan:
+        return QuotaPlan(
+            markers=[
+                QuotaMarker(id="NE", when=Comparison(ref="hREGION", op="eq", value=1)),
+                QuotaMarker(id="W", when=Comparison(ref="hREGION", op="eq", value=2)),
+            ],
+            tables=[QuotaTable(id="Region", cells=[QuotaCell(markers=[c]) for c in cells])],
+        )
+
+    document = Questionnaire(
+        id="m",
+        title="M",
+        use_resources=False,
+        questions=[_car(), ZIP],
+        lookups=[REGION],
+        quotas=plan(["NE", "W"]),
+    )
+    program = compile_decipher(document)
+    items = [item.model_dump(mode="json") for item in program.items]
+    result = run_logic_qa(document, program.xml, items, respondents=200)
+    gaps = [issue for issue in result["issues"] if issue["kind"] == "quota_gap"]
+    # Only typed ZIPs outside the table fit no region cell (about one in ten).
+    assert len(gaps) == 1 and 5 <= gaps[0]["count"] <= 45, gaps
+    assert result["agreement"] == 100.0, result["issues"]
+    # A table missing the West cell leaves every West respondent outside it.
+    west_only = document.model_copy(update={"quotas": plan(["NE"])})
+    result = run_logic_qa(west_only, program.xml, items, respondents=200)
+    [gap] = [issue for issue in result["issues"] if issue["kind"] == "quota_gap"]
+    assert gap["count"] > 50
+
+
+def _people() -> list[dict]:
+    return [
+        {"uuid": "a", "QCARc1": "3", "QCARc2": "Car model 3"},
+        {"uuid": "b", "QCARc1": "No Match", "QCARc2": "Tesla"},
+        {"uuid": "c", "QCARc1": "No Match", "QCARc2": ""},
+        {"uuid": "d", "QCARc1": "No Match", "QCARc2": " car MODEL 5"},
+    ]
+
+
+def test_pulled_data_gets_the_coded_question_back() -> None:
+    import pandas as pd
+
+    from app.services.autosuggest_data import add_autosuggest_columns, autosuggest_questions
+
+    document = Questionnaire(id="m", title="M", use_resources=False, questions=[_car()])
+    program = compile_decipher(document)
+    items = [item.model_dump(mode="json") for item in program.items]
+    [question] = autosuggest_questions(program.xml, items, document)
+    assert question.other == "98" and question.rows["3"] == "r3" and not question.multiple
+    frame = pd.DataFrame({"uuid": ["a", "b", "c", "d"], "S": [1, 2, 3, 4]})
+    out, variables, added = add_autosuggest_columns(frame, [], _people(), [question])
+    assert added == ["QCAR", "QCAR_TEXT"]
+    assert out["QCAR"].tolist()[:2] == [3.0, 98.0]  # Tesla is not in the list: Other (specify)
+    assert pd.isna(out["QCAR"][2]) and out["QCAR"][3] == 5.0  # typed in full, not picked
+    assert out["QCAR_TEXT"].tolist() == ["Car model 3", "Tesla", "", "car MODEL 5"]
+    coded = next(entry for entry in variables if entry["name"] == "QCAR")
+    assert coded["value_labels"]["3"] == "Car model 3" and not coded["is_text"]
+
+
+def test_pulled_data_for_a_multiple_choice_box_has_one_column_per_answer() -> None:
+    import pandas as pd
+
+    from app.services.autosuggest_data import add_autosuggest_columns, autosuggest_questions
+
+    document = Questionnaire(
+        id="m", title="M", use_resources=False, questions=[_car("multi_select", max_choices=2)]
+    )
+    program = compile_decipher(document)
+    items = [item.model_dump(mode="json") for item in program.items]
+    [question] = autosuggest_questions(program.xml, items, document)
+    assert question.multiple and question.boxes == ["r1", "r2"]
+    rows = [
+        {
+            "uuid": "a",
+            "QCARr1c1": "1",
+            "QCARr1c2": "Car model 1",
+            "QCARr2c1": "4",
+            "QCARr2c2": "Car model 4",
+        },
+        {
+            "uuid": "b",
+            "QCARr1c1": "No Match",
+            "QCARr1c2": "",
+            "QCARr2c1": "No Match",
+            "QCARr2c2": "",
+        },
+    ]
+    out, _, added = add_autosuggest_columns(
+        pd.DataFrame({"uuid": ["a", "b"]}), [], rows, [question]
+    )
+    assert "QCARr1" in added and "QCARr4" in added
+    assert out["QCARr1"].tolist()[0] == 1.0 and out["QCARr2"].tolist()[0] == 0.0
+    assert out["QCARr4"].tolist()[0] == 1.0 and pd.isna(out["QCARr1"][1])
+    assert out["QCAR_TEXT"].tolist() == ["Car model 1; Car model 4", ""]
+
+
+def test_a_field_pull_adds_autosuggest_answers_to_the_dataset(settings, tmp_path) -> None:
+    import httpx
+    import pandas as pd
+    import pyreadstat
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.repositories.records import DatasetRepository
+    from app.services.execute import load_frame
+    from tests.conftest import create_project
+
+    sav = tmp_path / "completes.sav"
+    pyreadstat.write_sav(
+        pd.DataFrame({"record": [1, 2, 3], "uuid": ["a", "b", "c"], "status": [3, 3, 3]}), sav
+    )
+    rows = [{**person, "record": i, "status": 3} for i, person in enumerate(_people(), start=1)]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/data"):
+            if request.url.params["format"] == "json":
+                return httpx.Response(200, json=rows)
+            return httpx.Response(200, content=sav.read_bytes())
+        if request.url.path.endswith("/quota"):
+            return httpx.Response(200, json={})
+        return httpx.Response(404, json={})
+
+    configured = settings.model_copy(
+        update={
+            "decipher_api_key": "test-key",
+            "decipher_api_base": "https://example.decipherinc.com/api/v1",
+        }
+    )
+    app = create_app(configured)
+    app.state.decipher_transport = httpx.MockTransport(handler)
+    document = Questionnaire(id="m", title="M", use_resources=False, questions=[_car()])
+    with TestClient(app) as client:
+        pid = create_project(client)["id"]
+        client.post(f"/api/projects/{pid}/questionnaires", json=document.model_dump(mode="json"))
+        assert client.post(f"/api/projects/{pid}/questionnaires/decipher").status_code == 200
+        client.put(
+            f"/api/projects/{pid}/field-monitor", json={"survey_path": "selfserve/1a/123456"}
+        )
+        body = client.post(f"/api/projects/{pid}/field-monitor/pull").json()
+        assert "Autosuggest answers (QCAR)" in body["last_pull"]["message"], body["last_pull"]
+        session = client.app.state.session_factory()
+        try:
+            dataset = DatasetRepository(session).get(body["dataset"]["id"])
+            frame = load_frame(client.app.state.storage, dataset)
+            names = {entry["name"] for entry in dataset.variables}
+        finally:
+            session.close()
+    assert {"QCAR", "QCAR_TEXT"} <= names
+    assert frame["QCAR"].tolist()[:2] == [3.0, 98.0]
+    assert frame["QCAR_TEXT"].tolist() == ["Car model 3", "Tesla", ""]
