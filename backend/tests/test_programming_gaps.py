@@ -90,6 +90,24 @@ def test_a_loop_over_chosen_answers_skips_the_extras() -> None:
     assert rows == [("1", "Q3.r1"), ("2", "Q3.r2")]
 
 
+def test_a_loop_keeps_other_when_the_plan_lists_it() -> None:
+    brands = [*_brands()[:2], Option(code=98, label="Other brand", open_text=True), _brands()[2]]
+    q3 = Question(id="Q3", type="multi_select", text="Which brands do you buy?", options=brands)
+    items = [*brands[:2], Option(code=98, label="the other brand you had in mind")]
+    q4 = Question(
+        id="Q4",
+        type="single_select",
+        text="How satisfied are you with [BRAND]?",
+        options=[Option(code=1, label="Very"), Option(code=2, label="Not")],
+        programming=ProgrammingSpec(loop=LoopSpec(source="Q3", items=items, placeholder="[BRAND]")),
+    )
+    xml = _xml(_doc(q3, q4))
+    rows = re.findall(r'<looprow label="(\w+)" cond="([^"]+)">\s*<loopvar name="item">([^<]+)', xml)
+    assert [row[:2] for row in rows] == [("1", "Q3.r1"), ("2", "Q3.r2"), ("98", "Q3.r98")]
+    assert rows[2][2] == "the other brand you had in mind"
+    assert "Q3.r99" not in re.search(r"<loop .*?</loop>", xml, re.S).group(0)
+
+
 def test_a_loop_header_question_uses_its_own_list() -> None:
     header = Question(
         id="L1",
@@ -310,9 +328,13 @@ def test_the_xml_check_catches_a_plain_label_inside_a_loop() -> None:
 def test_a_dont_know_column_beside_a_numbered_scale_gives_every_column_a_value() -> None:
     from app.engines.decipher_expr import col_labels
 
-    scale = [Option(code=i, label=str(i)) for i in range(1, 6)] + [Option(code=99, label="Don't know")]
+    scale = [Option(code=i, label=str(i)) for i in range(1, 6)] + [
+        Option(code=99, label="Don't know")
+    ]
     labels = col_labels(scale)
-    assert labels["1"] == ("c1", "1") and labels["5"] == ("c5", "5") and labels["99"] == ("c99", "99")
+    assert (
+        labels["1"] == ("c1", "1") and labels["5"] == ("c5", "5") and labels["99"] == ("c99", "99")
+    )
     plain = col_labels([Option(code=i, label=str(i)) for i in range(1, 6)])
     assert all(value is None for _, value in plain.values())  # house style: c1..c5 need no value
 
@@ -365,7 +387,7 @@ def test_the_xml_check_catches_a_condition_on_a_row_that_does_not_exist() -> Non
         '<row label="r1">2024</row><row label="r2">2025</row></radio>'
         '<radio label="Q7" cond="Q6.r2024.c1 or Q6.r2.c1"><title>y</title>'
         '<row label="r1">Yes</row></radio>'
-        '<exec>if Q6.r1.c9: pass</exec></survey>'
+        "<exec>if Q6.r1.c9: pass</exec></survey>"
     )
     issues = _xml_issues(xml, [])
     assert any("Q6.r2024" in issue for issue in issues)

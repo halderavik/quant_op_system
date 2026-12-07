@@ -718,17 +718,23 @@ def emit_loop(
         )
     elif source is not None:
         rows = build.rows.get(source.id, {})
-        for option in [o for o in source.options if not is_extra(o)]:
+        # Reason: Other, None and Don't know are left out of a loop over a question's answers,
+        # unless the plan lists one as a loop item ("loop once per brand, including Other").
+        listed = {str(item.code): item for item in loop.items}
+        for option in source.options:
+            if is_extra(option) and str(option.code) not in listed:
+                continue
             row = rows.get(str(option.code))
+            text = listed[str(option.code)].label if is_extra(option) else option.label
             looprow = add_element(
                 node,
                 "looprow",
                 label=_loop_label(option.code),
                 cond=f"{source_label}.{row}" if row else None,
             )
-            add_element(looprow, "loopvar", option.label, name=LOOP_VAR)
+            add_element(looprow, "loopvar", text, name=LOOP_VAR)
             punches.append(
-                Punch(code=str(option.code), label=option.label, row_label=_loop_label(option.code))
+                Punch(code=str(option.code), label=text, row_label=_loop_label(option.code))
             )
     else:
         options = loop.items or (owner.options if owner.type == "loop" else [])

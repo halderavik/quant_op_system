@@ -271,26 +271,64 @@ def question_snippets(xml: str) -> dict[str, str]:
     from app.engines.decipher_res import resolve_resources
 
     resolve_resources(root)
+    parents = {child: parent for parent in root.iter() for child in parent}
     snippets: dict[str, str] = {}
     for parent in root.iter():
         children = list(parent)
         for index, child in enumerate(children):
             label = child.get("label")
-            if not label or child.tag in {"row", "col", "choice", "noanswer", "term", "exec"}:
+            if not label or child.tag in {
+                "row",
+                "col",
+                "choice",
+                "noanswer",
+                "term",
+                "exec",
+                "looprow",
+            }:
                 continue
+            # Reason: the question alone hides the loop around it, and the reviewer then
+            # reports the loop as missing.
+            loops = _enclosing_loops(child, parents)
             parts = [ET.tostring(child, encoding="unicode")]
             for follower in children[index + 1 :]:
                 if follower.tag in {"term", "exec"} or follower.tag is ET.Comment:
                     parts.append(ET.tostring(follower, encoding="unicode"))
                 elif follower.tag != "suspend":
                     break
-            snippets[label] = "".join(parts)[:_SNIPPET_CHARS]
+            snippets[label] = loops + "".join(parts)[:_SNIPPET_CHARS]
             # Reason: a question asked once per item is labelled Q6_[loopvar: label] inside its
             # loop; the reviewer looks it up as Q6, and must not report it as missing.
             looped = re.sub(r"_\[loopvar: \w+\]$", "", label)
             if looped != label:
                 snippets.setdefault(looped, snippets[label])
     return snippets
+
+
+def _enclosing_loops(element: ET.Element, parents: dict[ET.Element, ET.Element]) -> str:
+    """The loops around an element: each loop's opening tag and its items, outermost first.
+
+    Args:
+        element: A question or other labelled element.
+        parents: Child to parent map of the survey.
+
+    Returns:
+        Text such as ``<loop label="L_Q6" ...> <looprow label="1" cond="Q2.r1">...``
+        followed by ``(asked inside this loop)``, or an empty string.
+    """
+    headers: list[str] = []
+    node = parents.get(element)
+    while node is not None:
+        if node.tag == "loop":
+            attributes = " ".join(f'{name}="{value}"' for name, value in node.attrib.items())
+            items = [
+                ET.tostring(row, encoding="unicode").strip() for row in node if row.tag == "looprow"
+            ]
+            headers.append(f"<loop {attributes}> " + " ".join(items)[: _SNIPPET_CHARS // 2])
+        node = parents.get(node)
+    if not headers:
+        return ""
+    return "\n".join(reversed(headers)) + "\n(asked inside this loop)\n"
 
 
 def _review_item(question: Question, snippets: dict[str, str]) -> str:

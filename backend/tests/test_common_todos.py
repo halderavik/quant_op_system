@@ -583,3 +583,21 @@ def test_the_reviewer_finds_questions_asked_inside_a_loop() -> None:
     snippets = question_snippets(xml)
 
     assert "Q6" in snippets and "Rate [loopvar: label]" in snippets["Q6"]
+
+
+def test_the_reviewer_sees_the_loop_around_a_looped_question() -> None:
+    from app.services.program_review import question_snippets
+
+    xml = (
+        '<survey><checkbox label="Q2"><title>Brands</title><row label="r1">A</row></checkbox>'
+        '<loop label="L_Q6" vars="item" randomizeChildren="1">'
+        '<block label="B"><radio label="Q6_[loopvar: label]"><title>Rate [loopvar: item]</title></radio></block>'
+        '<looprow label="1" cond="Q2.r1"><loopvar name="item">A</loopvar></looprow>'
+        "</loop></survey>"
+    )
+
+    snippets = question_snippets(xml)
+
+    assert snippets["Q6"].index('<loop label="L_Q6"') < snippets["Q6"].index("<radio")
+    assert 'cond="Q2.r1"' in snippets["Q6"] and "asked inside this loop" in snippets["Q6"]
+    assert "<loop" not in snippets["Q2"]
