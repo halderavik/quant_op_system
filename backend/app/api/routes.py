@@ -24,6 +24,7 @@ from app.api.routes_library import router as library_router
 from app.api.routes_live_quality import router as live_quality_router
 from app.api.routes_media import router as media_router
 from app.api.routes_quotas import router as quotas_router
+from app.api.routes_reporting import router as reporting_router
 from app.api.routes_sample import router as sample_router
 from app.api.routes_segmentation import router as segmentation_router
 from app.api.routes_todos import router as todos_router
@@ -50,6 +51,7 @@ router.include_router(field_router)
 router.include_router(datasets_router)
 router.include_router(todos_router)
 router.include_router(languages_router)
+router.include_router(reporting_router)
 router.include_router(quotas_router)
 router.include_router(choice_router)
 router.include_router(media_router)

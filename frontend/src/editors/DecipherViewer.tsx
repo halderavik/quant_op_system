@@ -10,8 +10,9 @@ import { AiFixBox } from "./AiFixBox";
 import { MediaPanel } from "./MediaPanel";
 import { RequestsPanel } from "./RequestsPanel";
 import { LanguagesPanel } from "./LanguagesPanel";
+import { ReportingPanel } from "./ReportingPanel";
 
-type Tab = "overview" | "todos" | "requests" | "logic" | "designs" | "media" | "languages" | "compare";
+type Tab = "overview" | "todos" | "requests" | "logic" | "designs" | "media" | "languages" | "reporting" | "compare";
 
 type CoverageItem = {
   question_id?: string;
@@ -57,6 +58,7 @@ export function DecipherViewer({
     ["designs", "Designs"],
     ["media", "Media"],
     ["languages", "Languages"],
+    ["reporting", "Reporting"],
     ["compare", "Compare XML"],
   ];
   return (
@@ -92,6 +94,8 @@ export function DecipherViewer({
         <MediaPanel onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "languages" ? (
         <LanguagesPanel onChanged={onChanged} projectId={projectId} />
+      ) : projectId && tab === "reporting" ? (
+        <ReportingPanel onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "compare" ? (
         <XmlCompare projectId={projectId} />
       ) : (

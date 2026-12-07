@@ -8,6 +8,7 @@ from typing import Any
 
 from app.engines.choice_xml import Exercise, read_exercises
 from app.engines.decipher_cond import ConditionError, condition_holds
+from app.engines.decipher_virtual import is_virtual
 from app.schemas.preview import (
     PreviewAnswer,
     PreviewColumn,
@@ -85,6 +86,8 @@ def _flatten(element: ET.Element) -> list[ET.Element]:
         return []
     if element.tag == "float" and "execute" in (element.get("where") or ""):
         return []  # a computed variable, not a question anyone sees
+    if is_virtual(element):
+        return []  # computed for reports only
     if element.tag in _STEPS:
         return [element]
     found: list[ET.Element] = []

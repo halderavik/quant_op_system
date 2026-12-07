@@ -10,6 +10,8 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
+from app.engines.decipher_virtual import is_virtual
+
 _QUESTION_TAGS = {"radio", "checkbox", "number", "float", "text", "textarea", "select"}
 _CHECKS = (
     "present",
@@ -153,6 +155,8 @@ def _questions(root: ET.Element) -> dict[str, ET.Element]:
 def _hidden(node: ET.Element) -> bool:
     """A question respondents never see: computed, or switched off."""
     where = node.get("where") or ""
+    if is_virtual(node):
+        return True
     return (
         "execute" in where
         and "survey" not in where.replace("execute,survey,report", "")

@@ -277,6 +277,8 @@ class Question(BaseModel):
     randomize_options: bool = False
     exclusive_codes: list[int | str] = Field(default_factory=list)
     variable_names: list[str] = Field(default_factory=list)
+    # Short label for reports and the SPSS file (Decipher's alt); respondents see text.
+    report_label: str | None = None
     reporting: ReportingHint = Field(default_factory=ReportingHint)
     notes: list[str] = Field(default_factory=list)
     matrix_items: list[str] = Field(default_factory=list)
@@ -366,6 +368,9 @@ class DerivedVariable(BaseModel):
     assign_when: Expr | None = None
     unresolved: list[str] = Field(default_factory=list)
     done_todos: list[str] = Field(default_factory=list)
+    # Computed for reports only (a Decipher virtual question) when nothing in the survey
+    # uses it: it can be added or fixed after fielding.
+    virtual: bool = False
 
 
 class QuotaMarker(BaseModel):

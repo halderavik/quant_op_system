@@ -34,6 +34,7 @@ from app.engines.decipher_exec import (
     Persistent,
     SurveyError,
 )
+from app.engines.decipher_virtual import is_virtual, virtual_code
 from app.schemas.decipher import DecipherProgram
 from app.schemas.programming_request import CheckResult, Expectation, RequestCheck
 from app.schemas.questionnaire import Questionnaire
@@ -126,6 +127,12 @@ class Survey:
         self.questions: dict[str, QuestionDef] = {}
         self.steps: list[Step] = []
         self.init: list[ET.Element] = []
+        # Virtual questions by label: computed after the interview, for reports.
+        self.virtuals: dict[str, ET.Element] = {
+            node.get("label") or "": node
+            for node in self.root.iter()
+            if node.tag in _QUESTION_TAGS and node.get("label") and is_virtual(node)
+        }
         self._flatten(self.root, [], False)
 
     def _flatten(self, element: ET.Element, blocks: list[str], in_loop: bool) -> None:
@@ -182,7 +189,7 @@ def _question(element: ET.Element, in_loop: bool) -> QuestionDef:
         rows=parts("row"),
         cols=parts("col"),
         choices=parts("choice"),
-        hidden="execute" in (element.get("where") or ""),
+        hidden="execute" in (element.get("where") or "") or is_virtual(element),
         in_loop=in_loop,
     )
 
@@ -672,6 +679,8 @@ def walk(
     labels: Labels,
     seed: int,
     custom: set[str],
+    *,
+    virtuals: bool = False,
 ) -> Run:
     """Take one scripted respondent through the survey.
 
@@ -681,6 +690,8 @@ def walk(
         labels: Id and code mapping.
         seed: Random seed for shuffles and random draws.
         custom: The custom code blocks of programming requests (stripped text).
+        virtuals: Also run the virtual questions' code for a respondent who completes,
+            as Decipher's report would; a failure is listed under the virtual's label.
 
     Returns:
         What happened.
@@ -804,6 +815,13 @@ def walk(
             return run
         index += 1
     run.completed = True
+    if virtuals:
+        for label, node in survey.virtuals.items():
+            code = virtual_code(node)
+            if code:
+                holder = ET.Element("virtual")
+                holder.text = code
+                execute(holder, label)
     return run
 
 

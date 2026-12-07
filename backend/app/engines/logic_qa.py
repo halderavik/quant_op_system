@@ -202,6 +202,9 @@ def run_logic_qa(
 
     found, notes = exercise_issues(document, xml, label_of, designs)
     listed.extend(found)
+    from app.engines.decipher_virtual import virtual_issues
+
+    listed.extend(virtual_issues(xml))
     warned.update(notes)
     return {
         "respondents": respondents,

@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.engines.decipher_compare import _parse
+from app.engines.decipher_virtual import is_virtual
 
 QUESTION_TAGS = {"radio", "checkbox", "number", "float", "text", "textarea", "select"}
 SAMPLES = 400
@@ -147,6 +148,8 @@ def _questions(root: ET.Element) -> dict[str, _Q]:
         )
         if "execute" in where and "survey" in where:
             hidden = True  # computed variables are shown in reports, not to respondents
+        if is_virtual(node):
+            hidden = True  # computed for reports only
         conds = [own] if own not in {"", "1"} else []
         parent = parents.get(node)
         while parent is not None and parent.tag in {"block", "loop"}:

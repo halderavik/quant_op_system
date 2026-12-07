@@ -16,7 +16,7 @@ function send(url: string, body: unknown, method = "POST"): Promise<Response> {
 
 export type LogicIssue = {
   question_id: string;
-  kind: "xml_hides" | "xml_shows" | "xml_continues" | "xml_terminates";
+  kind: string; // xml_hides, xml_shows, xml_continues, xml_terminates, quota_gap, virtual_code, exercise checks
   count: number;
   message: string;
   examples: Record<string, string>[];
@@ -360,4 +360,35 @@ export async function languageFromTranslation(
 /** Take a respondent through the uploaded survey in a language, on desktop and phone. */
 export async function checkLanguageLive(projectId: string, language: string): Promise<LanguageLive> {
   return parse(await send(`${languagesUrl(projectId)}/${encodeURIComponent(language)}/live`, {}));
+}
+
+// ---------------------------------------------------------------- reporting setup (Decipher)
+
+export type ReportingVariable = {
+  id: string;
+  label: string;
+  definition: string;
+  virtual: boolean;
+  values: string[];
+  kept_hidden: string | null;
+};
+export type ReportingState = {
+  artifact_id: string | null;
+  variables: ReportingVariable[];
+  suggestions: { id: string; label: string; definition: string; values: string[] }[];
+  labels: Record<string, string>;
+  datamap: string[];
+};
+
+/** Derived variables, report-plan suggestions for virtual questions, and label checks. */
+export async function getReporting(projectId: string): Promise<ReportingState> {
+  return parse(await fetch(`/api/projects/${projectId}/decipher/reporting`));
+}
+
+/** Add suggestions, mark variables virtual, or set reporting labels; the XML is rebuilt. */
+export async function updateReporting(
+  projectId: string,
+  change: { add?: string[]; virtual?: Record<string, boolean>; labels?: Record<string, string> },
+): Promise<ReportingState> {
+  return parse(await send(`/api/projects/${projectId}/decipher/reporting`, change, "PUT"));
 }

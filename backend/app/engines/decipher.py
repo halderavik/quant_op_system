@@ -333,6 +333,12 @@ def _build(
             {question.id for question in document.questions},
         ):
             _note_warning(build, warning)
+    if any(variable.virtual for variable in document.derived_variables):
+        from app.engines.decipher_virtual import apply_virtuals
+
+        for warning in apply_virtuals(survey, document.derived_variables, build.labels):
+            _note_warning(build, warning)
+    _report_labels(survey, document, build)
     if document.use_resources:
         from app.engines.decipher_res import apply_resources
 
@@ -349,6 +355,24 @@ def _build(
         # Reason: Decipher refuses <video>, <audio> and <iframe> as tags but plays them in CDATA.
         xml = with_players(xml, players)
     return xml, items, [*build.warnings, *quotas.warnings], build.issues, quotas
+
+
+def _report_labels(survey: ET.Element, document: Questionnaire, build: SurveyBuild) -> None:
+    """Short reporting labels as Decipher's ``alt``, and SPSS label lengths that need one."""
+    from app.engines.decipher_virtual import datamap_issues
+
+    wanted = {
+        build.labels[question.id]: question.report_label.strip()
+        for question in document.questions
+        if question.report_label and question.report_label.strip() and question.id in build.labels
+    }
+    if wanted:
+        for node in survey.iter():
+            label = node.get("label")
+            if label in wanted and node.tag in _QUESTION_TAGS:
+                node.set("alt", wanted[label])
+    for issue in datamap_issues(document):
+        _note_warning(build, issue)
 
 
 def _with_assignments(quotas: QuotaBuild, build: SurveyBuild) -> QuotaBuild:
