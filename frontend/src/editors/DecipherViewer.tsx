@@ -9,8 +9,9 @@ import { ChoiceDesigns } from "./ChoiceDesigns";
 import { AiFixBox } from "./AiFixBox";
 import { MediaPanel } from "./MediaPanel";
 import { RequestsPanel } from "./RequestsPanel";
+import { LanguagesPanel } from "./LanguagesPanel";
 
-type Tab = "overview" | "todos" | "requests" | "logic" | "designs" | "media" | "compare";
+type Tab = "overview" | "todos" | "requests" | "logic" | "designs" | "media" | "languages" | "compare";
 
 type CoverageItem = {
   question_id?: string;
@@ -55,6 +56,7 @@ export function DecipherViewer({
     ["logic", "Logic test"],
     ["designs", "Designs"],
     ["media", "Media"],
+    ["languages", "Languages"],
     ["compare", "Compare XML"],
   ];
   return (
@@ -88,6 +90,8 @@ export function DecipherViewer({
         <ChoiceDesigns onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "media" ? (
         <MediaPanel onChanged={onChanged} projectId={projectId} />
+      ) : projectId && tab === "languages" ? (
+        <LanguagesPanel onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "compare" ? (
         <XmlCompare projectId={projectId} />
       ) : (

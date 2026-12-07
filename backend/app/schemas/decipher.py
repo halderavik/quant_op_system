@@ -64,6 +64,8 @@ class DecipherProgram(BaseModel):
     quota_file_id: str | None = None
     # Images, videos and audio, uploaded to the survey's static folder.
     media_files: list[MediaFile] = Field(default_factory=list)
+    # LANGUAGE.xml translation files, uploaded next to survey.xml.
+    language_files: dict[str, str] = Field(default_factory=dict)
     launch: Literal["not_configured", "uploaded", "failed"] = "not_configured"
     launch_message: str | None = None
     # Decipher's error messages from the last rejected upload, for the AI fix.

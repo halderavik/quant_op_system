@@ -90,7 +90,7 @@ def program_decipher_survey(
             program.xml,
             document.title,
             stored_path,
-            quota_files,
+            {**quota_files, **_language_bytes(program.language_files)},
             static_files=_media_bytes(db, storage, project_id, program.media_files),
         )
         xml, launch_status, launch_message = sent.xml, sent.status, sent.message
@@ -233,6 +233,11 @@ def _media_bytes(
             raise AppError(f"{item.filename} belongs to another project.", "unsupported_file")
         files[item.filename] = storage.read_bytes(project_id, row.storage_relpath)
     return files
+
+
+def _language_bytes(files: dict[str, str]) -> dict[str, bytes]:
+    """Translation files as UTF-8 bytes for the upload (Decipher reads them at once)."""
+    return {name: str(text).encode("utf-8") for name, text in files.items()}
 
 
 def _quota_files(sheets: list[QuotaSheet]) -> dict[str, bytes]:
@@ -418,7 +423,11 @@ def upload_prepared_survey(
     title = str(content.get("title") or "Survey")
     stored_path = _stored_path(content)
     sheets = [QuotaSheet.model_validate(sheet) for sheet in content.get("quota_sheets") or []]
-    files = {**(extra_files or {}), **_quota_files(sheets)}
+    files = {
+        **(extra_files or {}),
+        **_quota_files(sheets),
+        **_language_bytes(content.get("language_files") or {}),
+    }
     asked = bool(note.strip() or references or extra_files)
     known = [str(item) for item in content.get("launch_errors") or []]
     if asked and not known and content.get("launch") == "failed" and content.get("launch_message"):

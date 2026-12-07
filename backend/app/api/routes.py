@@ -18,6 +18,7 @@ from app.api.routes_connectors import router as connectors_router
 from app.api.routes_datasets import router as datasets_router
 from app.api.routes_field import router as field_router
 from app.api.routes_jobs import router as jobs_router
+from app.api.routes_languages import router as languages_router
 from app.api.routes_learning import router as learning_router
 from app.api.routes_library import router as library_router
 from app.api.routes_live_quality import router as live_quality_router
@@ -48,6 +49,7 @@ router.include_router(live_quality_router)
 router.include_router(field_router)
 router.include_router(datasets_router)
 router.include_router(todos_router)
+router.include_router(languages_router)
 router.include_router(quotas_router)
 router.include_router(choice_router)
 router.include_router(media_router)

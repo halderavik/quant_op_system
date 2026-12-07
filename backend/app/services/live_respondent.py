@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import random
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -499,6 +500,8 @@ async def take_survey(
     *,
     rng: random.Random | None = None,
     max_pages: int = MAX_PAGES,
+    exits: dict[str, str] | None = None,
+    watch: Callable[[Any, dict[str, Any]], Awaitable[None]] | None = None,
 ) -> LiveRun:
     """Answer the open survey page by page until it ends, shows an error, or is not understood.
 
@@ -510,6 +513,9 @@ async def take_survey(
         labels: Question id and answer code mapping.
         rng: Random answers for unscripted questions; None takes the first allowed answer.
         max_pages: Page cap.
+        exits: End-page messages by ending when the survey runs in another language
+            (the translated ``<exit>`` texts); None reads them from the XML.
+        watch: Called with the page and what was read from it, on every page.
 
     Returns:
         What happened, in the offline walker's shape.
@@ -517,13 +523,15 @@ async def take_survey(
     live = LiveRun()
     templates = Templates(survey)
     avoid = avoid_rows(survey)
-    exits = exit_messages(survey)
+    exits = exits if exits is not None else exit_messages(survey)
     ids = {label: qid for qid, label in labels.questions.items()}
     run = live.run
     last_labels: list[str] = []
     for _ in range(max_pages):
         state = await page.evaluate(READ_PAGE)
         live.pages += 1
+        if watch is not None:
+            await watch(page, state)
         questions = state.get("questions") or []
         errors = {item["label"]: item["error"] for item in questions if item.get("error")}
         if errors or (
@@ -871,12 +879,16 @@ async def _one_respondent(
     answers: dict[str, ScriptedAnswer],
     labels: Labels,
     rng: random.Random | None,
+    *,
+    viewport: tuple[int, int] = (1366, 900),
+    exits: dict[str, str] | None = None,
+    watch: Callable[[Any, dict[str, Any]], Awaitable[None]] | None = None,
 ) -> LiveRun:
-    context = await browser.new_context(viewport={"width": 1366, "height": 900})
+    context = await browser.new_context(viewport={"width": viewport[0], "height": viewport[1]})
     page = await context.new_page()
     try:
         await page.goto(url, wait_until="networkidle", timeout=_LOAD_MS)
-        live = await take_survey(page, survey, answers, labels, rng=rng)
+        live = await take_survey(page, survey, answers, labels, rng=rng, exits=exits, watch=watch)
         try:
             live.screenshot = await page.screenshot(full_page=True)
         except Exception:  # noqa: BLE001 - a missing screenshot does not fail the run

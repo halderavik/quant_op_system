@@ -51,6 +51,7 @@ def compile_decipher(
         )
     xml, items, warnings, issues, quotas = _build(document, designs or {})
     issues.extend(_xml_issues(xml, items))
+    language_files = _language_files(document, xml, warnings) if xml else {}
     if issues:
         status = "failed"
     elif warnings or any(item.status == "partial" for item in items):
@@ -67,7 +68,37 @@ def compile_decipher(
         quota_sheets=quotas.sheets,
         media_files=_media_files(document),
         quota_calls=quotas.calls,
+        language_files=language_files,
     )
+
+
+def _language_files(document: Questionnaire, xml: str, warnings: list[str]) -> dict[str, str]:
+    """Decipher's ``LANGUAGE.xml`` for each other language, warning about untranslated text.
+
+    Args:
+        document: Questionnaire with its languages and translations.
+        xml: Built survey XML.
+        warnings: Build warnings; one is added per language that is not fully translated.
+
+    Returns:
+        File name to file text.
+    """
+    if not document.languages:
+        return {}
+    from app.engines.decipher_languages import keys_of_xml, language_file, report
+
+    keys = keys_of_xml(xml)
+    files: dict[str, str] = {}
+    for language in document.languages:
+        translations = document.translations.get(language.name, {})
+        files[f"{language.name}.xml"] = language_file(keys, translations)
+        found = report(keys, translations)
+        if found.missing or found.outdated:
+            warnings.append(
+                f"{language.label or language.name}: {len(found.missing)} texts not translated"
+                f" and {len(found.outdated)} outdated; respondents see them in the primary language."
+            )
+    return files
 
 
 def _structure_issues(document: Questionnaire) -> list[str]:
@@ -306,6 +337,10 @@ def _build(
         from app.engines.decipher_res import apply_resources
 
         apply_resources(survey)
+    if document.languages:
+        from app.engines.decipher_languages import apply_languages
+
+        apply_languages(survey, [language.name for language in document.languages])
     ET.indent(survey, space="  ")
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(survey, encoding="unicode")
     if players:

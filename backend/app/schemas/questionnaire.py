@@ -449,6 +449,21 @@ class QuestionMedia(BaseModel):
         return self.filename or self.url or ""
 
 
+class SurveyLanguage(BaseModel):
+    """A language the survey also runs in, by its Decipher name."""
+
+    name: str
+    label: str = ""
+
+
+class Translation(BaseModel):
+    """One translated text and the original wording it was made from."""
+
+    text: str
+    original: str
+    source: Literal["human", "machine"] = "human"
+
+
 class Questionnaire(BaseModel):
     """Canonical questionnaire document."""
 
@@ -478,6 +493,10 @@ class Questionnaire(BaseModel):
     # Repeated error messages and answer labels written once as Decipher <res> resources.
     # A programmer setting: saves that leave it out keep the earlier value.
     use_resources: SkipJsonSchema[bool] = True
+    # Other languages the survey runs in (Decipher names such as ``spanish``) and their
+    # translations by language and resource id. Programmer settings, kept like the above.
+    languages: SkipJsonSchema[list[SurveyLanguage]] = Field(default_factory=list)
+    translations: SkipJsonSchema[dict[str, dict[str, Translation]]] = Field(default_factory=dict)
     schema_version: str = "questionnaire/1"
 
 

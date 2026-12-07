@@ -265,3 +265,99 @@ export async function saveSegmentsToData(
 ): Promise<{ dataset_id: string; version: number; variable: string; summary: string }> {
   return parse(await fetch(`/api/projects/${projectId}/segmentation/${artifactId}/save-to-data`, { method: "POST" }));
 }
+
+// ---------------------------------------------------------------- survey languages (Decipher)
+
+export type SurveyLanguageRow = {
+  name: string;
+  label: string;
+  translated: number;
+  missing: number;
+  outdated: number;
+  machine: number;
+  total: number;
+  missing_keys: string[];
+  outdated_keys: string[];
+};
+export type LanguagesState = {
+  artifact_id: string | null;
+  use_resources: boolean;
+  programmed: boolean;
+  texts: number;
+  languages: SurveyLanguageRow[];
+  translations: { id: string; language: string; status: string }[];
+  available: { name: string; label: string }[];
+};
+export type SheetImport = {
+  accepted: number;
+  unknown: string[];
+  broken: string[];
+  same_as_original: string[];
+  changed_original: string[];
+  blank: number;
+  state: LanguagesState;
+};
+export type LanguageLive = {
+  language: string;
+  status: "passed" | "failed";
+  english_left: string[];
+  too_wide: string[];
+  wide_in_primary: string[];
+  runs: Record<string, { ending: string; pages: number; problem: string; errors: Record<string, string> }>;
+  missing: number;
+};
+
+const languagesUrl = (projectId: string) => `/api/projects/${projectId}/decipher/languages`;
+
+/** The survey's other languages and how much of each is translated. */
+export async function getLanguages(projectId: string): Promise<LanguagesState> {
+  return parse(await fetch(languagesUrl(projectId)));
+}
+
+/** Set the other languages and/or the shared-text setting; the XML is rebuilt. */
+export async function setLanguages(
+  projectId: string,
+  change: { languages?: string[]; use_resources?: boolean },
+): Promise<LanguagesState> {
+  return parse(await send(languagesUrl(projectId), change, "PUT"));
+}
+
+/** Link to the translator sheet (Resource, Primary Language, Translation) for a language. */
+export function languageSheetUrl(projectId: string, language: string, onlyNeeded = false): string {
+  return `${languagesUrl(projectId)}/${encodeURIComponent(language)}/sheet${onlyNeeded ? "?only_needed=true" : ""}`;
+}
+
+/** Upload a returned translator sheet. */
+export async function importLanguageSheet(projectId: string, language: string, file: File): Promise<SheetImport> {
+  const form = new FormData();
+  form.append("file", file);
+  return parse(
+    await fetch(`${languagesUrl(projectId)}/${encodeURIComponent(language)}/sheet`, { method: "POST", body: form }),
+  );
+}
+
+/** Machine-translate missing and outdated texts (marked for review). */
+export async function draftLanguage(
+  projectId: string,
+  language: string,
+): Promise<{ drafted: number; refused: string[]; state: LanguagesState }> {
+  return parse(await send(`${languagesUrl(projectId)}/${encodeURIComponent(language)}/draft`, {}));
+}
+
+/** Fill a language from the project's questionnaire translation. */
+export async function languageFromTranslation(
+  projectId: string,
+  language: string,
+  translationId: string,
+): Promise<{ filled: number; state: LanguagesState }> {
+  return parse(
+    await send(`${languagesUrl(projectId)}/${encodeURIComponent(language)}/from-translation`, {
+      translation_id: translationId,
+    }),
+  );
+}
+
+/** Take a respondent through the uploaded survey in a language, on desktop and phone. */
+export async function checkLanguageLive(projectId: string, language: string): Promise<LanguageLive> {
+  return parse(await send(`${languagesUrl(projectId)}/${encodeURIComponent(language)}/live`, {}));
+}
