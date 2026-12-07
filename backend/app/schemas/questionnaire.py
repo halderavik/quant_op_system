@@ -244,6 +244,9 @@ class ProgrammingSpec(BaseModel):
     dropdown: bool = False
     # Respondent-facing style (buttons, slider, stars, card sort); None is the plain layout.
     style: QuestionStyle | None = None
+    # A long list typed into a box with suggestions (Decipher autosuggest) instead of shown
+    # in full. The data then holds the answer's code and the text typed. None: not decided.
+    autosuggest: bool | None = None
     # Rank only the top N items ("rank your top 3", "RANK 1,2,3").
     rank_positions: int | None = None
     # Text entry checks.
@@ -343,6 +346,23 @@ class BlockRotation(BaseModel):
     note: str = ""
 
 
+class LookupTable(BaseModel):
+    """A hidden variable looked up from an answer, such as the region of a ZIP code.
+
+    ``table`` maps the typed key (a ZIP code) to a value's code; Decipher reads it from a
+    tab-delimited file with ``File()``, so quotas and conditions can use the value at once.
+    """
+
+    id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
+    label: str = ""
+    # The text question whose answer is looked up (a ZIP or postcode question).
+    question: str
+    # Keep only the first N characters of the answer (5 for a ZIP+4 typed in full).
+    digits: int | None = Field(default=None, ge=1, le=20)
+    values: list[DerivedValue] = Field(default_factory=list)
+    table: dict[str, str] = Field(default_factory=dict)
+
+
 class DerivedVariable(BaseModel):
     """A hidden or classification variable the questionnaire defines, such as a reader segment.
 
@@ -371,6 +391,9 @@ class DerivedVariable(BaseModel):
     # Computed for reports only (a Decipher virtual question) when nothing in the survey
     # uses it: it can be added or fixed after fielding.
     virtual: bool = False
+    # Set when the value is looked up from an answer in a table (the build adds these
+    # from Questionnaire.lookups).
+    lookup: SkipJsonSchema[LookupTable | None] = None
 
 
 class QuotaMarker(BaseModel):
@@ -519,6 +542,8 @@ class Questionnaire(BaseModel):
     # translations by language and resource id. Programmer settings, kept like the above.
     languages: SkipJsonSchema[list[SurveyLanguage]] = Field(default_factory=list)
     translations: SkipJsonSchema[dict[str, dict[str, Translation]]] = Field(default_factory=dict)
+    # Lookup tables (ZIP to region and the like), each compiled to a hidden variable.
+    lookups: SkipJsonSchema[list[LookupTable]] = Field(default_factory=list)
     schema_version: str = "questionnaire/1"
 
 

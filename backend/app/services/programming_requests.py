@@ -74,7 +74,7 @@ You are a senior Forsta Decipher programmer. A researcher asked for a special ca
 Return custom: a list of pieces, each with kind, target (a question id from the CATALOG, or "survey"), and note (one plain sentence on what it does):
 - exec: Python. position "inside" runs just before the question is shown (after its rows are shuffled), "before" runs as its own step before the question, "after" runs after the question is answered. target "survey" with when "init" defines helper functions for the whole survey. Functions and variables the survey's own execs already define (such as group_rows) may be called, never defined again; give new helpers new names.
 - validate: Python run when the question is submitted; error("message") stops the page with that message. Refer to the question by its label or as this.
-- attrs: attributes on the question (or the survey): Decipher attributes such as shuffle, optional, atleast, atmost, exactly, verify, cond, rowCond, uses, ss:questionClassNames, ss:rowClassNames, ss:hideProgressBar, ss:disableBackButton. Never label, name or where. A respondent-facing style is uses with exactly one of these versions (newer ones need a higher compat level): atm1d.11 (buttons on a radio or checkbox list; atm1d:viewMode="Tiled" with atm1d:numCols for buttons per row), atmtable.6 (buttons on a grid), cardsort.8 (a grid one row at a time), sliderpoints.3 and starrating.5 (only on a select with choices), slidernumber.6 (a number with verify="range(low,high)"). A slider or stars on a radio question is better asked of the planner (programming style), which rebuilds it as a select.
+- attrs: attributes on the question (or the survey): Decipher attributes such as shuffle, optional, atleast, atmost, exactly, verify, cond, rowCond, uses, ss:questionClassNames, ss:rowClassNames, ss:hideProgressBar, ss:disableBackButton. Never label, name or where. A respondent-facing style is uses with exactly one of these versions (newer ones need a higher compat level): atm1d.11 (buttons on a radio or checkbox list; atm1d:viewMode="Tiled" with atm1d:numCols for buttons per row), atmtable.6 (buttons on a grid), cardsort.8 (a grid one row at a time), sliderpoints.3 and starrating.5 (only on a select with choices), slidernumber.6 (a number with verify="range(low,high)"). A slider or stars on a radio question is better asked of the planner (programming style), which rebuilds it as a select. A long list typed into with suggestions is the planner's autosuggest field (it builds the answer file), never hand-written autosuggest attributes; a region or other value looked up from a ZIP or postcode is a lookup table the researcher uploads, never a hand-typed list of codes in an exec.
 - pipe: replace = the exact placeholder text in the question's wording (such as "[INSERT BRAND]"), code = the Python expression whose value is shown there.
 - style: CSS for the whole survey (target "survey"). Decipher's theme loads after it, so use specific selectors and !important: body.survey-page, .survey-header, .survey-container, .survey-body, #question_LABEL (one question), .question-text, .instruction-text, .answers, .survey-buttons .button.continue, .progress-bar, .footer; a class set with ss:questionClassNames lands on the question's div.question. Images only from the survey's own files, as url([rel logo.png]). No @import and no other sites.
 - script: JavaScript on a question's page, only when the researcher asked for behaviour CSS cannot give (a carousel, tap-to-rank). No network calls, storage, eval or other sites.
@@ -148,7 +148,7 @@ def recheck(document: Questionnaire, program: DecipherProgram) -> list[Programmi
         if request.status in {"needs_input", "building"} or not request.checks:
             updated.append(request)
             continue
-        results = run_checks(program.xml, request.checks, labels, custom)
+        results = run_checks(program.xml, request.checks, labels, custom, files=program.data_files)
         updated.append(
             request.model_copy(update={"results": results, "status": _status(request, results)})
         )
@@ -430,6 +430,7 @@ def _results(
         request.checks,
         labels_for(everything, program),
         _custom_codes(everything.requests),
+        files=program.data_files,
     )
 
 

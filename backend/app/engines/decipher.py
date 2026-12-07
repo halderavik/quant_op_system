@@ -41,6 +41,9 @@ def compile_decipher(
     Returns:
         Survey XML and a coverage report. A failed report is not ready to import.
     """
+    from app.engines.decipher_modules import with_lookups
+
+    document = with_lookups(document)
     issues = _structure_issues(document)
     if issues:
         return DecipherProgram(
@@ -49,7 +52,7 @@ def compile_decipher(
             validation_status="failed",
             issues=issues,
         )
-    xml, items, warnings, issues, quotas = _build(document, designs or {})
+    xml, items, warnings, issues, quotas, data_files = _build(document, designs or {})
     issues.extend(_xml_issues(xml, items))
     language_files = _language_files(document, xml, warnings) if xml else {}
     if issues:
@@ -69,6 +72,7 @@ def compile_decipher(
         media_files=_media_files(document),
         quota_calls=quotas.calls,
         language_files=language_files,
+        data_files=data_files,
     )
 
 
@@ -132,7 +136,7 @@ def _structure_issues(document: Questionnaire) -> list[str]:
 def _build(
     document: Questionnaire,
     designs: dict[str, ChoiceDesign] | None = None,
-) -> tuple[str, list[CoverageItem], list[str], list[str], QuotaBuild]:
+) -> tuple[str, list[CoverageItem], list[str], list[str], QuotaBuild, dict[str, str]]:
     """Build the survey element tree.
 
     Args:
@@ -338,6 +342,17 @@ def _build(
 
         for warning in apply_virtuals(survey, document.derived_variables, build.labels):
             _note_warning(build, warning)
+    if any(q.programming and q.programming.autosuggest for q in document.questions):
+        from app.engines.decipher_modules import apply_autosuggest
+
+        found, lists = apply_autosuggest(survey, document, build.labels)
+        for warning in found:
+            _note_warning(build, warning)
+        build.data_files.update(lists)
+    from app.engines.decipher_modules import long_list_hints
+
+    for hint in long_list_hints(document):
+        _note_warning(build, hint)
     _report_labels(survey, document, build)
     if document.use_resources:
         from app.engines.decipher_res import apply_resources
@@ -354,7 +369,7 @@ def _build(
 
         # Reason: Decipher refuses <video>, <audio> and <iframe> as tags but plays them in CDATA.
         xml = with_players(xml, players)
-    return xml, items, [*build.warnings, *quotas.warnings], build.issues, quotas
+    return xml, items, [*build.warnings, *quotas.warnings], build.issues, quotas, build.data_files
 
 
 def _report_labels(survey: ET.Element, document: Questionnaire, build: SurveyBuild) -> None:
@@ -459,6 +474,8 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
         else:
             keyword = "if" if not lines else "elif"
             lines.append(f"{keyword} {condition}:\n    {name}.val = {name}.{row}.index")
+    if variable.lookup is not None:
+        lines = _lookup_lines(parent, variable, name, build)
     parent.append(ET.Comment(f" {variable.id}: {_comment(variable.definition)} "))
     if variable.assign and not variable.multiple and not lines:
         lines = _assignment(parent, variable, name, rows, build)
@@ -519,6 +536,33 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
         warnings=list(variable.unresolved),
         punches=punches,
     )
+
+
+def _lookup_lines(
+    parent: ET.Element, variable: DerivedVariable, name: str, build: SurveyBuild
+) -> list[str]:
+    """Load the lookup table at the start and read it after its question.
+
+    Returns:
+        The exec lines, or none (with a warning) when the lookup cannot be built.
+    """
+    from app.engines.decipher_modules import (
+        lookup_code,
+        lookup_data,
+        lookup_file_name,
+        lookup_problem,
+    )
+
+    table = variable.lookup
+    assert table is not None
+    problem = lookup_problem(table, list(build.questions.values()))
+    if problem:
+        _note_warning(build, problem)
+        return []
+    init, lines = lookup_code(table, name, build.labels[table.question])
+    add_element(parent, "exec", init, when="init")
+    build.data_files[lookup_file_name(name)] = lookup_data(table)
+    return [lines]
 
 
 def _assignment(

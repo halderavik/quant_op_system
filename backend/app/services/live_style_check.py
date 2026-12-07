@@ -84,7 +84,11 @@ async def check_live(
     live_checks: list[CheckResult] | None = None
     if request.checks:
         live_checks, more = await run_live_checks(
-            url, xml, request.checks, labels_from_content(document, content)
+            url,
+            xml,
+            request.checks,
+            labels_from_content(document, content),
+            files=content.get("data_files") or {},
         )
         shots.extend(more)
     from app.services.stored_files import _write_export

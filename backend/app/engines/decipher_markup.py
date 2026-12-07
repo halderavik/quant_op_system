@@ -52,6 +52,8 @@ class SurveyBuild:
     designs: dict = field(default_factory=dict)
     # Least-fill assignments: (sheet, defines rows, table rows) for quota.xls.
     assignments: list = field(default_factory=list)
+    # Tab-delimited files the survey reads (lookup tables, autosuggest lists), by name.
+    data_files: dict = field(default_factory=dict)
 
 
 def spec_of(question: Question) -> ProgrammingSpec:

@@ -91,7 +91,11 @@ def program_decipher_survey(
             program.xml,
             document.title,
             stored_path,
-            {**quota_files, **_language_bytes(program.language_files)},
+            {
+                **quota_files,
+                **_language_bytes(program.data_files),
+                **_language_bytes(program.language_files),
+            },
             static_files=_media_bytes(db, storage, project_id, program.media_files),
         )
         xml, launch_status, launch_message = sent.xml, sent.status, sent.message
@@ -237,7 +241,7 @@ def _media_bytes(
 
 
 def _language_bytes(files: dict[str, str]) -> dict[str, bytes]:
-    """Translation files as UTF-8 bytes for the upload (Decipher reads them at once)."""
+    """Text files (translations, lookup tables, answer lists) as UTF-8 bytes for the upload."""
     return {name: str(text).encode("utf-8") for name, text in files.items()}
 
 
@@ -431,6 +435,7 @@ def upload_prepared_survey(
     files = {
         **(extra_files or {}),
         **_quota_files(sheets),
+        **_language_bytes(content.get("data_files") or {}),
         **_language_bytes(content.get("language_files") or {}),
     }
     xml_to_send, live_record = _live_gate(active, stored_path, content["xml"], live_edit)

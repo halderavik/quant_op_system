@@ -563,6 +563,7 @@ async def take_survey(
                 run.terminated_after = run.asked[-1] if run.asked else None
             break
         all_ops: list[Op] = []
+        typed: list[tuple[str, str]] = []
         for item in questions:
             question = templates.find(item["label"])
             if question is None:
@@ -580,6 +581,15 @@ async def take_survey(
             shown = Shown(title=item.get("title") or "", rows=shown_rows, order=list(shown_rows))
             run.shown.setdefault(question.label, shown)
             run.shown[item["label"]] = shown
+            if is_autosuggest(question):
+                text = autosuggest_answer(
+                    survey, question, answers.get(item["label"]) or answers.get(question.label), rng
+                )
+                typed.append((item["label"], text))
+                recorded = ScriptedAnswer(question=item["label"], value=text)
+                live.answers[item["label"]] = recorded
+                run.state[item["label"]] = _as_answer(recorded)
+                continue
             qid = ids.get(question.label, question.label)
             plan = plan_answer(
                 question,
@@ -601,6 +611,11 @@ async def take_survey(
         if missing:
             live.problem = f"Inputs {', '.join(missing[:3])} were not on the page."
             return live
+        for label, text in typed:
+            problem = await type_autosuggest(page, label, text)
+            if problem:
+                live.problem = problem
+                return live
         if not state.get("next"):
             live.problem = "The page has questions but no Continue button."
             return live
@@ -610,6 +625,75 @@ async def take_survey(
     else:
         live.problem = f"The survey did not end within {max_pages} pages."
     return live
+
+
+def is_autosuggest(question: QuestionDef) -> bool:
+    """A Decipher autosuggest box: typed into, with suggestions from a file."""
+    return (question.element.get("uses") or "").startswith("autosuggest")
+
+
+def autosuggest_answer(
+    survey: Survey,
+    question: QuestionDef,
+    scripted: ScriptedAnswer | None,
+    rng: random.Random | None,
+) -> str:
+    """The answer to type: the scripted text, else one from the question's answer list."""
+    if scripted is not None and scripted.value:
+        return scripted.value
+    from app.engines.decipher_modules import AUTOSUGGEST_URI
+
+    name = question.element.get(f"{{{AUTOSUGGEST_URI}}}filename") or question.element.get(
+        "autosuggest:filename"
+    )
+    answers = [row.get("answerkey", "") for row in survey.files.get(name or "", [])]
+    answers = [text for text in answers if text]
+    if not answers:
+        return "Test answer"
+    return rng.choice(answers) if rng is not None else answers[0]
+
+
+async def type_autosuggest(page: Any, label: str, text: str) -> str:
+    """Type into an autosuggest box and pick the first suggestion that appears.
+
+    Checked live: the box is a combobox (``downshift-N-input``) whose suggestions are
+    ``downshift-N-item-K``; picking one fills the hidden key and answer inputs, a moment
+    after the click. A text with
+    no suggestion is left as typed, which Decipher records as no match.
+
+    Returns:
+        A problem, or "" when the text was entered.
+    """
+    box = page.locator(f"#question_{label} input[id^=downshift][id$=-input]").first
+    if await box.count() == 0:
+        return f"The autosuggest box of {label} was not on the page."
+    # Reason: the suggestions are drawn outside the question (checked live), so they are
+    # found by the box's own id: downshift-N-input lists downshift-N-item-K.
+    prefix = (await box.get_attribute("id") or "downshift-0-input").removesuffix("-input")
+    await box.click()
+    await box.type(text[:3], delay=60)
+    option = page.locator(f"[id^='{prefix}-item-']")
+    try:
+        await option.first.wait_for(timeout=5000)
+    except Exception:  # noqa: BLE001 - no suggestion: type the rest and keep it as typed
+        await box.type(text[3:], delay=20)
+        await box.press("Escape")
+        return ""
+    wanted = page.locator(f"[id^='{prefix}-item-']", has_text=text)
+    await (wanted.first if await wanted.count() else option.first).click()
+    # Reason: the widget fills its hidden key input after the click; submitting before
+    # that stores the text with "No Match" (seen live).
+    try:
+        await page.wait_for_function(
+            "label => { const cells = [...document.querySelectorAll("
+            "`#question_${label} input.text-input`)];"
+            " return cells.length > 1 && cells[0].value && cells[0].value !== 'No Match'; }",
+            arg=label,
+            timeout=3000,
+        )
+    except Exception:  # noqa: BLE001 - reported by the data check, not here
+        return ""
+    return ""
 
 
 def _dom_position(inputs: list[dict[str, Any]], cell: dict[str, Any]) -> int:
@@ -651,7 +735,11 @@ def judge(survey: Survey, check: RequestCheck, live: LiveRun, labels: Labels) ->
 
 
 async def run_live_checks(
-    url: str, xml: str, checks: list[RequestCheck], labels: Labels
+    url: str,
+    xml: str,
+    checks: list[RequestCheck],
+    labels: Labels,
+    files: dict[str, str] | None = None,
 ) -> tuple[list[CheckResult], list[tuple[str, bytes]]]:
     """Take each request check's scripted respondent through the live survey.
 
@@ -664,7 +752,7 @@ async def run_live_checks(
     Returns:
         One result per check, and a screenshot of each respondent's last page.
     """
-    survey = Survey(xml)
+    survey = Survey(xml, files)
     results: list[CheckResult] = []
     shots: list[tuple[str, bytes]] = []
     async with _browser() as browser:
@@ -680,7 +768,12 @@ async def run_live_checks(
 
 
 async def run_live_respondents(
-    url: str, xml: str, labels: Labels, count: int, seed: int = 7
+    url: str,
+    xml: str,
+    labels: Labels,
+    count: int,
+    seed: int = 7,
+    files: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Random respondents on the live survey, each replayed offline to compare the paths.
 
@@ -697,7 +790,7 @@ async def run_live_respondents(
     """
     from app.engines.request_check import walk
 
-    survey = Survey(xml)
+    survey = Survey(xml, files)
     identity = Labels(
         questions={label: label for label in survey.questions},
         rows={},
@@ -839,7 +932,12 @@ async def live_respondents(
     labels = labels_from_content(Questionnaire.model_validate(current.content), content)
     db.commit()
     report = await run_live_respondents(
-        url, content["xml"], labels, max(1, min(int(count), 20)), seed
+        url,
+        content["xml"],
+        labels,
+        max(1, min(int(count), 20)),
+        seed,
+        files=content.get("data_files") or {},
     )
     stored = {
         name: _write_export(db, storage, project_id, name, data, "image/png")

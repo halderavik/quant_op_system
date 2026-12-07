@@ -34,6 +34,7 @@ from app.engines.decipher_exec import (
     Persistent,
     SurveyError,
 )
+from app.engines.decipher_modules import offline_file
 from app.engines.decipher_virtual import is_virtual, virtual_code
 from app.schemas.decipher import DecipherProgram
 from app.schemas.programming_request import CheckResult, Expectation, RequestCheck
@@ -120,10 +121,13 @@ class Run:
 class Survey:
     """The parsed survey: its steps in order and its questions by label."""
 
-    def __init__(self, xml: str) -> None:
+    def __init__(self, xml: str, files: dict[str, str] | None = None) -> None:
+        from app.engines.decipher_modules import file_tables
         from app.engines.decipher_res import resolve_resources
 
         self.root = resolve_resources(ET.fromstring(xml))
+        # Data files the survey reads with File() (lookup tables, autosuggest lists).
+        self.files = file_tables(files or {})
         self.questions: dict[str, QuestionDef] = {}
         self.steps: list[Step] = []
         self.init: list[ET.Element] = []
@@ -212,6 +216,7 @@ class Respondent:
             functions={
                 "setMarker": lambda name: self.markers.add(str(name)),
                 "hasMarker": lambda name: str(name) in self.markers,
+                "File": offline_file(survey.files),
             },
         )
 
@@ -892,6 +897,7 @@ def run_checks(
     labels: Labels,
     custom: set[str],
     seeds: int = SEEDS,
+    files: dict[str, str] | None = None,
 ) -> list[CheckResult]:
     """Run every check against the XML.
 
@@ -901,12 +907,13 @@ def run_checks(
         labels: Question id and answer code mapping.
         custom: Custom code blocks (stripped) of the requests.
         seeds: Draws per check.
+        files: Data files the survey reads (lookup tables), by name.
 
     Returns:
         One result per check.
     """
     try:
-        survey = Survey(xml)
+        survey = Survey(xml, files)
     except ET.ParseError as exc:
         return [
             CheckResult(name=check.name, status="failed", detail=f"The XML does not parse: {exc}")

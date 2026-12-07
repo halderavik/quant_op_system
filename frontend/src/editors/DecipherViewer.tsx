@@ -12,8 +12,9 @@ import { MediaPanel } from "./MediaPanel";
 import { RequestsPanel } from "./RequestsPanel";
 import { LanguagesPanel } from "./LanguagesPanel";
 import { ReportingPanel } from "./ReportingPanel";
+import { ModulesPanel } from "./ModulesPanel";
 
-type Tab = "overview" | "todos" | "requests" | "logic" | "designs" | "media" | "languages" | "reporting" | "compare";
+type Tab = "overview" | "todos" | "requests" | "logic" | "designs" | "media" | "languages" | "reporting" | "modules" | "compare";
 
 type CoverageItem = {
   question_id?: string;
@@ -60,6 +61,7 @@ export function DecipherViewer({
     ["media", "Media"],
     ["languages", "Languages"],
     ["reporting", "Reporting"],
+    ["modules", "Modules"],
     ["compare", "Compare XML"],
   ];
   return (
@@ -97,6 +99,8 @@ export function DecipherViewer({
         <LanguagesPanel onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "reporting" ? (
         <ReportingPanel onChanged={onChanged} projectId={projectId} />
+      ) : projectId && tab === "modules" ? (
+        <ModulesPanel onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "compare" ? (
         <XmlCompare projectId={projectId} />
       ) : (

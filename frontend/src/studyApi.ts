@@ -392,3 +392,49 @@ export async function updateReporting(
 ): Promise<ReportingState> {
   return parse(await send(`/api/projects/${projectId}/decipher/reporting`, change, "PUT"));
 }
+
+// ---------------------------------------------------------------- modules: autosuggest and lookups (Decipher)
+
+export type ModuleList = { id: string; text: string; answers: number; long: boolean; autosuggest: boolean; kept: string | null };
+export type Lookup = { id: string; label: string; question: string; digits: number | null; values: string[]; rows: number };
+export type ModulesState = {
+  artifact_id: string | null;
+  lists: ModuleList[];
+  typed: { id: string; text: string }[];
+  lookups: Lookup[];
+  summary?: string;
+};
+
+function modulesUrl(projectId: string): string {
+  return `/api/projects/${projectId}/decipher`;
+}
+
+/** Lists that could be autosuggest boxes, typed questions a lookup can read, and lookups. */
+export async function getModules(projectId: string): Promise<ModulesState> {
+  return parse(await fetch(`${modulesUrl(projectId)}/modules`));
+}
+
+/** Make a list an autosuggest box, or a full list again; the XML is rebuilt. */
+export async function setAutosuggest(projectId: string, question: string, on: boolean): Promise<ModulesState> {
+  return parse(await send(`${modulesUrl(projectId)}/modules/autosuggest`, { question, on }, "PUT"));
+}
+
+/** Add a lookup table (a CSV of key and value) read after a typed question; the XML is rebuilt. */
+export async function addLookup(
+  projectId: string,
+  lookup: { name: string; label: string; question: string; digits: number | null },
+  file: File,
+): Promise<ModulesState> {
+  const data = new FormData();
+  data.append("name", lookup.name);
+  data.append("label", lookup.label);
+  data.append("question", lookup.question);
+  if (lookup.digits) data.append("digits", String(lookup.digits));
+  data.append("file", file);
+  return parse(await fetch(`${modulesUrl(projectId)}/lookups`, { method: "POST", body: data }));
+}
+
+/** Remove a lookup table; the XML is rebuilt. */
+export async function removeLookup(projectId: string, name: string): Promise<ModulesState> {
+  return parse(await fetch(`${modulesUrl(projectId)}/lookups/${encodeURIComponent(name)}`, { method: "DELETE" }));
+}
