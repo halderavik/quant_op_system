@@ -475,6 +475,9 @@ class Questionnaire(BaseModel):
     # Reason: special cases asked of the programmer agent, with their custom code and checks;
     # kept like media when a save leaves them out (``save_questionnaire``).
     requests: SkipJsonSchema[list[ProgrammingRequest]] = Field(default_factory=list)
+    # Repeated error messages and answer labels written once as Decipher <res> resources.
+    # A programmer setting: saves that leave it out keep the earlier value.
+    use_resources: SkipJsonSchema[bool] = True
     schema_version: str = "questionnaire/1"
 
 

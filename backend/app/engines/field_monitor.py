@@ -476,4 +476,6 @@ def _parse(xml: str) -> ET.Element:
     text = re.sub(r"\s+xmlns(:\w+)?=\"[^\"]*\"", "", text)
     text = re.sub(r"(\s)[a-zA-Z]+:([A-Za-z][\w.-]*\s*=)", r"\1\2", text)
     text = re.sub(r"<(/?)(?:ss|html|builder):", r"<\1", text)
-    return ET.fromstring(text)
+    from app.engines.decipher_res import resolve_resources
+
+    return resolve_resources(ET.fromstring(text))

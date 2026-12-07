@@ -105,7 +105,18 @@ BUILTINS = {
     "None",
 }
 # Names Decipher code may use besides question labels and its own variables.
-SURVEY_NAMES = {"p", "this", "error", "random", "re", "setMarker", "hasMarker", "row", "col"}
+SURVEY_NAMES = {
+    "p",
+    "this",
+    "error",
+    "random",
+    "re",
+    "res",
+    "setMarker",
+    "hasMarker",
+    "row",
+    "col",
+}
 _MAX_STEPS = 200_000
 _MAX_RANGE = 10_000
 _MAX_PATTERN = 300

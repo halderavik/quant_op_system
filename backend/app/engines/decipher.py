@@ -24,7 +24,7 @@ _ROW_NAME = re.compile(r"^(?:r|c|ch)\d+$")
 # Reason: Q6.r2 or Q6.r2.c1; the rows and columns a condition or exec reads must exist.
 _CELL_REF = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)((?:\.(?:r|c|ch)\d\w*)+)\b")
 # Reason: row, column, and choice labels are unique inside one question, not across the survey.
-_SCOPED_TAGS = {"row", "col", "choice", "looprow", "loopvar", "noanswer"}
+_SCOPED_TAGS = {"row", "col", "choice", "looprow", "loopvar", "noanswer", "res"}
 _QUESTION_TAGS = {"radio", "checkbox", "number", "float", "text", "textarea", "select"}
 
 
@@ -302,6 +302,10 @@ def _build(
             {question.id for question in document.questions},
         ):
             _note_warning(build, warning)
+    if document.use_resources:
+        from app.engines.decipher_res import apply_resources
+
+        apply_resources(survey)
     ET.indent(survey, space="  ")
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(survey, encoding="unicode")
     if players:

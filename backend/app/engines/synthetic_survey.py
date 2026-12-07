@@ -97,6 +97,9 @@ def parse_survey(
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
         raise AppError(f"The survey XML is not well-formed ({exc}).", "bad_xml") from exc
+    from app.engines.decipher_res import resolve_resources
+
+    resolve_resources(root)
     punches = _punches(items)
     by_label = _questions_by_label(items, questions or [])
     exercises = read_exercises(root)

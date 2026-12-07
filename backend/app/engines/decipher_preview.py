@@ -56,6 +56,9 @@ def step_preview(
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
         return PreviewScreen(status="error", message=f"The survey XML is not well-formed ({exc}).")
+    from app.engines.decipher_res import resolve_resources
+
+    resolve_resources(root)
     nodes = _flatten(_with_exercise_tasks(root))
     start = 0
     if current_label is not None:

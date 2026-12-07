@@ -268,6 +268,9 @@ def question_snippets(xml: str) -> dict[str, str]:
         root = ET.fromstring(xml.split("?>", 1)[1] if xml.lstrip().startswith("<?xml") else xml)
     except ET.ParseError:
         return {}
+    from app.engines.decipher_res import resolve_resources
+
+    resolve_resources(root)
     snippets: dict[str, str] = {}
     for parent in root.iter():
         children = list(parent)

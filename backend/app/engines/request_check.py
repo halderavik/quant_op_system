@@ -120,7 +120,9 @@ class Survey:
     """The parsed survey: its steps in order and its questions by label."""
 
     def __init__(self, xml: str) -> None:
-        self.root = ET.fromstring(xml)
+        from app.engines.decipher_res import resolve_resources
+
+        self.root = resolve_resources(ET.fromstring(xml))
         self.questions: dict[str, QuestionDef] = {}
         self.steps: list[Step] = []
         self.init: list[ET.Element] = []

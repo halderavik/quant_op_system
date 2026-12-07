@@ -274,6 +274,7 @@ def save_questionnaire(
     existing = ArtifactRepository(db).latest_of_type(project_id, "questionnaire")
     document = _keep_media(document, existing.content if existing else None)
     document = _keep_requests(document, existing.content if existing else None)
+    document = _keep_programmer_fields(document, existing.content if existing else None)
     flow = validate_questionnaire(document)
     revision = ArtifactRepository(db).create(
         project_id=project_id,
@@ -408,6 +409,34 @@ def _keep_media(document: Questionnaire, earlier: object) -> Questionnaire:
         if isinstance(item, dict) and item.get("question_id") in ids
     ]
     return document.model_copy(update={"media": kept})
+
+
+# Reason: programmer settings are set in the Decipher panel, never drafted, so drafting and
+# revision saves leave them out; the earlier value is kept.
+_PROGRAMMER_FIELDS = ("use_resources",)
+
+
+def _keep_programmer_fields(document: Questionnaire, earlier: object) -> Questionnaire:
+    """Carry programmer settings into a save that does not mention them.
+
+    Args:
+        document: Questionnaire being saved.
+        earlier: Content of the latest saved revision.
+
+    Returns:
+        The document, with earlier settings where it gave none.
+    """
+    if not isinstance(earlier, dict):
+        return document
+    updates = {
+        name: earlier[name]
+        for name in _PROGRAMMER_FIELDS
+        if name not in document.model_fields_set and name in earlier
+    }
+    if not updates:
+        return document
+    validated = Questionnaire.model_validate({**document.model_dump(mode="json"), **updates})
+    return document.model_copy(update={name: getattr(validated, name) for name in updates})
 
 
 def _keep_requests(document: Questionnaire, earlier: object) -> Questionnaire:

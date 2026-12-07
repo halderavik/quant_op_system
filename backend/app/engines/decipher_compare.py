@@ -105,7 +105,9 @@ def _parse(xml: str) -> ET.Element:
         text = f"<survey>{text}</survey>"
     root = ET.fromstring(text)
     _expand_inserts(root)
-    return root
+    from app.engines.decipher_res import resolve_resources
+
+    return resolve_resources(root)
 
 
 def _expand_inserts(root: ET.Element) -> None:
