@@ -235,7 +235,7 @@ story += [
     *bullets(
         [
             "<b>Part 1, Getting around:</b> projects, the chat, the workspace and its outputs, themes.",
-            "<b>Part 2, Survey design:</b> the questionnaire, programming logic, survey preview, and the Decipher survey with its To-dos, Logic test and Compare XML tabs.",
+            "<b>Part 2, Survey design:</b> the questionnaire, programming logic, survey preview, and the Decipher survey with its To-dos, Requests, Logic test, Languages, Reporting, Modules and Compare XML tabs.",
             "<b>Part 3, Fieldwork and data:</b> Prolific sample, synthetic respondents, live bot and fraud detection, the Quality dashboard, Fieldwork (data pulled from Decipher, quotas, incidence, length and drop-off), and data cleaning.",
             "<b>Part 4, Tables and weighting:</b> crosstabs, the tab spec, the tab book, and weighting to census targets.",
             "<b>Part 5, Analysis and reporting:</b> advanced analysis, open-end coding, the report plan and the client deck.",
@@ -398,7 +398,7 @@ GUIDE_SHOTS_DECIPHER = [
         "Overview: upload only when you say so",
         [
             "<b>Survey tabs:</b> Overview, To-dos, Logic test, Designs and Compare XML.",
-            "<b>Upload to Decipher</b> creates or updates a test survey in the company Decipher account. Nothing is sent until you press it. A survey that is already live is never replaced. If Decipher rejects the file, the part it names is repaired, then fixed with AI, and tried again.",
+            "<b>Upload to Decipher</b> creates or updates a test survey in the company Decipher account. Nothing is sent until you press it. An update to a live survey is checked against it first. If Decipher rejects the file, the part it names is repaired, then fixed with AI, and tried again.",
             "<b>Keep XML only</b> keeps the XML without uploading.",
             "<b>Download XML</b> to import it into Decipher yourself, and <b>Preview survey</b> to click through the built survey. When the survey has quotas, <b>Download quota.xls</b> sits beside it.",
         ],
@@ -851,7 +851,7 @@ PART8 = chapter(
     *bullets(
         [
             "Buying sample: <b>Launch sample</b> on the Prolific quote.",
-            "Uploading to Decipher: <b>Upload to Decipher</b> on the survey. A live survey is never replaced.",
+            "Uploading to Decipher: <b>Upload to Decipher</b> on the survey. An update to a live survey is checked first, and a change that would damage collected data waits for <b>Repair and upload</b> or <b>Upload anyway</b>.",
             "Anything a connector uploads, posts or changes: <b>Approve</b> on the card in the chat.",
             "Respondent data leaving the project: only through <b>Deliver data</b> on the Project tab, which removes personal details and logs who receives it.",
         ]
@@ -869,7 +869,7 @@ PART8 = chapter(
 
 
 QUOTAS_AND_DESIGNS = [
-    Paragraph("Quotas, designs, media, and rejected uploads", h2),
+    Paragraph("Quotas, designs, media, languages and more", h2),
     *bullets(
         [
             "<b>Quotas</b> come from the questionnaire's sample and quota notes (\"N=400, 50/50 men and women, age nested within gender\"). They are programmed into Decipher's quota.xls and uploaded with the survey. The <b>Overview</b> tab shows the quota sheets and who counts in each group, and warns when a table would screen people out at the quota check.",
@@ -877,6 +877,13 @@ QUOTAS_AND_DESIGNS = [
             "<b>MaxDiff and conjoint</b> questions are recognised on import. The <b>Designs</b> tab makes each one's design: <b>Generate design</b>, or <b>Upload design (.xlsx)</b> in the layout of the example files linked there (also in docs/examples). Each respondent gets a random design version. Scoring the results is not built.",
             "<b>Images, audio and video</b> (the <b>Media</b> tab): pick a question and where the media go (the question text, the instruction, or beside one answer or grid column), then upload a PNG, JPG, GIF, SVG or MP3, or paste a video link (YouTube, Vimeo, or a hosted MP4). Decipher takes no video files. The XML is rebuilt, and the files go to the survey's folder when it is uploaded.",
             "<b>Fix with AI</b> (Overview tab) appears when Decipher still rejects the survey. It lists Decipher's errors and what the AI needs; add a note or the missing file (such as a library or quota file) and press <b>Fix with AI and upload again</b>.",
+            "<b>Special requests</b> (the <b>Requests</b> tab): write what the notes can't express in your own words (\"Error if more than 3 brands at Q12 unless Other is picked\"). It is turned into test respondents first, then built, and stays on the list with whether its checks pass. <b>Check live</b> runs the same respondents on the uploaded survey.",
+            "<b>Run live respondents</b> (Logic test tab) sends test respondents through the survey uploaded to Decipher and compares their paths and endings with the simulation, loops included.",
+            "<b>Look and feel:</b> write it in the programmer notes (\"SHOW AS BUTTONS\", \"SLIDER 0-10\", \"STAR RATING\", \"CARD SORT\") and the question is built in that Decipher style. The data stays as for the plain question.",
+            "<b>Languages</b> (the <b>Languages</b> tab): add each market's language to the same Decipher survey. Fill it from a translator sheet (Decipher's own layout, downloadable there), from the questionnaire's translation, or as an AI draft to review. <b>Check live</b> shows each language on desktop and phone and flags text still in English.",
+            "<b>Reporting</b> (the <b>Reporting</b> tab): report-only variables built as Decipher virtual questions, which can be added after launch, the report plan's banners offered as variables, and short labels for the data file, with a warning when a label is too long for SPSS.",
+            "<b>Modules</b> (the <b>Modules</b> tab): make a long list (brands, cities) a type-and-pick box, and upload a lookup table (ZIP code to region) to fill a hidden question usable in quotas and conditions. Type-and-pick answers come back with the pulled data as coded questions.",
+            "<b>Updating a live survey:</b> upload as usual. The new version is checked against the live one; a change that would damage collected data (a question or answer removed, a code reused) opens a report with <b>Repair and upload</b>, <b>Upload anyway</b> or <b>Cancel</b>. Every live update is kept in a change log.",
             "<b>Markets from the survey link:</b> when parts of the survey are for one market (\"[US ONLY]\", \"Ask Japan sample only\") and no question asks the country, the market comes from the link, such as ?country=US.",
         ]
     ),

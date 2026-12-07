@@ -319,8 +319,9 @@ story += [
             "Programming changes logic only, never question text or answer codes.",
             "<b>No silent guesses.</b> An instruction it can't carry out becomes a to-do on the survey and a "
             "<font name='Mono'>PROGRAMMER TODO</font> comment in the XML, next to the question it belongs to.",
-            "<b>Nothing reaches Decipher until you press Upload.</b> Uploads always create or update a test "
-            "survey. A survey that is already live is never replaced.",
+            "<b>Nothing reaches Decipher until you press Upload.</b> Uploads create or update a test survey. An "
+            "update to a live survey is checked against it first: a change that would damage data already "
+            "collected is stopped, repaired, or uploaded only when you override it.",
             "<b>The XML is ours.</b> House style, readable, and yours to edit. Download it, change it in the "
             "Decipher editor, and bring it back to compare.",
             "<b>It gets better from your corrections.</b> Fixes you make to the logic are learned as rules for the "
@@ -524,6 +525,50 @@ story += [
                 "B1). A name written with a leading underscore keeps its name without it",
                 "\"HIDDEN: HEAVY USER = 3+ TIMES\", \"FLAG_SL: SAME ANSWER TO EVERY ATTRIBUTE\"",
             ],
+            [
+                "Look and feel",
+                "Decipher dynamic questions: buttons (with buttons per row) on choices and grids, sliders on a "
+                "rating or a number with its range, star ratings, card sorts on grids. Built in the newest "
+                "versions that work at compat 153 (atm1d.11, atmtable.6, cardsort.8, sliderpoints.3, "
+                "slidernumber.6, starrating.5). The data layout stays that of the plain question. A grid too wide "
+                "for a phone gets a to-do suggesting a card sort",
+                "\"SHOW AS BUTTONS, 3 PER ROW\", \"SLIDER 0-10\", \"STAR RATING\", \"CARD SORT\"",
+            ],
+            [
+                "Long lists and lookups",
+                "A long list as an autosuggest box (autosuggest.4) with its answer file; the data holds the code "
+                "and the typed text, so a list other questions use stays a list. Lookup tables (ZIP code to "
+                "region) uploaded on the Modules tab become a hidden question set filled with "
+                "<font name='Mono'>File()</font>, usable in quotas and conditions",
+                "\"TYPE TO SEARCH\", \"AUTOSUGGEST\"; a ZIP-to-region CSV",
+            ],
+            [
+                "Shared text",
+                "Error messages used twice or more and answer labels used three times or more are written once "
+                "as <font name='Mono'>&lt;res&gt;</font> and reused",
+                "Automatic; can be switched off",
+            ],
+            [
+                "Languages",
+                "Decipher's languages added to the same survey (<font name='Mono'>otherLanguages</font>, one "
+                "LANGUAGE.xml per language, uploaded with the survey), from a translator sheet in Decipher's "
+                "xlate layout, the questionnaire's translation, or an AI draft for review",
+                "The Languages tab",
+            ],
+            [
+                "Reporting",
+                "Report-only variables as virtual questions (computed at download, so they can be added after "
+                "launch), the report plan's banners offered as virtual questions, and short reporting labels "
+                "written as <font name='Mono'>alt</font>, with SPSS label-length warnings",
+                "The Reporting tab",
+            ],
+            [
+                "Special requests",
+                "A request in your own words is turned into test respondents first, then built with the "
+                "planner's fields or with custom Decipher code (exec, validate, attributes, pipes, CSS) after a "
+                "<font name='Mono'>CUSTOM</font> comment, until the tests pass",
+                "\"Error if more than 3 brands at Q12 unless Other is picked\"",
+            ],
         ],
         [0.17, 0.48, 0.35],
     ),
@@ -574,8 +619,9 @@ story += [
 story += chapter(
     "3",
     "How it checks its own work",
-    "Four checks run on every survey. None of them needs Decipher, so you can trust the XML before it is ever "
-    "uploaded.",
+    "Four checks run on every survey without Decipher, so you can trust the XML before it is ever uploaded. "
+    "Each special request also gets its own test respondents. Two more checks use Decipher itself: live "
+    "respondents on the uploaded survey, and a check before any update to a live one.",
 )
 story += [
     grid(
@@ -600,8 +646,27 @@ story += [
             ],
             [
                 "Logic test",
-                "Respondents whose path through the XML differs from what the questionnaire says should happen",
+                "Respondents whose path through the XML differs from what the questionnaire says should happen, "
+                "including quota cells filled from lookup tables",
                 "When you press <b>Run logic test</b>, as often as you like.",
+            ],
+            [
+                "Request checks",
+                "A special request that the build doesn't carry out: the expected error, screen-out, piped "
+                "text, rows shown or order",
+                "Every time a request is built.",
+            ],
+            [
+                "Live respondents",
+                "Differences between the uploaded Decipher survey and the simulation: a path, an ending, an "
+                "error, a style that doesn't show, text still in English in another language",
+                "<b>Run live respondents</b> (Logic test tab), and <b>Check live</b> on a request or a language.",
+            ],
+            [
+                "Live-survey check",
+                "An update that would damage data already collected: a question, answer or loop item removed, a "
+                "question renamed, a type changed, a code moved or reused for another answer",
+                "Before every upload to a survey that is live or closed.",
             ],
         ],
         [0.2, 0.5, 0.3],
@@ -666,20 +731,28 @@ story += [
                 "Check the quota sheets on the Overview tab before upload.",
             ],
             [
-                "Several languages in one survey",
-                "Study tools can translate the questionnaire, but the XML holds one language.",
-                "Add the translations in Decipher's language tools.",
-            ],
-            [
                 "MaxDiff and conjoint",
                 "Programmed from a design generated here or uploaded as Excel. Scoring the data is not built.",
                 "Analyse the data in your usual MaxDiff or conjoint tool.",
             ],
             [
-                "Timers, custom layouts, card sorts, carousels, sliders, ZIP-to-region lookups",
-                "One-off instructions outside what the logic can describe. They become to-dos. They are about a third "
-                "of the to-dos still open across the benchmarks.",
-                "Do these in Decipher, then <b>Mark done</b>.",
+                "Timers, carousels and other custom layouts",
+                "One-off instructions outside what the logic can describe. They become to-dos. Buttons, sliders, "
+                "stars, card sorts, autosuggest lists and ZIP lookups are now built (Part 2).",
+                "Write it on the Requests tab, or do it in Decipher, then <b>Mark done</b>.",
+            ],
+            [
+                "Newest Decipher style versions",
+                "Our surveys are compat 153, so styles use the newest versions that work there; Decipher's "
+                "newest need compat 154 or 155.",
+                "Raise compat in Decipher if you need a newer style.",
+            ],
+            [
+                "Changing a survey in field",
+                "A change that loses collected data is stopped. Repair keeps removed questions and answers "
+                "switched off and restores old labels and codes; an answer code that now means something else "
+                "can't be repaired.",
+                "Give the new answer a new code, or upload anyway (the override is recorded).",
             ],
             [
                 "Images, embedded Excel objects, Word comments",
@@ -691,7 +764,7 @@ story += [
                 "Loops in testing",
                 "Loops are programmed, but the Logic test and the preview skip looped questions, with a note. "
                 "Synthetic data does ask each loop once per item. The Logic test also skips select-all grids.",
-                "Check loops in Decipher's own test mode.",
+                "<b>Run live respondents</b> on the uploaded survey: they take every loop pass.",
             ],
             [
                 "Helper variable names",
@@ -758,7 +831,7 @@ story += [
             ],
             [
                 "Rows piped from the wrong question, or not piped",
-                "Card sorts, and MaxDiff or conjoint designs (use the Designs tab)",
+                "MaxDiff or conjoint designs (use the Designs tab)",
             ],
             [
                 "A range, total or character limit that wasn't set",
@@ -818,8 +891,14 @@ story += [
             "<b>Run the Logic test.</b> Fix each problem it lists, then run it again until the match is complete or "
             "the remaining differences are ones you expect.",
             "<b>Check quotas and designs.</b> The Overview tab shows the quota sheets (<b>Edit limits</b> to change them); the <b>Designs</b> tab holds each MaxDiff or conjoint design, generated or uploaded.",
-            "<b>Upload to Decipher</b> as a test survey (quota.xls goes with it), or download the XML and quota.xls and import them yourself.",
-            "<b>Finish in Decipher:</b> timers, layouts and the other one-offs. Mark each to-do done as you go.",
+            "<b>Add what the notes can't say.</b> Special cases on the <b>Requests</b> tab, translations on "
+            "<b>Languages</b>, report labels and report-only variables on <b>Reporting</b>, type-and-pick lists "
+            "and lookup tables on <b>Modules</b>.",
+            "<b>Upload to Decipher</b> as a test survey (quota.xls, language and lookup files go with it), or download the XML and quota.xls and import them yourself.",
+            "<b>Run live respondents</b> on the uploaded survey, and <b>Check live</b> each language.",
+            "<b>Finish in Decipher:</b> timers and the other one-offs. Mark each to-do done as you go.",
+            "<b>Updating in field?</b> Upload as usual: the survey is checked against its live version first, "
+            "and you choose <b>Repair and upload</b> or <b>Upload anyway</b> if anything would damage the data.",
             "<b>Compare your final XML.</b> Load it into <b>Compare XML</b> to see, question by question, what you "
             "changed. It's a quick last check that nothing was lost, and it shows us what to improve.",
         ]
@@ -860,8 +939,8 @@ story += [
         "g_decipher",
         "Upload, keep or download",
         [
-            "<b>Survey tabs:</b> Overview, To-dos, Logic test, Designs and Compare XML.",
-            "<b>Upload to Decipher</b> creates or updates a test survey. If Decipher rejects the file, the part it names is repaired, then fixed with AI, and tried again.",
+            "<b>Survey tabs:</b> Overview, To-dos, Logic test, Designs and Compare XML; newer tabs add Requests, Media, Languages, Reporting and Modules.",
+            "<b>Upload to Decipher</b> creates or updates a test survey; a live survey is checked first. If Decipher rejects the file, the part it names is repaired, then fixed with AI, and tried again.",
             "<b>Keep XML only</b> keeps the XML without uploading.",
             "<b>Download XML</b> to import it yourself; <b>Preview survey</b> to click through the built survey.",
         ],
@@ -904,6 +983,12 @@ story += [
             ["A base, piped list, range or terminate is wrong", "Fix with AI, or Edit logic if you know exactly what it should be"],
             ["A to-do the reviewer found", "Fix with AI"],
             ["A to-do that came back after Fix with AI", "Do it in Decipher, then Mark done"],
+            ["A special case the notes can't express", "Requests tab: write it in your own words"],
+            ["Buttons, a slider, stars or a card sort", "Write it in the programmer notes, then Plan again"],
+            ["Translations for another market", "Languages tab, then Check live"],
+            ["Report-only variables, short data labels", "Reporting tab"],
+            ["A long list to type into, a ZIP-to-region lookup", "Modules tab"],
+            ["An update to a survey already in field", "Upload: the live check offers Repair and upload"],
             ["Timers, layout; images, audio, video", "Decipher, then Mark done; media on the Media tab"],
             ["A quota limit to change", "Overview tab: Edit limits, then Apply limits in Decipher"],
             ["A MaxDiff or conjoint design to replace", "Designs tab: Generate again, or Upload design (.xlsx)"],
@@ -921,7 +1006,7 @@ story += [
         [
             ["Show in the file, Edit logic", "The questionnaire output, on each question"],
             ["Program in Decipher", "The questionnaire output, at the top"],
-            ["To-dos, Logic test, Designs, Media, Compare XML", "The Decipher survey output, tabs at the top"],
+            ["To-dos, Requests, Logic test, Designs, Media, Languages, Reporting, Modules, Compare XML", "The Decipher survey output, tabs at the top"],
             ["Quota sheets, Edit limits, Download quota.xls", "The Decipher survey output, Overview tab"],
             ["Upload, Keep XML only, Download XML, Preview survey", "The Decipher survey output, Overview tab"],
             ["Learned rules", "The projects panel, at the bottom"],

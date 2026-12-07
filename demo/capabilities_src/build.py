@@ -340,7 +340,13 @@ story += [
             "Shows each question's logic in plain words, with <b>Edit logic</b> to change it in a form. What it can't settle goes to the <b>To-dos</b> tab, where each one can be fixed with AI (and re-checked) or marked done.",
             "A <b>Logic test</b> runs simulated respondents through the XML and checks every base, terminate and quota against the questionnaire. <b>Compare XML</b> lines up each question with a reference XML.",
             "Adds <b>images, audio and video</b> to any question or answer; video plays from a YouTube, Vimeo or MP4 link.",
-            "Preview the survey as a respondent. Upload only when a person confirms; a rejected file is repaired, then fixed with AI. Live surveys are never replaced.",
+            "<b>Special requests</b> in the researcher's own words (\"show an error if more than 3 brands are picked\") are turned into test respondents first, then built, as planned logic or as custom Decipher code, until every test passes.",
+            "<b>Look and feel:</b> buttons, sliders, star ratings and card sorts as Decipher dynamic questions, from notes such as \"show as buttons\". Long lists become <b>type-and-pick boxes</b> that suggest answers as the respondent types.",
+            "<b>One survey, many languages:</b> adds Decipher's languages to the same survey, from a translator sheet, the questionnaire's translation or an AI draft, and checks each language live on a desktop and a phone.",
+            "<b>Reporting setup:</b> report-only variables (age bands, nets) as Decipher virtual questions that can be added after launch, short labels for the data file, and <b>lookup tables</b> such as ZIP code to region that quotas can use.",
+            "Preview the survey as a respondent. Upload only when a person confirms; a rejected file is repaired, then fixed with AI. Repeated wording is written once as shared text.",
+            "<b>Test respondents on the real survey:</b> scripted or random respondents take the uploaded Decipher test survey in a browser, and their paths are compared with the simulation.",
+            "<b>Safe updates to a live survey:</b> each update is checked against the survey Decipher is running. A change that would damage data already collected (a removed answer, a reused code) is stopped, repaired the way a programmer would, or uploaded only when a person overrides it, and every live update kept in a change log.",
         ],
     ),
     stage_card(
@@ -439,7 +445,8 @@ story += [
             "<b>Approval before anything irreversible.</b> Buying sample, uploading to Decipher, saving to Drive or posting to Slack each wait for a person.",
             "<b>Data stays protected.</b> Models see the questionnaire, variable labels and aggregated results, not respondent rows. Custom analysis code runs in a sandbox with no network access and no API keys.",
             "<b>Resilient.</b> If one AI provider fails, the call is retried once on a backup model from another provider, and the reply says so. Long tasks can be stopped, and sending the same request again reuses the parts already finished.",
-            "<b>Tested before fieldwork.</b> The Logic test runs simulated respondents through the survey XML and checks each base and terminate against the questionnaire, so a wrong base is found before real respondents see it.",
+            "<b>Tested before fieldwork.</b> The Logic test runs simulated respondents through the survey XML and checks each base, terminate and quota against the questionnaire, so a wrong base is found before real respondents see it. Test respondents then take the uploaded survey itself in a browser to confirm it behaves the same way.",
+            "<b>Safe in field.</b> An update to a live survey can't silently break the data already collected: damaging changes are stopped or repaired, and every update is recorded.",
             "<b>Honest about limits.</b> MaxDiff and conjoint analysis is refused rather than approximated. Programming leaves what it can't do as a visible to-do.",
         ]
     ),
@@ -452,8 +459,9 @@ story += [
     *bullets(
         [
             "Quota minimums with no cap and other sample-source logic are left for the programmer as to-dos. Quota limits change in Decipher only when a person applies them.",
-            "Each language is built as its own survey XML; one Decipher survey holding several languages isn't generated yet.",
-            "The Logic test simulates the XML locally rather than driving Decipher's own test link, and doesn't check select-all grids or the questions inside loops.",
+            "The Logic test simulates the XML locally and doesn't check select-all grids or the questions inside loops; test respondents on the uploaded survey cover those.",
+            "Decipher styles are used in the versions that work with our surveys' settings; Decipher's newest style versions need a settings change first. A type-and-pick box stores text, so a list other questions depend on stays a full list.",
+            "Timers, carousels and other custom layouts are left for the programmer as to-dos.",
             "Advanced analyses, including segmentation, run unweighted. Tables, tab books and the deck are weighted.",
             "Prolific is the connected sample panel today; other panels are not yet connected.",
             "Images, embedded spreadsheets and comments inside Word questionnaires aren't read; images, audio and video links are added on the Media tab instead. Decipher takes no video files, so video is link only.",
