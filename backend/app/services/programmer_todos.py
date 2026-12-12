@@ -493,7 +493,7 @@ def _save_and_rebuild(
     if survey is not None and (survey.content or {}).get("source") != "uploaded_xml":
         try:
             artifact_id = program_decipher_survey(
-                db, storage, project_id, settings, confirmed=False
+                db, storage, project_id, settings, confirmed=False, replace_edits=False
             )["artifact_id"]
         except AppError as exc:
             summary += f" The XML was not rebuilt: {exc.message}"

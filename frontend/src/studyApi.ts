@@ -438,3 +438,114 @@ export async function addLookup(
 export async function removeLookup(projectId: string, name: string): Promise<ModulesState> {
   return parse(await fetch(`${modulesUrl(projectId)}/lookups/${encodeURIComponent(name)}`, { method: "DELETE" }));
 }
+
+// ---------------------------------------------------------------- questionnaire package
+
+export type ClarificationItem = {
+  id: string;
+  topic: string;
+  question_ids: string[];
+  item: string;
+  resolution: string;
+  change: string;
+  status: "proposed" | "accepted" | "rejected" | "applied" | "failed" | "info";
+  request_id: string | null;
+  note: string;
+};
+
+export type QuotaFileSummary = {
+  filename: string;
+  total: number | null;
+  tables: number;
+  programmed: string[];
+  mappings: { marker: string; condition: string; mapped_to: string; note: string }[];
+  confirm: string[];
+  left_out: string[];
+  selections: { table: string; purpose: "choose" | "count"; pick: number; cells: { marker: string; label: string }[] }[];
+  summary: string;
+};
+
+export type PackageState = {
+  questionnaire: boolean;
+  quota_file: QuotaFileSummary | null;
+  clarifications: ClarificationItem[];
+  missing: string[];
+  media?: { question_id: string; name: string; kind: string }[];
+  files?: { filename: string; kind: string; summary: string }[];
+  summary?: string;
+  artifact_id?: string | null;
+};
+
+function packageUrl(projectId: string): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/package`;
+}
+
+/** The quota file, clarification log and missing inputs uploaded for the project. */
+export async function getPackage(projectId: string): Promise<PackageState> {
+  return parse(await fetch(packageUrl(projectId)));
+}
+
+/** Upload the package's files at once; each is recognised by what it holds. */
+export async function uploadPackage(projectId: string, files: File[]): Promise<PackageState> {
+  const data = new FormData();
+  for (const file of files) data.append("files", file);
+  return parse(await fetch(packageUrl(projectId), { method: "POST", body: data }));
+}
+
+/** Accept, reject or reopen one clarification. */
+export async function decideClarification(
+  projectId: string,
+  id: string,
+  decision: "accept" | "reject" | "reopen",
+): Promise<PackageState> {
+  return parse(await send(`${packageUrl(projectId)}/clarifications/${encodeURIComponent(id)}`, { decision }));
+}
+
+/** Build one accepted clarification into the survey (the programmer agent writes and tests it). */
+export async function applyClarification(projectId: string, id: string): Promise<PackageState> {
+  return parse(await fetch(`${packageUrl(projectId)}/clarifications/${encodeURIComponent(id)}/apply`, { method: "POST" }));
+}
+
+// ---------------------------------------------------------------- generated tests
+
+export type PlanTestReport = {
+  checks: { name: string; status: "passed" | "failed" | "not_simulated"; detail: string }[];
+  coverage?: {
+    respondents: number;
+    completed: number;
+    terminated: Record<string, number>;
+    assigned: Record<string, Record<string, number>>;
+    never: Record<string, string[]>;
+    failures: string[];
+    unsimulated: string[];
+  };
+  requests?: { id: string; text: string; status: string }[];
+  reminder: string;
+  summary: string;
+  tested?: string;
+};
+
+/** Checks written from the plan and a coverage run, on the survey XML (offline). */
+export async function runPlanTests(projectId: string, respondents = 200): Promise<PlanTestReport> {
+  return parse(
+    await fetch(`/api/projects/${encodeURIComponent(projectId)}/decipher/plan-tests?respondents=${respondents}`, {
+      method: "POST",
+    }),
+  );
+}
+
+/** The same checks taken through the uploaded test survey in a browser. */
+export async function runLivePlanTests(projectId: string, limit = 12): Promise<PlanTestReport> {
+  return parse(
+    await fetch(`/api/projects/${encodeURIComponent(projectId)}/decipher/plan-tests/live?limit=${limit}`, {
+      method: "POST",
+    }),
+  );
+}
+
+export type PackageOutputs = { client_summary: string; accuracy_report: string; summary: string };
+
+/** Test the survey and write the client summary PDF and the internal accuracy report. */
+export async function buildPackageOutputs(projectId: string): Promise<PackageOutputs> {
+  return parse(await fetch(`/api/projects/${encodeURIComponent(projectId)}/package/outputs`, { method: "POST" }));
+}

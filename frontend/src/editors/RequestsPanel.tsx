@@ -173,7 +173,13 @@ function RequestCard({
           <p className="text-ink">{request.text}</p>
           <p className="mt-0.5 text-[11px] text-muted">
             {request.questions.length ? `About ${request.questions.join(", ")} · ` : ""}
-            {request.source === "chat" ? "Asked in chat" : request.source === "todo" ? "From a to-do" : "Asked here"}
+            {request.source === "chat"
+              ? "Asked in chat"
+              : request.source === "todo"
+                ? "From a to-do"
+                : request.source === "clarification"
+                  ? "From the clarification log"
+                  : "Asked here"}
             {request.look ? " · Look and feel" : ""}
           </p>
         </div>

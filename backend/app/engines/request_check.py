@@ -36,7 +36,7 @@ from app.engines.decipher_exec import (
 )
 from app.engines.decipher_modules import offline_file
 from app.engines.decipher_virtual import is_virtual, virtual_code
-from app.schemas.decipher import DecipherProgram
+from app.schemas.decipher import DecipherProgram, QuotaSheet
 from app.schemas.programming_request import CheckResult, Expectation, RequestCheck
 from app.schemas.questionnaire import Questionnaire
 
@@ -121,15 +121,23 @@ class Run:
 class Survey:
     """The parsed survey: its steps in order and its questions by label."""
 
-    def __init__(self, xml: str, files: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        xml: str,
+        files: dict[str, str] | None = None,
+        quotas: list[QuotaSheet] | None = None,
+    ) -> None:
         from app.engines.decipher_modules import file_tables
         from app.engines.decipher_res import resolve_resources
 
         self.root = resolve_resources(ET.fromstring(xml))
         # Data files the survey reads with File() (lookup tables, autosuggest lists).
         self.files = file_tables(files or {})
+        # quota.xls by sheet: each table's cell count to pick and its (marker, condition).
+        self.quotas = quota_tables(quotas or [])
         self.questions: dict[str, QuestionDef] = {}
         self.steps: list[Step] = []
+        self.block_starts: dict[str, int] = {}
         self.init: list[ET.Element] = []
         # Virtual questions by label: computed after the interview, for reports.
         self.virtuals: dict[str, ET.Element] = {
@@ -155,12 +163,15 @@ class Survey:
                     self.questions[question.label] = question
                 if not in_loop:
                     self.steps.append(Step("question", child, blocks, question))
-            elif tag in {"term", "goto"}:
+            elif tag in {"term", "goto", "quota"}:
                 if not in_loop:
                     self.steps.append(Step(tag, child, blocks))
             elif tag == "loop":
                 self._flatten(child, blocks, True)
             elif tag == "block":
+                # Reason: goto may target a block; it starts at the block's first step.
+                if child.get("label"):
+                    self.block_starts.setdefault(child.get("label") or "", len(self.steps))
                 condition = child.get("cond")
                 self._flatten(child, [*blocks, condition] if condition else blocks, in_loop)
 
@@ -168,6 +179,8 @@ class Survey:
         for index, step in enumerate(self.steps):
             if step.element.get("label") == label:
                 return index
+        if label in self.block_starts:
+            return self.block_starts[label]
         return None
 
 
@@ -198,17 +211,30 @@ def _question(element: ET.Element, in_loop: bool) -> QuestionDef:
     )
 
 
+class _Device:
+    """Decipher's ``device``: desktop unless the walk says otherwise."""
+
+    def __init__(self, kind: str = "desktop") -> None:
+        self.kind = kind
+
+    def get_attr(self, name: str) -> bool:
+        return name == self.kind
+
+
 class Respondent:
     """The answers and per-respondent state the interpreter's objects read and change."""
 
-    def __init__(self, survey: Survey, seed: int) -> None:
+    def __init__(self, survey: Survey, seed: int, device: str = "desktop") -> None:
         self.survey = survey
+        self.device = device
         self.answers: dict[str, Answer] = {}
         self.disabled: dict[str, set[str]] = {}
         self.orders: dict[str, list[int]] = {}
         self.markers: set[str] = set()
         self.rng = random.Random(seed)
         self.persistent = Persistent()
+        # Reason: Decipher lists the quota cells a respondent was put in as /Sheet/marker.
+        self.persistent.values["markers"] = []
         self.interpreter = Interpreter(
             self.lookup,
             rng=self.rng,
@@ -222,6 +248,8 @@ class Respondent:
 
     def lookup(self, name: str) -> Any:
         question = self.survey.questions.get(name)
+        if question is None and name == "device":
+            return _Device(self.device)
         return QuestionView(self, question) if question is not None else None
 
     def answer(self, label: str) -> Answer:
@@ -260,7 +288,10 @@ class QuestionView:
         if question.tag == "checkbox":
             return "checkbox_grid" if question.rows and question.cols else "checkbox"
         if question.tag == "select":
-            return "select"
+            # A drop-down per row (a ranking): each row holds the choice picked for it.
+            return "select_grid" if question.rows and question.choices else "select"
+        if question.tag == "text" and question.rows and question.cols:
+            return "text_grid"
         if question.tag in {"number", "float", "text", "textarea"}:
             return "list" if question.rows else "value"
         return "other"
@@ -321,6 +352,15 @@ class QuestionView:
         if name == "displayed":
             return self.question.label in self.respondent.answers
         raise NotSimulated(f"{self.question.label}.{name}")
+
+    def call_method(self, method: str, args: list[Any]) -> PartView:
+        """``Q.attr('r2')``: a row, column or choice by its label."""
+        if method != "attr" or len(args) != 1:
+            raise NotSimulated(f"{self.question.label}.{method}()")
+        part = self.part(str(_unwrap(args[0])))
+        if part is None:
+            raise CodeFailure(AttributeError(f"{self.question.label} has no {args[0]}"))
+        return PartView(self, part)
 
     def answered(self) -> bool:
         state = self.state
@@ -421,22 +461,42 @@ class PartView:
         if name in {"val", "ival"}:
             kind = owner._kind()
             state = owner.state
+            if self.row is not None and kind == "text_grid":
+                typed = state.cells.get(self.row.label) or {}
+                return typed.get(part.label) if isinstance(typed, dict) else None
             if self.row is not None or kind in {"radio", "radio_cols", "select", "checkbox"}:
                 return 1 if self._selected() else 0
             value = state.cells.get(part.label)
-            if kind in {"radio_grid"} and part.kind == "row":
+            if kind in {"radio_grid", "select_grid"} and part.kind == "row":
                 chosen = owner.part(value) if value else None
                 return chosen.index if chosen is not None else None
             if kind == "checkbox_grid":
                 raise NotSimulated("a row's .val on a checkbox grid")
             return _number(value) if name == "ival" else value
         if name == "any":
+            if owner._kind() == "text_grid":
+                typed = owner.state.cells.get((self.row or part).label) or {}
+                if self.row is not None:
+                    return typed.get(part.label) not in (None, "")
+                return any(value not in (None, "") for value in typed.values())
             return self._selected()
         if part.kind == "row" and self.row is None:
             column = owner.part(name)
             if column is not None and column.kind == "col":
                 return PartView(owner, column, part)
         raise NotSimulated(f"{owner.question.label}.{part.label}.{name}")
+
+    def call_method(self, method: str, args: list[Any]) -> PartView:
+        """``row.attr('c2')``: one cell of a row, by its column label."""
+        if method != "attr" or len(args) != 1 or self.part.kind != "row" or self.row is not None:
+            raise NotSimulated(f"{self.owner.question.label}.{self.part.label}.{method}()")
+        label = str(_unwrap(args[0]))
+        column = self.owner.part(label)
+        if column is None or column.kind != "col":
+            raise CodeFailure(
+                AttributeError(f"{self.owner.question.label}.{self.part.label} has no {label}")
+            )
+        return PartView(self.owner, column, self.part)
 
     def set_attr(self, name: str, value: Any) -> None:
         owner, part = self.owner, self.part
@@ -462,8 +522,8 @@ class PartView:
                 state.multi.discard(part.label)
         elif kind in {"radio", "radio_cols", "select"}:
             state.single = part.label if value else None
-        elif kind == "radio_grid" and part.kind == "row":
-            columns = owner.question.cols
+        elif kind in {"radio_grid", "select_grid"} and part.kind == "row":
+            columns = owner.question.cols if kind == "radio_grid" else owner.question.choices
             if value is None:
                 state.cells.pop(part.label, None)
             elif isinstance(value, int) and 0 <= value < len(columns):
@@ -621,6 +681,14 @@ def _apply_answer(
         row = row_label(cell.row)
         if kind == "radio_grid":
             state.cells[row] = col_label(cell.value)
+        elif kind == "select_grid":
+            value = str(cell.value)
+            state.cells[row] = value if view.part(value) else f"ch{value}"
+        elif kind == "text_grid" and cell.col:
+            column = col_label(cell.col)
+            typed = state.cells.setdefault(row, {})
+            if isinstance(typed, dict):
+                typed[column] = str(cell.value)
         elif kind == "checkbox_grid":
             state.cells.setdefault(row, set()).add(col_label(cell.value))
         elif kind == "list":
@@ -678,6 +746,62 @@ def _builtin_error(question: QuestionDef, view: QuestionView, shown: list[str]) 
 # The walk.
 
 
+def quota_tables(sheets: list[QuotaSheet]) -> dict[str, list[tuple[int, list[tuple[str, str]]]]]:
+    """Each quota sheet's tables: how many cells a respondent is put in, and the cells.
+
+    A ``#cells:N`` table puts a respondent in N cells; any other table in one. A cross
+    table's cell is read by its row marker only.
+    """
+    import re as _re
+
+    defines: dict[str, str] = {}
+    for sheet in sheets:
+        if sheet.name.lower() == "defines":
+            for row in sheet.rows:
+                if row and row[0]:
+                    defines[str(row[0])] = str(
+                        row[1] if len(row) > 1 and row[1] is not None else ""
+                    )
+    tables: dict[str, list[tuple[int, list[tuple[str, str]]]]] = {}
+    for sheet in sheets:
+        if sheet.name.lower() == "defines":
+            continue
+        current: list[tuple[str, str]] | None = None
+        for row in sheet.rows:
+            first = str(row[0]).strip() if row and row[0] is not None else ""
+            if not first:
+                current = None
+                continue
+            if first.startswith("#"):
+                match = _re.match(r"#\s*cells\s*:\s*(\d+)", first, _re.IGNORECASE)
+                current = []
+                tables.setdefault(sheet.name, []).append(
+                    (int(match.group(1)) if match else 1, current)
+                )
+                continue
+            if current is not None:
+                current.append((first, defines.get(first, "plus")))
+    return tables
+
+
+def _enter_quota(respondent: Respondent, survey: Survey, sheet: str, holds: Any) -> None:
+    """Put the respondent in quota cells, as Decipher does: least fill is drawn at random here."""
+    chosen = respondent.persistent.values.setdefault("markers", [])
+    for pick, cells in survey.quotas.get(sheet, []):
+        open_cells = [
+            marker
+            for marker, condition in cells
+            if condition.strip().lower() in {"", "plus", "1"} or holds(condition, owner=sheet)
+        ]
+        if len(open_cells) > pick:
+            open_cells = respondent.rng.sample(open_cells, pick)
+        for marker in open_cells:
+            path = f"/{sheet}/{marker}"
+            if path not in chosen:
+                chosen.append(path)
+            respondent.markers.add(marker)
+
+
 def walk(
     survey: Survey,
     answers: dict[str, Any],
@@ -686,6 +810,7 @@ def walk(
     custom: set[str],
     *,
     virtuals: bool = False,
+    device: str = "desktop",
 ) -> Run:
     """Take one scripted respondent through the survey.
 
@@ -697,11 +822,12 @@ def walk(
         custom: The custom code blocks of programming requests (stripped text).
         virtuals: Also run the virtual questions' code for a respondent who completes,
             as Decipher's report would; a failure is listed under the virtual's label.
+        device: What Decipher's ``device`` says: desktop, smartphone or tablet.
 
     Returns:
         What happened.
     """
-    respondent = Respondent(survey, seed)
+    respondent = Respondent(survey, seed, device)
     interpreter = respondent.interpreter
     run = Run(state=respondent.answers)
     ids = {label: qid for qid, label in labels.questions.items()}
@@ -767,6 +893,11 @@ def walk(
                     return run
                 index = target
                 continue
+            index += 1
+            continue
+        if step.kind == "quota":
+            if holds(element.get("cond"), owner=label or "quota"):
+                _enter_quota(respondent, survey, element.get("sheet") or "", holds)
             index += 1
             continue
         if step.kind == "term":
@@ -838,8 +969,14 @@ def _next_question(steps: list[Step], index: int) -> str | None:
 
 
 def _order_rows(respondent: Respondent, question: QuestionDef) -> None:
-    """Shuffle the rows when the question asks for it; rows with randomize="0" stay put."""
+    """Shuffle the rows when the question asks for it; rows with randomize="0" stay put.
+
+    An order an exec set before the question is kept: Decipher then does not shuffle again
+    (checked live on P#16126).
+    """
     shuffle = question.element.get("shuffle") or ""
+    if "rows" in shuffle and question.label in respondent.orders:
+        return
     count = len(question.rows)
     order = list(range(count))
     if "rows" in shuffle:
@@ -898,6 +1035,7 @@ def run_checks(
     custom: set[str],
     seeds: int = SEEDS,
     files: dict[str, str] | None = None,
+    quotas: list[QuotaSheet] | None = None,
 ) -> list[CheckResult]:
     """Run every check against the XML.
 
@@ -908,12 +1046,13 @@ def run_checks(
         custom: Custom code blocks (stripped) of the requests.
         seeds: Draws per check.
         files: Data files the survey reads (lookup tables), by name.
+        quotas: quota.xls sheets, so least-fill assignments are drawn.
 
     Returns:
         One result per check.
     """
     try:
-        survey = Survey(xml, files)
+        survey = Survey(xml, files, quotas)
     except ET.ParseError as exc:
         return [
             CheckResult(name=check.name, status="failed", detail=f"The XML does not parse: {exc}")

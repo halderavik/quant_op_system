@@ -23,6 +23,7 @@ from app.api.routes_learning import router as learning_router
 from app.api.routes_library import router as library_router
 from app.api.routes_live_quality import router as live_quality_router
 from app.api.routes_media import router as media_router
+from app.api.routes_package import router as package_router
 from app.api.routes_quotas import router as quotas_router
 from app.api.routes_reporting import router as reporting_router
 from app.api.routes_sample import router as sample_router
@@ -53,6 +54,7 @@ router.include_router(todos_router)
 router.include_router(languages_router)
 router.include_router(reporting_router)
 router.include_router(quotas_router)
+router.include_router(package_router)
 router.include_router(choice_router)
 router.include_router(media_router)
 router.include_router(tracking_router)

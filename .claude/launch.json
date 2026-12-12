@@ -4,14 +4,78 @@
     {
       "name": "backend",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["--directory", "backend", "run", "uvicorn", "app.main:app", "--port", "8000"],
+      "runtimeArgs": [
+        "--directory",
+        "backend",
+        "run",
+        "uvicorn",
+        "app.main:app",
+        "--port",
+        "8000"
+      ],
       "port": 8000
     },
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "backend-local",
+      "runtimeExecutable": "C:/Users/Avik Halder/b3_dev/bot_detection_live/backend/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--app-dir",
+        "C:/Users/Avik Halder/b3_dev/bot_detection_live/backend",
+        "--port",
+        "8013"
+      ],
+      "env": {
+        "DATABASE_URL": "sqlite+aiosqlite:///C:/Users/Avik Halder/AppData/Local/Temp/claude/s/855732725504/scratchpad/perc_demo.db",
+        "SECRET_KEY": "localtest",
+        "PERCEPTION_SHADOW_MODE": "false"
+      },
+      "port": 8013
+    },
+    {
+      "name": "perception-demo",
+      "runtimeExecutable": "C:/Users/Avik Halder/b3_dev/bot_detection_live/backend/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8014",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "C:/Users/Avik Halder/AppData/Local/Temp/claude/s/855732725504/scratchpad/percdemo"
+      ],
+      "port": 8014
+    },
+    {
+      "name": "dashboard-local",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "C:/Users/Avik Halder/b3_dev/bot_detection_live/frontend",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5180",
+        "--strictPort"
+      ],
+      "env": {
+        "VITE_API_BASE_URL": "http://127.0.0.1:8013/api/v1"
+      },
+      "port": 5180
     }
   ]
 }

@@ -1,5 +1,6 @@
 """Program the saved questionnaire as a Decipher survey artifact."""
 
+import hashlib
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -24,6 +25,7 @@ def program_decipher_survey(
     project_id: str,
     settings: Settings | None = None,
     confirmed: bool = False,
+    replace_edits: bool = True,
 ) -> dict:
     """Compile the latest questionnaire and store the XML; upload only when ``confirmed``.
 
@@ -36,13 +38,23 @@ def program_decipher_survey(
         storage: Storage service.
         project_id: Project id.
         settings: Server settings. The API key is read here and is not returned.
+        confirmed: Upload after building.
+        replace_edits: Rebuild even when the stored XML was changed after it was
+            programmed. Automatic rebuilds (after a media, design or to-do change) pass
+            False, so those changes are not wiped.
 
     Returns:
         Summary, status, artifact id, and file id.
 
     Raises:
-        AppError: There is no questionnaire, or the survey XML failed validation.
+        AppError: There is no questionnaire, the survey XML failed validation, or the
+            stored XML was changed after programming and ``replace_edits`` is False
+            (``xml_edited``).
     """
+    if not replace_edits:
+        survey = ArtifactRepository(db).latest_of_type(project_id, "decipher_survey")
+        if survey is not None and xml_changed_after_programming(survey):
+            raise AppError(EDITED_XML, "xml_edited", 409)
     current = ArtifactRepository(db).latest_of_type(project_id, "questionnaire")
     if current is None:
         raise AppError(
@@ -61,6 +73,7 @@ def program_decipher_survey(
         )
         raise AppError(detail, "decipher_invalid")
     existing = ArtifactRepository(db).latest_of_type(project_id, "decipher_survey")
+    replaced = existing is not None and xml_changed_after_programming(existing)
     stored_path = _stored_path(existing.content if existing else None)
     if existing is not None and (existing.content or {}).get("source") == "uploaded_xml":
         # Reason: that path holds a survey someone else programmed; never overwrite it
@@ -151,6 +164,7 @@ def program_decipher_survey(
             "ai_needs": ai_needs,
             "survey_path": survey_path,
             "survey_url": survey_url,
+            "programmed_xml_sha256": xml_sha256(xml),
         }
     )
     revision = ArtifactRepository(db).create(
@@ -185,6 +199,11 @@ def program_decipher_survey(
     quota_note = _quota_summary(program.quota_calls)
     if quota_note:
         summary += f" {quota_note}"
+    if replaced:
+        summary += (
+            " This replaced changes made to the XML after it was last programmed; "
+            "the earlier version is kept in the survey's history."
+        )
     if tracking_id:
         summary += (
             f" Live bot and fraud tracking is on (tracking id {tracking_id}); "
@@ -200,6 +219,38 @@ def program_decipher_survey(
         "survey_path": survey_path,
         "survey_url": survey_url,
     }
+
+
+EDITED_XML = (
+    "The survey XML was changed after it was programmed, so it was not rebuilt and those "
+    "changes are kept. Program the survey again to rebuild it from the questionnaire; that "
+    "replaces the changes."
+)
+
+
+def xml_sha256(xml: str) -> str:
+    """The SHA-256 of survey XML, for telling programmed XML from changed XML."""
+    return hashlib.sha256(xml.encode("utf-8")).hexdigest()
+
+
+def xml_changed_after_programming(revision: Any) -> bool:
+    """Whether the stored survey XML is no longer the XML built from the questionnaire.
+
+    Args:
+        revision: The latest ``decipher_survey`` revision.
+
+    Returns:
+        True when the XML differs from the programmed XML. A revision stored before the
+        fingerprint was kept counts as changed when someone other than the programmer
+        saved it.
+    """
+    content = revision.content if isinstance(revision.content, dict) else {}
+    if not content.get("xml") or content.get("source") == "uploaded_xml":
+        return False
+    wanted = content.get("programmed_xml_sha256")
+    if wanted:
+        return xml_sha256(str(content["xml"])) != wanted
+    return revision.created_by != "decipher"
 
 
 def _tracking_id(db: Session, project_id: str) -> str | None:

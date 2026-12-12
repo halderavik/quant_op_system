@@ -413,7 +413,15 @@ def _keep_media(document: Questionnaire, earlier: object) -> Questionnaire:
 
 # Reason: programmer settings are set in the Decipher panel, never drafted, so drafting and
 # revision saves leave them out; the earlier value is kept.
-_PROGRAMMER_FIELDS = ("use_resources", "languages", "translations", "lookups")
+_PROGRAMMER_FIELDS = (
+    "use_resources",
+    "languages",
+    "translations",
+    "lookups",
+    "quota_file",
+    "clarifications",
+    "missing_inputs",
+)
 
 
 def _keep_programmer_fields(document: Questionnaire, earlier: object) -> Questionnaire:

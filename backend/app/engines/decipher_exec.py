@@ -289,7 +289,7 @@ class _Random:
             rng.shuffle(args[0])
             return None
         if name == "choice":
-            return rng.choice(list(args[0]))
+            return rng.choice(_items(args[0]))
         if name == "randrange":
             return rng.randrange(*args)
         if name == "randint":
@@ -297,8 +297,16 @@ class _Random:
         if name == "random":
             return rng.random()
         if name == "sample":
-            return rng.sample(list(args[0]), args[1])
+            return rng.sample(_items(args[0]), args[1])
         raise NotSimulated(f"random.{name}")
+
+
+def _items(value: Any) -> list[Any]:
+    """A sequence as a list; ``Q1.rows`` and other survey lists give their items."""
+    # Reason: random.choice(Q1.rows) in a real build failed here, because the
+    # survey's row lists are walked with iterate(), not Python iteration.
+    iterator = getattr(value, "iterate", None)
+    return list(iterator()) if iterator is not None else list(value)
 
 
 class _Re:

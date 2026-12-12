@@ -79,5 +79,8 @@ class DecipherProgram(BaseModel):
     file_id: str | None = None
     questionnaire_artifact_id: str | None = None
     questionnaire_version: int | None = None
+    # SHA-256 of the XML as programmed from the questionnaire. A stored XML that no longer
+    # matches was changed afterwards (by hand or by an AI fix), so automatic rebuilds keep it.
+    programmed_xml_sha256: str | None = None
     # Reason: set when live bot and fraud tracking was added to this XML.
     tracking_survey_id: str | None = None

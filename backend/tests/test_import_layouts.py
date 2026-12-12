@@ -164,6 +164,35 @@ def test_unreadable_answer_for_a_long_section_is_read_in_halves(monkeypatch) -> 
     assert [q.id for m in result.modules for q in m.questions] == ["S1", "S2", "S3", "S4"]
 
 
+def test_a_section_that_times_out_is_read_in_halves(monkeypatch) -> None:
+    """P#16126 lost two long sections to timeouts; half a section answers sooner."""
+    import asyncio
+
+    from app.errors import AppError
+    from app.services import questionnaire_import as qi
+
+    calls: list[list[str]] = []
+
+    async def once(settings, header, body, session_id, problems=None, lessons=None):
+        ids = question_ids(body)
+        calls.append(ids)
+        if len(ids) > 2:
+            raise AppError("slow", "model_timeout", 504)
+        return qi.SectionImport(
+            modules=[
+                qi.SectionModule(
+                    title="", questions=[Question(id=i, type="text", text=f"{i}?") for i in ids]
+                )
+            ]
+        )
+
+    monkeypatch.setattr(qi, "_section_once", once)
+    body = "\n".join(f"S{n}. Question number {n} about something?" for n in range(1, 5))
+    result = asyncio.run(qi._section(None, "", body, "s"))
+    assert calls[0] == ["S1", "S2", "S3", "S4"] and all(len(ids) <= 2 for ids in calls[1:])
+    assert [q.id for m in result.modules for q in m.questions] == ["S1", "S2", "S3", "S4"]
+
+
 def test_instruction_at_the_end_of_the_wording_goes_under_the_question() -> None:
     """ "...nearby? (Please select one.)" shows the instruction as the comment, not in the title."""
     from app.engines.decipher_markup import split_instruction

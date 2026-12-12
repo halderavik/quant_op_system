@@ -267,7 +267,9 @@ def _rebuild(
     if survey is None or (survey.content or {}).get("source") == "uploaded_xml":
         return " Program the survey to put it in the XML.", None
     try:
-        result = program_decipher_survey(db, storage, project_id, settings, confirmed=False)
+        result = program_decipher_survey(
+            db, storage, project_id, settings, confirmed=False, replace_edits=False
+        )
     except AppError as exc:
         return f" The XML was not rebuilt: {exc.message}", None
     return (

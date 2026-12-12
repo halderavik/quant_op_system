@@ -424,3 +424,20 @@ def test_chat_special_cases_are_told_apart() -> None:
     assert not is_programming_request("upload it")
     assert not is_programming_request("Program the survey in Decipher")
     assert not is_programming_request("What did people say about price?")
+
+
+def test_random_choice_takes_a_questions_rows() -> None:
+    """random.choice(Q.rows) once crashed the simulator ('PartList' object is not iterable)."""
+    from app.engines.request_check import Labels, Survey, walk
+
+    xml = """<survey name="t">
+  <radio label="hPICK" optional="1" where="execute,survey,report">
+    <title>Pick</title>
+    <row label="r1">A</row><row label="r2">B</row>
+  </radio>
+  <exec>hPICK.val = random.choice(hPICK.rows).index</exec>
+  <suspend/>
+</survey>"""
+    run = walk(Survey(xml), {}, Labels({}, {}, {}), 1, set())
+    assert run.completed and not run.unsimulated and not run.failures
+    assert run.state["hPICK"].single in {"r1", "r2"}

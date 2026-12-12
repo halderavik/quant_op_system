@@ -609,13 +609,16 @@ async def _section(
 ) -> SectionImport:
     """Transcribe one section, optionally with the problems of the last attempt.
 
-    When the model's answer for a long section cannot be read (cut off or malformed),
-    the section is split in two at a question and each half is read on its own.
+    When the model's answer for a long section cannot be read (cut off or malformed), or
+    the model does not answer in time even on a retry, the section is split in two at a
+    question and each half is read on its own.
     """
     try:
         return await _section_once(settings, header, body, session_id, problems, lessons)
     except AppError as exc:
-        if type(exc.__cause__).__name__ != "ModelBehaviorError":
+        # Reason: P#16126 lost two long sections to timeouts; half a section answers sooner.
+        unreadable = type(exc.__cause__).__name__ == "ModelBehaviorError"
+        if not unreadable and exc.code != "model_timeout":
             raise
         _, halves = split_sections(body, max(1, len(body) // 2))
         if len(halves) < 2:

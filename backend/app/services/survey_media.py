@@ -10,7 +10,8 @@ from app.engines.decipher_expr import grid_row_labels, punch_maps
 from app.engines.decipher_media import SAFE_NAME, link_kind, media_kind
 from app.errors import AppError
 from app.repositories.records import ArtifactRepository
-from app.schemas.questionnaire import Question, QuestionMedia, Questionnaire
+from app.schemas.decipher import MediaFile
+from app.schemas.questionnaire import Option, Question, QuestionMedia, Questionnaire
 from app.services.storage import Storage
 from app.services.stored_files import _write_export
 from app.util import new_id
@@ -42,7 +43,7 @@ def media_view(db: Session, project_id: str) -> dict[str, Any]:
         project_id: Project id.
 
     Returns:
-        ``questions`` (id, text, type, answers, columns, media) and ``total``.
+        ``questions`` (id, text, type, answers, columns, loop items, media) and ``total``.
     """
     document = _latest(db, project_id)
     by_id = {question.id: question for question in document.questions}
@@ -60,6 +61,10 @@ def media_view(db: Session, project_id: str) -> dict[str, Any]:
                 "type": question.type,
                 "answers": answers,
                 "columns": columns,
+                "loop_items": [
+                    {"code": str(item.code), "label": item.label}
+                    for item in loop_items(document, question)
+                ],
                 "media": media.get(question.id, []),
             }
         )
@@ -267,10 +272,17 @@ def _check_place(
     question = next((item for item in document.questions if item.id == question_id), None)
     if question is None:
         raise AppError(f"There is no question {question_id}.", "not_found", 404)
-    if place not in {"question", "instruction", "answer", "column"}:
+    if place not in {"question", "instruction", "answer", "column", "loop_item"}:
         raise AppError("Choose where the media go.", "invalid_place")
-    if place not in {"answer", "column"}:
+    if place not in {"answer", "column", "loop_item"}:
         return None
+    if place == "loop_item":
+        items = loop_items(document, question)
+        if not items:
+            raise AppError(f"{question_id} does not start a loop.", "invalid_place")
+        if str(code) not in {str(item.code) for item in items}:
+            raise AppError(f"The loop at {question_id} has no item {code}.", "invalid_place")
+        return str(code)
     by_id = {item.id: item for item in document.questions}
     answers, columns = _places(question, by_id, *punch_maps(document))
     choices = answers if place == "answer" else columns
@@ -278,6 +290,13 @@ def _check_place(
         noun = "answer" if place == "answer" else "column"
         raise AppError(f"{question_id} has no {noun} with code {code}.", "invalid_place")
     return str(code)
+
+
+def loop_items(document: Questionnaire, question: Question) -> list[Option]:
+    """The items of the loop a question starts: its own list, or its source's answers."""
+    from app.engines.package_files import loop_items as items_of
+
+    return [Option(code=code, label=label) for code, label in items_of(document, question)]
 
 
 def remove_media(
@@ -300,6 +319,7 @@ def remove_media(
         project_id,
         document.model_copy(update={"media": kept}),
         f"Removed {item.name} from {item.question_id}.",
+        dropped=item,
     )
 
 
@@ -310,18 +330,151 @@ def _save(
     project_id: str,
     document: Questionnaire,
     summary: str,
+    dropped: QuestionMedia | None = None,
 ) -> dict[str, Any]:
     """Save the questionnaire, rebuild the XML when the survey is programmed, and report."""
     from app.services.choice_designs import _rebuild
+    from app.services.decipher_program import xml_changed_after_programming
     from app.services.documents import save_questionnaire
 
     save_questionnaire(db, project_id, document, created_by="user", summary=summary)
+    survey = ArtifactRepository(db).latest_of_type(project_id, "decipher_survey")
+    if survey is not None and xml_changed_after_programming(survey):
+        # Reason: rebuilding from the questionnaire would wipe changes made to the XML
+        # after it was programmed (P#16126 lost hand edits this way), so the media is
+        # written into the XML as it stands.
+        note, artifact_id = _into_edited_xml(db, project_id, survey, document, dropped)
+        return {**media_view(db, project_id), "summary": summary + note, "artifact_id": artifact_id}
     note, artifact_id = _rebuild(db, storage, settings, project_id)
     if note.startswith(" Program the survey"):
         note = " Program the survey to put it in the XML."
     elif artifact_id:
         note = " The XML is rebuilt; upload it to Decipher from the survey panel to show it."
     return {**media_view(db, project_id), "summary": summary + note, "artifact_id": artifact_id}
+
+
+def _into_edited_xml(
+    db: Session,
+    project_id: str,
+    survey: Any,
+    document: Questionnaire,
+    dropped: QuestionMedia | None = None,
+) -> tuple[str, str]:
+    """Put the questionnaire's media into the stored XML as it stands, without a rebuild.
+
+    Files the XML already shows stay; new ones are placed as the build would place them;
+    images of removed items are taken out. Players of removed links are left for the
+    programmer, and said so.
+
+    Args:
+        db: Session.
+        project_id: Project id.
+        survey: Latest ``decipher_survey`` revision, changed after programming.
+        document: Questionnaire with its media list as it is now.
+        dropped: The item just removed, if any.
+
+    Returns:
+        A sentence for the summary, and the survey artifact id.
+    """
+    from types import SimpleNamespace
+
+    from app.engines.decipher import compile_decipher
+    from app.engines.decipher_media import place_media, with_players
+    from app.engines.decipher_repair import _parse, _serialize
+    from app.engines.request_check import labels_for
+
+    content = dict(survey.content)
+    xml = str(content["xml"])
+    root = _parse(xml)
+    shown = {
+        match
+        for element in root.iter()
+        for match in re.findall(r"\[rel ([^\]]+)\]", element.get("src") or "")
+    }
+    shown |= {item.filename for item in document.media if item.filename and item.filename in xml}
+    shown |= {item.url for item in document.media if item.url and item.url in xml}
+    new = [
+        item
+        for item in document.media
+        if (item.filename or item.url) and (item.filename or item.url) not in shown
+    ]
+    wanted = {item.filename for item in document.media if item.filename}
+    for parent in list(root.iter()):
+        for child in list(parent):
+            names = (
+                re.findall(r"\[rel ([^\]]+)\]", child.get("src") or "")
+                if child.tag == "img"
+                else []
+            )
+            if (
+                names
+                and names[0] not in wanted
+                and names[0] in {media.filename for media in content_media(content)}
+            ):
+                tail = child.tail
+                index = list(parent).index(child)
+                parent.remove(child)
+                if tail:
+                    _keep_tail(parent, index, tail)
+    warnings: list[str] = []
+    players: list[str] = []
+    if new:
+        program = compile_decipher(document.model_copy(update={"media": []}))
+        labels = labels_for(document, program)
+        build = SimpleNamespace(
+            labels=labels.questions, rows=labels.rows, cols=labels.cols, warnings=warnings
+        )
+        players = place_media(root, document.model_copy(update={"media": new}), build)
+    updated = with_players(_serialize(root, xml), players)
+    files = {media.filename: media for media in content_media(content)}
+    for item in document.media:
+        if item.file_id and item.filename:
+            files.setdefault(
+                item.filename,
+                MediaFile(filename=item.filename, file_id=item.file_id, kind=item.kind),
+            )
+    files = {name: media for name, media in files.items() if name in wanted}
+    content.update(
+        xml=updated,
+        media_files=[media.model_dump(mode="json") for media in files.values()],
+        warnings=[*(content.get("warnings") or []), *warnings],
+        launch="awaiting_confirmation",
+    )
+    revision = ArtifactRepository(db).create(
+        project_id=project_id,
+        artifact_type="decipher_survey",
+        name=f"Decipher: {content.get('title') or document.title}",
+        content=content,
+        content_schema=survey.content_schema,
+        created_by="user",
+        derived_from=survey.derived_from,
+        validation_status=survey.validation_status,
+        artifact_id=survey.artifact_id,
+        expected_version=survey.version,
+    )
+    note = (
+        " The XML was changed after it was programmed, so the media was written into it "
+        "as it stands instead of rebuilding it; upload it to Decipher from the survey panel."
+    )
+    if dropped is not None and (dropped.url or dropped.filename or "\0") in updated:
+        note += f" {dropped.name} is still in the XML (as a player); remove it there by hand."
+    if warnings:
+        note += " " + " ".join(warnings)
+    return note, revision.artifact_id
+
+
+def content_media(content: dict[str, Any]) -> list[MediaFile]:
+    """The media files a stored survey sends to Decipher's static folder."""
+    return [MediaFile.model_validate(item) for item in content.get("media_files") or []]
+
+
+def _keep_tail(parent: Any, index: int, tail: str) -> None:
+    """Keep the text that followed a removed element."""
+    if index > 0:
+        before = parent[index - 1]
+        before.tail = (before.tail or "") + tail
+    else:
+        parent.text = (parent.text or "") + tail
 
 
 def _where(item: QuestionMedia) -> str:

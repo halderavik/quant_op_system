@@ -39,3 +39,13 @@ describe("media panel", () => {
     expect(embedUrl("https://example.com/ad.mp4")).toBeNull();
   });
 });
+
+describe("loop item creatives", () => {
+  it("needs the item and says where it shows", () => {
+    expect(mediaReady({ file: true, questionId: "Q31", place: "loop_item", code: "" })).toBe(false);
+    expect(mediaReady({ file: true, questionId: "Q31", place: "loop_item", code: "3" })).toBe(true);
+    expect(placeLabel({ place: "loop_item", code: "3", position: "after" }, "Video")).toBe(
+      "Loop item 3 (Video), on every question asked for it",
+    );
+  });
+});

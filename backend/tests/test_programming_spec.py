@@ -475,3 +475,38 @@ def test_list_from_leaves_a_question_with_its_own_list_alone():
     document = Questionnaire(id="q", title="t", questions=[first, second])
     result = _apply(document, [QuestionPlan(question_id="Q2", list_from="Q1")])
     assert [o.label for o in result.questions[1].options] == ["B"]
+
+
+def test_row_groups_are_ordered_before_the_question_with_their_own_shuffle() -> None:
+    """Grouping runs before the question (an exec inside runs after the page is shown)."""
+    document = Questionnaire(
+        id="g",
+        title="Retailers",
+        modules=[Module(id="M1", title="MAIN", question_ids=["Q1"])],
+        questions=[
+            Question(
+                id="Q1",
+                type="multi_select",
+                text="Where do you shop?",
+                randomize_options=True,
+                options=[
+                    Option(code=1, label="Costco"),
+                    Option(code=2, label="Sam's Club"),
+                    Option(code=3, label="Walmart"),
+                    Option(code=99, label="Other", anchor=True),
+                ],
+                programming=ProgrammingSpec(keep_together=[[1, 2]]),
+            )
+        ],
+    )
+    program = compile_decipher(document)
+    root = ET.fromstring(program.xml)
+    parent = next(p for p in root.iter() if p.find("checkbox[@label='Q1']") is not None)
+    children = list(parent)
+    q1 = parent.find("checkbox[@label='Q1']")
+    before = children[children.index(q1) - 1]
+    assert q1.find("exec") is None
+    assert q1.get("shuffle") == "rows"
+    assert before.tag == "exec"
+    assert before.text.splitlines() == ["shuffle_groups(Q1, [['r1', 'r2']], ['r99'])"]
+    assert "def shuffle_groups(question, groups, fixed):" in program.xml

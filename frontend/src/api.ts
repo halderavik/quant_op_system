@@ -283,7 +283,7 @@ export type PreviewSource = {
 
 export type MediaFile = { filename: string; file_id: string; kind: string };
 
-export type MediaPlace = "question" | "instruction" | "answer" | "column";
+export type MediaPlace = "question" | "instruction" | "answer" | "column" | "loop_item";
 
 export type MediaItem = {
   id: string;
@@ -306,6 +306,8 @@ export type MediaQuestion = {
   type: string;
   answers: { code: string; label: string }[];
   columns: { code: string; label: string }[];
+  // Items of the loop this question starts; each can carry its own creative.
+  loop_items?: { code: string; label: string }[];
   media: MediaItem[];
 };
 
@@ -1063,7 +1065,7 @@ export type RequestStyleCheck = {
 export type ProgrammingRequest = {
   id: string;
   text: string;
-  source: "chat" | "todo" | "panel" | "note";
+  source: "chat" | "todo" | "panel" | "note" | "clarification";
   created_at: string;
   questions: string[];
   look: boolean;

@@ -102,6 +102,8 @@ async def build_reviewed_program(
     parked: dict[str, list[str]] = {}
     recheck: set[str] | None = None  # None: review every question
     carried: dict[str, list[str]] = {}
+    # The round that left the fewest findings open: count, plan, program, findings, fixed.
+    best: tuple[int, Questionnaire, DecipherProgram, dict[str, list[str]], int] | None = None
     for round_number in range(1, MAX_REVIEW_ROUNDS + 1):
         on_stage(f"Checking the XML against the questionnaire (round {round_number})")
         findings = await review(
@@ -113,6 +115,20 @@ async def build_reviewed_program(
         # try; its findings go to the programmer instead of costing another round.
         for key in [key for key in findings if stalled.get(key, 0) >= 2]:
             parked[key] = findings.pop(key)
+        open_now = {**parked, **findings}
+        total = sum(len(items) for items in open_now.values())
+        if best is not None and total > best[0]:
+            # Reason: on P#16126 the findings went 59, 43, 42, then 77; a round that leaves
+            # more open than an earlier one made things worse, so that earlier plan is kept.
+            on_stage(
+                f"Round {round_number} left {total} finding(s), more than the {best[0]} of an "
+                "earlier round; keeping that round's plan"
+            )
+            _, document, program, open_now, fixed = best
+            parked = dict(open_now)
+            break
+        if best is None or total <= best[0]:
+            best = (total, document, program, open_now, fixed)
         if not findings:
             break
         if round_number == MAX_REVIEW_ROUNDS:

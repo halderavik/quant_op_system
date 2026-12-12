@@ -129,8 +129,12 @@ def place_media(survey: ET.Element, document: Questionnaire, build: SurveyBuild)
     """
     players: list[str] = []
     by_question: dict[str, list[QuestionMedia]] = {}
+    by_loop: dict[str, list[QuestionMedia]] = {}
     for item in document.media:
-        by_question.setdefault(item.question_id, []).append(item)
+        target = by_loop if item.place == "loop_item" else by_question
+        target.setdefault(item.question_id, []).append(item)
+    for question_id, items in by_loop.items():
+        _loop_media(survey, question_id, items, build, players)
     for question_id, items in by_question.items():
         label = build.labels.get(question_id)
         node = _question_node(survey, label) if label else None
@@ -153,6 +157,65 @@ def place_media(survey: ET.Element, document: Questionnaire, build: SurveyBuild)
             else:
                 _insert(target, markup, item.position)
     return players
+
+
+MEDIA_VAR = "media"
+
+
+def _loop_media(
+    survey: ET.Element,
+    question_id: str,
+    items: list[QuestionMedia],
+    build: SurveyBuild,
+    players: list[str],
+) -> None:
+    """Each loop item's creative, shown with every question asked for that item.
+
+    The loop gets a second loop variable holding the item's creative (empty for an item
+    without one), and each question in the loop shows ``[loopvar: media]`` under its
+    wording, so the creative stays on screen through the loop's questions.
+    """
+    label = build.labels.get(question_id)
+    node = _question_node(survey, label) if label else None
+    parents = {child: parent for parent in survey.iter() for child in parent}
+    loop = node
+    while loop is not None and loop.tag != "loop":
+        loop = parents.get(loop)
+    if loop is None:
+        build.warnings.append(
+            f"{question_id}: the loop creatives were not placed, because the question does "
+            f"not start a loop ({', '.join(item.name for item in items)})."
+        )
+        return
+    names = [name for name in (loop.get("vars") or "").split(",") if name]
+    if MEDIA_VAR not in names:
+        loop.set("vars", ",".join([*names, MEDIA_VAR]))
+    by_code = {_loop_row_label(item.code): item for item in items}
+    rows = loop.findall("looprow")
+    for looprow in rows:
+        var = ET.SubElement(looprow, "loopvar", {"name": MEDIA_VAR})
+        item = by_code.pop(looprow.get("label") or "", None)
+        if item is None:
+            continue
+        markup = media_markup(item)
+        if isinstance(markup, str):
+            players.append(markup)
+            var.text = _TOKEN.format(len(players) - 1)
+        else:
+            var.append(markup)
+    for code, item in by_code.items():
+        build.warnings.append(
+            f"{question_id}: {item.name} was not placed, because the loop has no item {code}."
+        )
+    for question in loop.iter():
+        if question.tag in _QUESTION_TAGS and (title := question.find("title")) is not None:
+            _insert_text(title, "[loopvar: media]", "after")
+
+
+def _loop_row_label(code: object) -> str:
+    from app.engines.decipher_questions import _loop_label
+
+    return _loop_label(code)
 
 
 def with_players(xml: str, players: list[str]) -> str:

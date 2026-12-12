@@ -1,0 +1,2691 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<survey xmlns:html="http://decipherinc.com/html" xmlns:ss="http://decipherinc.com/ss" name="IfYouCareBrandHealthStudy2026" alt="If You Care Brand Health Study 2026" compat="153" delphi="1" builderCompatible="1" state="testing" secure="1" setup="term,decLang,quota,time" autosaveKey="RID,ID,UUID,ppid,uid,uniqueid,uig,SEID,UID,transaction_id,rid" browserDupes="safe" extraVariables="ipAddress,source,record,decLang,list,userAgent,w,settings" fir="on" geoip="all" html:showNumber="0" mobile="compat" mobileDevices="smartphone,tablet,desktop" ss:disableBackButton="1" ss:enableNavigation="0" ss:hideProgressBar="0">
+  <exec when="init">
+CATB = {1: [1, 2, 12, 14, 7, 20], 2: [1, 19, 8, 9, 14, 17, 18, 7, 20, 21], 3: [1, 2, 5, 10]}
+Q8_OK = {'r1': [1, 2, 3], 'r2': [1, 3], 'r5': [3], 'r19': [2], 'r8': [2], 'r9': [2], 'r10': [3], 'r12': [1], 'r14': [1, 2], 'r17': [2], 'r18': [2], 'r7': [1, 2], 'r20': [1, 2], 'r21': [2]}
+CORE = [14, 12, 2, 18, 8, 19, 10, 5, 9, 7, 17, 20, 21]
+Q27_ORDER = [1, 14, 12, 2, 18, 8, 19, 10, 5, 9, 7, 20, 21, 17]
+SAMPLE_LIST = {'8': 'r8', '9': 'r9', '0': 'r9', '10': 'r10', '14': 'r14', '18': 'r18'}
+ZIP3 = [(5, 5, 'NY'), (6, 7, 'PR'), (8, 8, 'VI'), (9, 9, 'PR'), (10, 27, 'MA'), (28, 29, 'RI'), (30, 38, 'NH'), (39, 49, 'ME'),
+        (50, 59, 'VT'), (60, 69, 'CT'), (70, 89, 'NJ'), (100, 149, 'NY'), (150, 196, 'PA'), (197, 199, 'DE'), (200, 200, 'DC'),
+        (201, 201, 'VA'), (202, 205, 'DC'), (206, 219, 'MD'), (220, 246, 'VA'), (247, 268, 'WV'), (270, 289, 'NC'),
+        (290, 299, 'SC'), (300, 319, 'GA'), (320, 339, 'FL'), (341, 349, 'FL'), (350, 369, 'AL'), (370, 385, 'TN'),
+        (386, 397, 'MS'), (398, 399, 'GA'), (400, 427, 'KY'), (430, 459, 'OH'), (460, 479, 'IN'), (480, 499, 'MI'),
+        (500, 528, 'IA'), (530, 549, 'WI'), (550, 567, 'MN'), (569, 569, 'DC'), (570, 577, 'SD'), (580, 588, 'ND'),
+        (590, 599, 'MT'), (600, 629, 'IL'), (630, 658, 'MO'), (660, 679, 'KS'), (680, 693, 'NE'), (700, 714, 'LA'),
+        (716, 729, 'AR'), (730, 732, 'OK'), (733, 733, 'TX'), (734, 749, 'OK'), (750, 799, 'TX'), (800, 816, 'CO'),
+        (820, 831, 'WY'), (832, 838, 'ID'), (840, 847, 'UT'), (850, 865, 'AZ'), (870, 884, 'NM'), (885, 885, 'TX'),
+        (889, 898, 'NV'), (900, 961, 'CA'), (967, 968, 'HI'), (969, 969, 'GU'), (970, 979, 'OR'), (980, 994, 'WA'),
+        (995, 999, 'AK')]
+DIVISION = {1: 'WA OR CA AK HI', 2: 'MT ID WY NV UT CO AZ NM', 3: 'ND SD NE KS MN IA MO', 4: 'WI IL MI IN OH',
+            5: 'TX OK AR LA', 6: 'KY TN MS AL', 7: 'FL GA SC NC VA WV DC MD DE', 8: 'NY NJ PA', 9: 'ME NH VT MA RI CT'}
+GIANT_STATES = ['PA', 'OH', 'WV', 'MD', 'IN', 'VA', 'DC', 'DE']
+
+def zip_state(z):
+    z = (z or '').strip()
+    if len(z) != 5 or not z.isdigit():
+        return ''
+    n = int(z[:3])
+    for lo, hi, st in ZIP3:
+        if lo &lt;= n &lt;= hi:
+            return st
+    return ''
+  </exec>
+  <samplesources default="0">
+    <samplesource list="0">
+      <title>Open Survey</title>
+      <invalid>You are missing information in the URL. Please verify the URL with the original invite.</invalid>
+      <completed>It seems you have already completed this survey.</completed>
+      <exit cond="terminated">Thank you for taking our survey.</exit>
+      <exit cond="qualified">Thank you for taking our survey. Your efforts are greatly appreciated!</exit>
+      <exit cond="overquota">Thank you for taking our survey.</exit>
+    </samplesource>
+  </samplesources>
+  <res label="txt_statement_a_left_stateme">Statement A left; Statement B right</res>
+  <res label="txt_statement_b_left_stateme">Statement B left; Statement A right</res>
+  <res label="txt_cooking_baking_prep">Cooking &amp; Baking Prep</res>
+  <res label="txt_food_prep_storage">Food Prep &amp; Storage</res>
+  <res label="txt_coffee_filters">Coffee Filters</res>
+  <res label="txt_sandwich_snack_bags">Sandwich/Snack Bags</res>
+  <res label="txt_coffee_filters_2">Coffee filters</res>
+  <res label="txt_parchment_baking_paper_s">Parchment Baking Paper/Sheets</res>
+  <res label="txt_baking_cups_cupcake_line">Baking cups/Cupcake liners/Muffin liners</res>
+  <res label="txt_baking_pans_cake_pie_etc">Baking pans (cake, pie, etc.)/Disposable foil pans</res>
+  <res label="txt_turkey_roasting_bags">Turkey roasting bags</res>
+  <res label="txt_cheesecloth">Cheesecloth</res>
+  <res label="txt_air_fryer_filters">Air fryer filters</res>
+  <res label="txt_sandwich_snack_bags_2">Sandwich/snack bags</res>
+  <res label="txt_wax_paper">Wax paper</res>
+  <res label="txt_aluminum_foil">Aluminum foil</res>
+  <res label="txt_none_of_these">None of these</res>
+  <res label="txt_if_you_care">If You Care</res>
+  <res label="txt_seventh_generation">Seventh Generation</res>
+  <res label="txt_melitta">Melitta</res>
+  <res label="txt_beyond_gourmet">Beyond Gourmet</res>
+  <res label="txt_biobag">BioBag</res>
+  <res label="txt_blueland">BlueLand</res>
+  <res label="txt_chemex">Chemex</res>
+  <res label="txt_ecos">ECOS</res>
+  <res label="txt_field_day">Field Day</res>
+  <res label="txt_glad">Glad</res>
+  <res label="txt_lunchskins">Lunchskins</res>
+  <res label="txt_mrs_meyers">Mrs. Meyers</res>
+  <res label="txt_paperchef">PaperChef</res>
+  <res label="txt_repurpose">Repurpose</res>
+  <res label="txt_reynolds">Reynolds</res>
+  <res label="txt_scrub_daddy">Scrub Daddy</res>
+  <res label="txt_simply_done">Simply Done</res>
+  <res label="txt_ziploc">Ziploc</res>
+  <res label="txt_compostic">Compostic</res>
+  <res label="txt_full_circle">Full Circle</res>
+  <res label="txt_matter">Matter</res>
+  <res label="txt_other_private_label_stor">Other Private Label/Store Brand</res>
+  <res label="txt_reynolds_e_g_reynolds_wr">Reynolds (e.g., Reynolds Wrap)</res>
+  <res label="txt_other_specify">Other (Specify)</res>
+  <res label="txt_1">1</res>
+  <res label="txt_2">2</res>
+  <res label="txt_3">3</res>
+  <res label="txt_4">4</res>
+  <res label="txt_neutral">Neutral</res>
+  <res label="txt_6">6</res>
+  <res label="txt_7">7</res>
+  <res label="txt_8">8</res>
+  <res label="txt_9">9</res>
+  <res label="txt_definitely_not_consider">Definitely Not Consider Purchasing It</res>
+  <res label="txt_might_or_might_not_consi">Might or Might Not Consider Purchasing It</res>
+  <res label="txt_definitely_consider_purc">Definitely Consider Purchasing it</res>
+  <res label="txt_yes_i_m_sure_i_had">Yes, I’m sure I had</res>
+  <res label="txt_i_think_i_might_have">I think I might have</res>
+  <res label="txt_no_i_don_t_think_i_had">No, I don’t think I had</res>
+  <res label="txt_not_at_all_well">Not at all well</res>
+  <res label="txt_not_very_well">Not very well</res>
+  <res label="txt_neither_well_nor_poorly">Neither well nor poorly</res>
+  <res label="txt_somewhat_well">Somewhat well</res>
+  <res label="txt_very_well">Very well</res>
+  <exec when="init">
+def group_rows(question, grouped_rows):
+    first_item_index = None
+    shuffle_order = [row.index for row in question.rows.order]
+    for index, row in enumerate(shuffle_order):
+        if question.rows[row].label in grouped_rows:
+            if first_item_index == None:
+                first_item_index = index
+            else:
+                first_item_index += 1
+                shuffle_order.insert(first_item_index, shuffle_order.pop(index))
+    question.rows.order = shuffle_order
+
+
+def first_row(question, label):
+    order = [row.index for row in question.rows.order]
+    wanted = [row.index for row in question.rows if row.label == label]
+    if wanted and wanted[0] in order:
+        order.remove(wanted[0])
+        order.insert(0, wanted[0])
+        question.rows.order = order
+</exec>
+  <!-- Sample: Quantitative Online Survey among N=1,500 Category Consumers (~18-20 minutes) -->
+  <!-- Sample: - ~n=1,200 Category Consumers (natural fallout) + ~n=300 If You Care Buyer Boost -->
+  <!-- Sample: - Ages 21-75 -->
+  <!-- Sample: - $50K+ Household Income -->
+  <!-- Sample: - Primary/Shared Responsibility -->
+  <!-- Sample: - Past-year purchaser of Cooking & Baking Prep, Food Prep & Storage, or Coffee Filters -->
+  <!-- Programming: [TRACKED] = asked in the 2025 foundational study with the same wording, so results trend. -->
+  <!-- Programming: [NEW] = new this wave. -->
+  <!-- PROGRAMMER TODO: quota: Q26: SHOW IF YOU CARE (IF AWARE AT Q7) + UP TO 3 CATEGORY COMPETITORS (FROM CATEGORY BRAND TABLE) AWARE OF AT Q7, SELECTED ON LEAST FILL. -->
+  <!-- PROGRAMMER TODO: quota: Q27: PRIORITIZE COMPETITORS IN ASSIGNED CATEGORIES, THEN LEAST FILL. -->
+  <!-- hSample: sample source from the list= link variable (quota file SampleQTA). list=0 is the test link. -->
+  <radio label="hSample" optional="1" where="execute,survey,report">
+    <title>Sample source</title>
+    <row label="r8" value="8">CINT Fulcrum</row>
+    <row label="r9" value="9">TestSet</row>
+    <row label="r10" value="10">Purespectrum</row>
+    <row label="r14" value="14">QuantifyAI</row>
+    <row label="r18" value="18">RFG</row>
+  </radio>
+  <suspend />
+  <exec>lv = SAMPLE_LIST.get(str(list or '').strip())
+if lv and not hSample.any:
+    hSample.val = hSample.attr(lv).index</exec>
+  <!-- HidDevices: device type (quota file DeviceQuota). -->
+  <radio label="HidDevices" optional="1" where="execute,survey,report">
+    <title>Device</title>
+    <row label="r1" value="1">Mobile</row>
+    <row label="r2" value="2">Desktop</row>
+    <row label="r3" value="3">Tablet</row>
+  </radio>
+  <suspend />
+  <exec>if not HidDevices.any:
+    HidDevices.val = (HidDevices.r1 if device.smartphone else HidDevices.r3 if device.tablet else HidDevices.r2).index</exec>
+  <!-- HV_BlockOrder: SPLIT SAMPLE. RANDOMLY ASSIGN 50/50 AND STORE IN DATA. GROUP 1 SEES BLOCK A (NYFW) FIRST, THEN BLOCK B (OTHER ACTIVATIONS). GROUP 2 SEES BLOCK B FIRST, THEN BLOCK A. BOTH BLOCKS ASK THE SAME QUESTIONS SO EACH ACTIVATION CAN BE COMPARED SIDE BY SIDE. READ EACH BLOCK AMONG ALL RESPONDENTS AND AMONG THOSE WHO SAW IT FIRST -->
+  <radio label="HV_BlockOrder" optional="1" where="execute,survey,report">
+    <title>Block order</title>
+    
+    <row label="r1" value="1">GROUP 1 SEES BLOCK A (NYFW) FIRST, THEN BLOCK B (OTHER ACTIVATIONS)</row>
+    <row label="r2" value="2">GROUP 2 SEES BLOCK B FIRST, THEN BLOCK A</row>
+    <!-- PROGRAMMER TODO: Use the assigned value to show Block A (NYFW) before Block B (OTHER ACTIVATIONS) for Group 1, and Block B before Block A for Group 2. The exact question boundaries of these blocks are not specified. -->
+    <!-- PROGRAMMER TODO: BOTH BLOCKS ASK THE SAME QUESTIONS SO EACH ACTIVATION CAN BE COMPARED SIDE BY SIDE. -->
+  </radio>
+  <suspend />
+  <!-- HV_CreatorVideo: RANDOMLY ASSIGN 50/50 TO SEE EITHER CREATOR VIDEO A OR CREATOR VIDEO B (NOT BOTH) AND STORE AS A HIDDEN VARIABLE. -->
+  <quota label="quota_QTA_Video_Display" sheet="QTA_Video_Display" />
+  <radio label="HV_CreatorVideo" optional="1" where="execute,survey,report">
+    <title>CREATOR VIDEO SPLIT (least fill, quota QTA_Video_Display)</title>
+    <row label="r1">Creator video A (51 sec)</row>
+    <row label="r2">Creator video B (31 sec)</row>
+  </radio>
+  <suspend />
+  <exec>if not HV_CreatorVideo.any:
+    HV_CreatorVideo.val = (HV_CreatorVideo.r2 if '/QTA_Video_Display/Hidden_Video_r2' in p.markers else HV_CreatorVideo.r1).index</exec>
+  <suspend />
+  <!-- Q16_ORDER: Assign respondents equally between the two specified Q16 option orders. -->
+  <quota label="quota_Assign_Q16_ORDER" sheet="Assign_Q16_ORDER" />
+  <radio label="Q16_ORDER" optional="1" where="execute,survey,report">
+    <title>Q16 option order</title>
+    <exec>if hasMarker('Q16_ORDER_1'):
+    Q16_ORDER.val = Q16_ORDER.r1.index
+elif hasMarker('Q16_ORDER_2'):
+    Q16_ORDER.val = Q16_ORDER.r2.index</exec>
+    <row label="r1" value="1">1-2-3-4-5</row>
+    <row label="r2" value="2">5-4-3-2-1</row>
+  </radio>
+  <suspend />
+  <!-- Q37a_ORIENTATION_r1: Independently randomize the left/right placement of the two statements in original Q37a row 1 before Q37a is displayed. -->
+  <radio label="Q37a_ORIENTATION_r1" optional="1" where="execute,survey,report">
+    <title>Q37a pair 1 statement orientation</title>
+    <exec>Q37a_ORIENTATION_r1.val = random.choice(Q37a_ORIENTATION_r1.rows).index</exec>
+    <row label="r1" value="1">${res.txt_statement_a_left_stateme}</row>
+    <row label="r2" value="2">${res.txt_statement_b_left_stateme}</row>
+  </radio>
+  <suspend />
+  <!-- Q37a_ORIENTATION_r2: Independently randomize the left/right placement of the two statements in original Q37a row 2 before Q37a is displayed. -->
+  <radio label="Q37a_ORIENTATION_r2" optional="1" where="execute,survey,report">
+    <title>Q37a pair 2 statement orientation</title>
+    <exec>Q37a_ORIENTATION_r2.val = random.choice(Q37a_ORIENTATION_r2.rows).index</exec>
+    <row label="r1" value="1">${res.txt_statement_a_left_stateme}</row>
+    <row label="r2" value="2">${res.txt_statement_b_left_stateme}</row>
+  </radio>
+  <suspend />
+  <!-- Q37a_ORIENTATION_r3: Independently randomize the left/right placement of the two statements in original Q37a row 3 before Q37a is displayed. -->
+  <radio label="Q37a_ORIENTATION_r3" optional="1" where="execute,survey,report">
+    <title>Q37a pair 3 statement orientation</title>
+    <exec>Q37a_ORIENTATION_r3.val = random.choice(Q37a_ORIENTATION_r3.rows).index</exec>
+    <row label="r1" value="1">${res.txt_statement_a_left_stateme}</row>
+    <row label="r2" value="2">${res.txt_statement_b_left_stateme}</row>
+  </radio>
+  <suspend />
+  <!-- HID_Q34_CURRENT: Hidden single-valued loop-context variable identifying the current HID_Q34Items iteration, not all items for which the respondent qualifies. -->
+  <!-- PROGRAMMER TODO: assign HID_Q34_CURRENT (Hidden single-valued loop-context variable identifying the current HID_Q34Items iteration, not all items for which the respondent qualifies.) -->
+  <radio label="HID_Q34_CURRENT" optional="1" where="execute,survey,report">
+    <title>Current Q34 category or product</title>
+    <row label="r1" value="1">${res.txt_cooking_baking_prep}</row>
+    <row label="r2" value="2">${res.txt_food_prep_storage}</row>
+    <row label="r3" value="3">${res.txt_coffee_filters}</row>
+    <row label="r4" value="4">Parchment</row>
+    <row label="r5" value="5">${res.txt_sandwich_snack_bags}</row>
+    <!-- PROGRAMMER TODO: Assign from the current HID_Q34Items loop item before rendering each Q34–Q34b screen, including on back-navigation. Scope evaluation to that iteration so option conditions do not use respondent-level multiple-response membership. -->
+  </radio>
+  <block label="Block_M1">
+    <!-- Screener -->
+    <radio label="S1" optional="0">
+      <title>Do you identify as…?</title>
+      <row label="r1" value="1">Male</row>
+      <row label="r2" value="2">Female</row>
+      <row label="r3" value="3">Non-binary</row>
+      <row label="r4" value="4" open="1" openSize="25">Prefer to self-describe (other)</row>
+    </radio>
+    <suspend />
+    <!-- S2: ENTER NUMBER 1-100 -->
+    <number label="S2" optional="0" size="4" verify="range(1,100)">
+      <title>What is your age?</title>
+    </number>
+    <suspend />
+    <!-- S2a: CODE AGE 1 Under 21 TERMINATE 2 21-24 3 25-34 4 35-44 5 45-54 6 55-65 7 66-75 8 76+ TERMINATE -->
+    <radio label="S2a" optional="1" where="execute,survey,report">
+      <title>CODE AGE</title>
+      <row label="r1" value="1">Under 21</row>
+      <row label="r2" value="2">21-24</row>
+      <row label="r3" value="3">25-34</row>
+      <row label="r4" value="4">35-44</row>
+      <row label="r5" value="5">45-54</row>
+      <row label="r6" value="6">55-65</row>
+      <row label="r7" value="7">66-75</row>
+      <row label="r8" value="8">76+</row>
+    </radio>
+    <exec>if S2.ival &lt; 21:
+    S2a.val = S2a.r1.index
+elif (S2.ival &gt;= 21 and S2.ival &lt;= 24):
+    S2a.val = S2a.r2.index
+elif (S2.ival &gt;= 25 and S2.ival &lt;= 34):
+    S2a.val = S2a.r3.index
+elif (S2.ival &gt;= 35 and S2.ival &lt;= 44):
+    S2a.val = S2a.r4.index
+elif (S2.ival &gt;= 45 and S2.ival &lt;= 54):
+    S2a.val = S2a.r5.index
+elif (S2.ival &gt;= 55 and S2.ival &lt;= 65):
+    S2a.val = S2a.r6.index
+elif (S2.ival &gt;= 66 and S2.ival &lt;= 75):
+    S2a.val = S2a.r7.index
+elif S2.ival &gt;= 76:
+    S2a.val = S2a.r8.index</exec>
+    <term label="Term_S2a_r1" cond="S2a.r1">S2a: TERMINATE - Under 21</term>
+    <term label="Term_S2a_r8" cond="S2a.r8">S2a: TERMINATE - 76+</term>
+    <!-- S3: ENTER RESPONSE -->
+    <text label="S3" optional="0" size="50">
+      <title>What is your 5-digit zip code?</title>
+      <validate>answer = (S3.val or '').strip()
+if answer:
+    if len(answer) != 5 or not answer.isdigit():
+        error('Please enter a 5-digit ZIP code.')
+</validate>
+    </text>
+    <suspend />
+    <!-- S3a: CODE STATE & REGION [TABLE] | Division | Region | Quota | | 1. Pacific (WA, OR, CA, AK, HI) // 2. Mountain (MT, ID, WY, NV, UT, CO, AZ, NM) | West | 23% | | 3. West North Central (ND, SD, NE, KS, MN, IA, MO) // 4. East North Central (WI, IL, MI, IN, OH) | Midwest | 22% | | 5. West South Central (TX, OK, AR, LA) // 6. East South Central (KY, TN, MS, AL) // 7. South Atlantic (FL, GA, SC, NC, VA, WV, DC, MD, DE) | South | 36% | | 8. Middle Atlantic (NY, NJ, PA) | Northeast | 19% | | 9. New England (ME, NH, VT, MA, RI, CT) | | | [/TABLE] -->
+    <!-- PROGRAMMER TODO: assign S3a (CODE STATE & REGION [TABLE] | Division | Region | Quota | | 1. Pacific (WA, OR, CA, AK, HI) // 2. Mountain (MT, ID, WY, NV, UT, CO, AZ, NM) | West | 23% | | 3. West North Central (ND, SD, NE, KS, MN, IA, MO) // 4. East North Central (WI, IL, MI, IN, OH) | Midwest | 22% | | 5. West South Central (TX, OK, AR, LA) // 6. East South Central (KY, TN, MS, AL) // 7. South Atlantic (FL, GA, SC, NC, VA, WV, DC, MD, DE) | South | 36% | | 8. Middle Atlantic (NY, NJ, PA) | Northeast | 19% | | 9. New England (ME, NH, VT, MA, RI, CT) | | | [/TABLE]) -->
+    <radio label="S3a" optional="1" where="execute,survey,report">
+      <title>CODE STATE &amp; REGION</title>
+      <row label="r1" value="1">Pacific (WA, OR, CA, AK, HI)</row>
+      <row label="r2" value="2">Mountain (MT, ID, WY, NV, UT, CO, AZ, NM)</row>
+      <row label="r3" value="3">West North Central (ND, SD, NE, KS, MN, IA, MO)</row>
+      <row label="r4" value="4">East North Central (WI, IL, MI, IN, OH)</row>
+      <row label="r5" value="5">West South Central (TX, OK, AR, LA)</row>
+      <row label="r6" value="6">East South Central (KY, TN, MS, AL)</row>
+      <row label="r7" value="7">South Atlantic (FL, GA, SC, NC, VA, WV, DC, MD, DE)</row>
+      <row label="r8" value="8">Middle Atlantic (NY, NJ, PA)</row>
+      <row label="r9" value="9">New England (ME, NH, VT, MA, RI, CT)</row>
+      <!-- PROGRAMMER TODO: Use a ZIP-to-state lookup from S3 to assign the listed division; retain the state. -->
+      <!-- PROGRAMMER TODO: Code region from division: 1-2 West; 3-4 Midwest; 5-7 South; 8-9 Northeast. -->
+    </radio>
+    <!-- S3_STATE: Look up the state corresponding to the five-digit ZIP code entered at S3. Identify states needed for Q17a retailer eligibility separately. -->
+    <!-- PROGRAMMER TODO: assign S3_STATE (Look up the state corresponding to the five-digit ZIP code entered at S3. Identify states needed for Q17a retailer eligibility separately.) -->
+    <radio label="S3_STATE" optional="1" where="execute,survey,report">
+      <title>State from S3 ZIP code</title>
+      <row label="r1">Pennsylvania</row>
+      <row label="r2">Ohio</row>
+      <row label="r3">West Virginia</row>
+      <row label="r4">Maryland</row>
+      <row label="r5">Indiana</row>
+      <row label="r6">Virginia</row>
+      <row label="r7">District of Columbia</row>
+      <row label="r8">Delaware</row>
+      <row label="r9">Other state</row>
+      <!-- PROGRAMMER TODO: Populate using a ZIP-to-state lookup on S3; lookup-table computations are not expressible with the available comparison or computation fields. Leave unresolved ZIP codes unassigned rather than assigning an eligible state. -->
+    </radio>
+    <exec>st = zip_state(S3.val)
+if st in GIANT_STATES:
+    S3_STATE.val = S3_STATE.rows[GIANT_STATES.index(st)].index
+elif st:
+    S3_STATE.val = S3_STATE.r9.index
+for d in DIVISION:
+    if st and st in DIVISION[d].split():
+        S3a.val = S3a.attr('r%d' % d).index</exec>
+    <term label="term_S3_PR" cond="zip_state(S3.val) in ('PR', 'VI', 'GU')">S3: Puerto Rico or territory ZIP</term>
+    <!-- S4: TERMINATE -->
+    <radio label="S4" optional="0">
+      <title>What level of responsibility do you have for your home grocery or food shopping?</title>
+      <row label="r1" value="1">Primary responsibility</row>
+      <row label="r2" value="2">Shared responsibility</row>
+      <row label="r3" value="3">No responsibility</row>
+    </radio>
+    <term label="Term_S4_r3" cond="S4.r3">S4: TERMINATE - No responsibility</term>
+    <suspend />
+    <!-- S5: ENTER NUMBER 1-15 -->
+    <number label="S5" optional="0" size="3" verify="range(1,15)">
+      <title>Including yourself, how many people live in your household?</title>
+    </number>
+    <suspend />
+    <!-- S6: EXCLUSIVE -->
+    <checkbox label="S6" optional="0" atleast="1">
+      <title>Are you a parent or guardian of any of the following living in the household?</title>
+      <comment>Select all that apply.</comment>
+      <row label="r1">Yes, children under 18 years old</row>
+      <row label="r2">Yes, children 18+ years old</row>
+      <row label="r3" exclusive="1">No children in the household/Not a parent or guardian</row>
+    </checkbox>
+    <suspend />
+    <!-- S7: TERMINATE -->
+    <!-- S7: TERMINATE -->
+    <!-- S7: TERMINATE -->
+    <radio label="S7" optional="0">
+      <title>Which of the following groups best represents your total household income this year before taxes?</title>
+      <row label="r1" value="1">Less than $25,000</row>
+      <row label="r2" value="2">$25,000 to $34,999</row>
+      <row label="r3" value="3">$35,000 to $49,999</row>
+      <row label="r4" value="4">$50,000 to $74,999</row>
+      <row label="r5" value="5">$75,000 to $99,999</row>
+      <row label="r6" value="6">$100,000 to $149,999</row>
+      <row label="r7" value="7">$150,000 to $199,999</row>
+      <row label="r8" value="8">$200,000 to $249,999</row>
+      <row label="r9" value="9">$250,000 or more</row>
+    </radio>
+    <term label="Term_S7_r1" cond="S7.r1">S7: TERMINATE - Less than $25,000</term>
+    <term label="Term_S7_r2" cond="S7.r2">S7: TERMINATE - $25,000 to $34,999</term>
+    <term label="Term_S7_r3" cond="S7.r3">S7: TERMINATE - $35,000 to $49,999</term>
+    <suspend />
+    <checkbox label="S8" optional="0" atleast="1">
+      <title>Which of the following best describes you?</title>
+      <comment>Select all that apply.</comment>
+      <row label="r1">White</row>
+      <row label="r2">Hispanic, Latino, or Spanish</row>
+      <row label="r3">Black or African American</row>
+      <row label="r4">Asian</row>
+      <row label="r5">American Indian or Alaska Native</row>
+      <row label="r6">Native Hawaiian or Other Pacific Islander</row>
+      <row label="r7">Middle Eastern or North African</row>
+      <row label="r8" open="1" openSize="25">Another race, ethnicity, or origin (Specify)</row>
+    </checkbox>
+    <suspend />
+    <!-- S9: TRACKED -->
+    <radio label="S9" optional="0">
+      <title>Moving on… how important is protecting the environment to you when making everyday choices?</title>
+      <row label="r1" value="1">Not at all important</row>
+      <row label="r2" value="2">Not very important</row>
+      <row label="r3" value="3">Somewhat important</row>
+      <row label="r4" value="4">Very important</row>
+      <row label="r5" value="5">Extremely important</row>
+    </radio>
+    <suspend />
+    <!-- S10: TRACKED -->
+    <radio label="S10" optional="0">
+      <title>How much does a brand’s commitment to environmental responsibility influence your decision to buy its products?</title>
+      <row label="r1" value="1">Not at all influential</row>
+      <row label="r2" value="2">Slightly influential</row>
+      <row label="r3" value="3">Influential</row>
+      <row label="r4" value="4">Very influential</row>
+    </radio>
+    <suspend />
+    <!-- S10a: CODE ECO-CONSCIOUS 1 Eco-Conscious (S9=3-5 and S10=2-4) 2 All Other -->
+    <radio label="S10a" optional="1" where="execute,survey,report">
+      <title>CODE ECO-CONSCIOUS</title>
+      <row label="r1" value="1">Eco-Conscious</row>
+      <row label="r2" value="2">All Other</row>
+    </radio>
+    <exec>if ((S9.r3 or S9.r4 or S9.r5) and (S10.r2 or S10.r3 or S10.r4)):
+    S10a.val = S10a.r1.index
+elif not (((S9.r3 or S9.r4 or S9.r5) and (S10.r2 or S10.r3 or S10.r4))):
+    S10a.val = S10a.r2.index</exec>
+  </block>
+  <block label="Block_M2">
+    <!-- Product Purchase, Pack Recognition, and Brand Awareness -->
+    <!-- Q1: TRACKED -->
+    <!-- Q1: ALPHABETIZE -->
+    <!-- Q1: DO NOT SHOW -->
+    <!-- Q1: ANCHOR, EXCLUSIVE, TERMINATE -->
+    <checkbox label="Q1" optional="0" sortRows="asc,survey" atleast="1">
+      <title>Which of the following kitchen and household grocery items have you purchased in the past year?</title>
+      <comment>Select all that apply.</comment>
+      <!-- PROGRAMMER TODO: “DO NOT SHOW”: the supplied notes do not identify what should be hidden. -->
+      <row label="r1">${res.txt_coffee_filters_2}</row>
+      <row label="r2">${res.txt_parchment_baking_paper_s}</row>
+      <row label="r3">${res.txt_baking_cups_cupcake_line}</row>
+      <row label="r4">${res.txt_baking_pans_cake_pie_etc}</row>
+      <row label="r5">${res.txt_turkey_roasting_bags}</row>
+      <row label="r6">${res.txt_cheesecloth}</row>
+      <row label="r7">${res.txt_air_fryer_filters}</row>
+      <row label="r8">${res.txt_sandwich_snack_bags_2}</row>
+      <row label="r9">${res.txt_wax_paper}</row>
+      <row label="r10">${res.txt_aluminum_foil}</row>
+      <row label="r99" exclusive="1" randomize="0">${res.txt_none_of_these}</row>
+    </checkbox>
+    <term label="Term_Q1_r99" cond="Q1.r99">Q1: TERMINATE - None of these</term>
+    <suspend />
+    <!-- Q1a: CODE CATEGORY SHOPPERS 1 Cooking & Baking Prep Q1=2-7 2 Food Prep & Storage Q1=8-10 3 Coffee Filters Q1=1 -->
+    <checkbox label="Q1a" optional="1" where="execute,survey,report" atleast="0">
+      <title>CODE CATEGORY SHOPPERS</title>
+      <row label="r1">${res.txt_cooking_baking_prep}</row>
+      <row label="r2">${res.txt_food_prep_storage}</row>
+      <row label="r3">${res.txt_coffee_filters}</row>
+    </checkbox>
+    <exec>Q1a.r1.val = 1 if ((Q1.r2 or Q1.r3 or Q1.r4 or Q1.r5 or Q1.r6 or Q1.r7)) else 0
+Q1a.r2.val = 1 if ((Q1.r8 or Q1.r9 or Q1.r10)) else 0
+Q1a.r3.val = 1 if ((Q1.r1)) else 0</exec>
+    <!-- Q1b: CODE PRIORITY PRODUCT SHOPPERS 1 Parchment Baking Paper/Sheets Q1=2 2 Sandwich/Snack Bags Q1=8 -->
+    <checkbox label="Q1b" optional="1" where="execute,survey,report" atleast="0">
+      <title>CODE PRIORITY PRODUCT SHOPPERS</title>
+      <row label="r1">${res.txt_parchment_baking_paper_s}</row>
+      <row label="r2">${res.txt_sandwich_snack_bags}</row>
+    </checkbox>
+    <exec>Q1b.r1.val = 1 if ((Q1.r2)) else 0
+Q1b.r2.val = 1 if ((Q1.r8)) else 0</exec>
+    <!-- HID_Q25a_CURRENT: Current product code in the Q25a loop over products selected at Q1b. -->
+    <!-- PROGRAMMER TODO: assign HID_Q25a_CURRENT (Current product code in the Q25a loop over products selected at Q1b.) -->
+    <radio label="HID_Q25a_CURRENT" optional="1" where="execute,survey,report">
+      <title>Current Q25a product</title>
+      <row label="r1" value="1">${res.txt_parchment_baking_paper_s}</row>
+      <row label="r2" value="2">${res.txt_sandwich_snack_bags}</row>
+      <!-- PROGRAMMER TODO: At the start of each Q25a iteration, set this hidden variable to the current Q1b loop item's code before evaluating Q25a_BRANDS. This is a loop-context assignment, not random assignment or a respondent-level test of whether either product was purchased. -->
+    </radio>
+    <suspend/>
+    <!-- Q2: TRACKED. ASK CATEGORIES PURCHASED AT Q1a. RANDOMIZE ROWS. 3 OPEN-END BOXES PER CATEGORY. -->
+    <text label="Q2" optional="1" size="22" rowCond="Q1a[row]" shuffle="rows">
+      <title>Thinking about each of the following categories, what are the top brand names that come to mind?</title>
+      <comment>Name up to 3 brands for each category</comment>
+      <row label="r1">${res.txt_cooking_baking_prep}</row>
+      <row label="r2">${res.txt_food_prep_storage}</row>
+      <row label="r3">${res.txt_coffee_filters}</row>
+      <col label="c1">Brand 1</col>
+      <col label="c2">Brand 2</col>
+      <col label="c3">Brand 3</col>
+      <validate>for r in Q2.rows:
+    if not Q1a.attr(r.label):
+        continue
+    v = [(r.attr(c.label).val or '').strip() for c in Q2.cols]
+    if not v[0]:
+        error("Please name at least one brand.", row=r)
+    elif v[2] and not v[1]:
+        error("Please fill in the boxes in order.", row=r)
+</validate>
+    </text>
+    <suspend />
+    <!-- Q3: TRACKED -->
+    <!-- Q3: RANDOMIZE ORDER OF IMAGES. -->
+    <!-- Q3: TAG PRODUCT NAME IN BACK-END CODING FOR DATA FILES – DO NOT SHOW TO RESPONDENTS IN THE SURVEY. -->
+    <!-- Q3: NOTE: BRAND NAMES HAVE BEEN SCRUBBED FROM EACH IMAGE -->
+    <radio label="Q3" optional="0" shuffle="rows">
+      <title>Next you will see a few images of products with their brand names removed. Please select whether or not you have seen this brand before.<br />
+        <img src="[rel If_You_Care.png]" width="auto" />
+        <br />
+        <img src="[rel Seventh_Generation.png]" width="auto" />
+        <br />
+        <img src="[rel Reynolds_Wrap.png]" width="auto" />
+        <br />
+        <img src="[rel Melitta.png]" width="auto" />
+      </title>
+      <!-- PROGRAMMER TODO: “TAG PRODUCT NAME IN BACK-END CODING FOR DATA FILES – DO NOT SHOW TO RESPONDENTS”: retain brand names only as back-end labels. Each respondent-facing row must display its corresponding brand-scrubbed product image instead of the brand-name label, with the image and Yes/No response controls moving together. -->
+      <!-- PROGRAMMER TODO: Review: Product names are displayed as respondent-facing row labels, although the instructions require them to appear only in back-end coding. -->
+      <col label="c1">Yes</col>
+      <col label="c2">No</col>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_seventh_generation}</row>
+      <row label="r3">Reynolds Wrap</row>
+      <row label="r4">${res.txt_melitta}</row>
+    </radio>
+    <suspend />
+    <!-- Q4: TRACKED -->
+    <!-- Q4: ONLY SHOW IMAGES SELECTED AS ‘YES’ AT Q3 -->
+    <radio label="Q4" optional="0" rowCond="Q3[row].c1">
+      <title>Have you ever purchased a product from this brand before?<br />
+        <img src="[rel If_You_Care.png]" width="auto" />
+        <br />
+        <img src="[rel Seventh_Generation.png]" width="auto" />
+        <br />
+        <img src="[rel Reynolds_Wrap.png]" width="auto" />
+        <br />
+        <img src="[rel Melitta.png]" width="auto" />
+      </title>
+      <col label="c1">Yes</col>
+      <col label="c2">No</col>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_seventh_generation}</row>
+      <row label="r3">Reynolds Wrap</row>
+      <row label="r4">${res.txt_melitta}</row>
+    </radio>
+    <suspend />
+    <!-- Q5: TRACKED -->
+    <!-- Q5: SHOW PRODUCT IMAGES SELECTED AS ‘YES’ AT Q3. -->
+    <!-- Q5: TAG PRODUCT NAME IN BACK-END CODING FOR DATA FILES – DO NOT SHOW TO RESPONDENTS IN THE SURVEY -->
+    <!-- Q5: ENTER OPEN END RESPONSE -->
+    <!-- Q5: ENTER OPEN END RESPONSE -->
+    <!-- Q5: ENTER OPEN END RESPONSE -->
+    <!-- Q5: ENTER OPEN END RESPONSE -->
+    <!-- Q5: SHOW FOR EACH IMAGE -->
+    <text label="Q5" optional="0" cond="Q3.c1.any" rowCond="Q3[row].c1" size="40">
+      <title>For the products you have seen before, please write in what you believe the brand name is for the product.</title>
+      <!-- PROGRAMMER TODO: “SHOW FOR EACH IMAGE” / “ENTER OPEN END RESPONSE”: construct actual text-entry product rows 1–4, each storing its own response, before applying the Q3 row filter. Do not implement the products as ordinary answer choices or use one shared text box. -->
+      <!-- PROGRAMMER TODO: “I don’t know” (99): provide a separate no-answer control for each displayed product, mutually exclusive with that product’s text entry. -->
+      <!-- PROGRAMMER TODO: “TAG PRODUCT NAME IN BACK-END CODING FOR DATA FILES – DO NOT SHOW TO RESPONDENTS”: display the corresponding scrubbed image in each eligible product row; retain the brand name only in back-end coding. -->
+      <!-- PROGRAMMER TODO: Review: The question has no product response rows, so rowCond cannot provide a separate open-ended brand response for each product answered Yes at Q3. -->
+      <row label="r1"><img src="[rel If_You_Care.png]" alt="Product 1" style="max-width:220px;max-height:180px;height:auto;" /></row>
+      <row label="r2"><img src="[rel Seventh_Generation.png]" alt="Product 2" style="max-width:220px;max-height:180px;height:auto;" /></row>
+      <row label="r3"><img src="[rel Reynolds_Wrap.png]" alt="Product 3" style="max-width:220px;max-height:180px;height:auto;" /></row>
+      <row label="r4"><img src="[rel Melitta.png]" alt="Product 4" style="max-width:220px;max-height:180px;height:auto;" /></row>
+          <style name="question.after"><![CDATA[
+<script>
+(function () {
+  // A tick box under each product's text box; ticking it answers "I don't know" for that product.
+  var DK = "I don't know";
+  var q = document.getElementById('question_Q5');
+  if (!q) return;
+  q.querySelectorAll('input[type=text]').forEach(function (t, i) {
+    var box = document.createElement('label');
+    box.className = 'q5-dk';
+    box.style.display = 'block';
+    box.style.margin = '4px 0 10px';
+    box.style.fontSize = '0.9em';
+    var c = document.createElement('input');
+    c.type = 'checkbox';
+    c.style.marginRight = '6px';
+    box.appendChild(c);
+    box.appendChild(document.createTextNode('I don\u2019t know'));
+    t.parentNode.insertBefore(box, t.nextSibling);
+    function sync() {
+      if (c.checked) { t.value = DK; t.readOnly = true; t.style.opacity = '0.5'; }
+      else { if (t.value === DK) { t.value = ''; } t.readOnly = false; t.style.opacity = ''; }
+    }
+    c.checked = t.value === DK;
+    sync();
+    c.addEventListener('change', sync);
+  });
+})();
+</script>
+]]></style>
+</text>
+    <!-- Q5_DK: products answered "I don't know" at Q5 (the tick box under each product writes I don't know into its box). -->
+    <checkbox label="Q5_DK" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q5: I don’t know the brand</title>
+      <row label="r1">Product 1: I don’t know</row>
+      <row label="r2">Product 2: I don’t know</row>
+      <row label="r3">Product 3: I don’t know</row>
+      <row label="r4">Product 4: I don’t know</row>
+    </checkbox>
+    <suspend />
+    <exec>for r in Q5.rows:
+    v = (r.val or '').strip().lower()
+    dk = v.startswith('i don') and v.endswith('know')
+    Q5_DK.attr(r.label).val = 1 if dk else 0
+    if dk:
+        r.val = None</exec>
+    <!-- Q6: OPEN END -->
+    <!-- Q6: TRACKED -->
+    <!-- Q6: SHOW IF YOU CARE UNBRANDED IMAGE ONLY -->
+    <textarea label="Q6" optional="0">
+      <title>Looking just at this image… when you see these types of products with brown packaging, what qualities, attributes, or phrases come to mind first?<br />
+        <img src="[rel If_You_Care_unbranded_image.png]" width="auto" />
+      </title>
+      <!-- PROGRAMMER TODO: Q6 has the base "SHOW IF YOU CARE UNBRANDED IMAGE ONLY" but no show-if. -->
+    </textarea>
+    <suspend />
+    <!-- Q6a: TRACKED -->
+    <!-- Q6a: ONLY SHOW PRODUCTS PURCHASED IN PAST YEAR AT Q1. -->
+    <!-- Q6a: RANDOMIZE -->
+    <!-- Q6a: ANCHOR, EXCLUSIVE -->
+    <checkbox label="Q6a" optional="0" cond="Q1.any" shuffle="rows" rowCond="(Q1[row]) or row.label in ['r99']" atleast="1">
+      <title>Below is a list of the kitchen and household grocery items you’ve purchased in the past year. In the last year, which of these purchases, if any, were from an eco-friendly or environmentally friendly brand?</title>
+      <comment>Select all that apply.</comment>
+      <row label="r1">${res.txt_coffee_filters_2}</row>
+      <row label="r2">${res.txt_parchment_baking_paper_s}</row>
+      <row label="r3">${res.txt_baking_cups_cupcake_line}</row>
+      <row label="r4">${res.txt_baking_pans_cake_pie_etc}</row>
+      <row label="r5">${res.txt_turkey_roasting_bags}</row>
+      <row label="r6">${res.txt_cheesecloth}</row>
+      <row label="r7">${res.txt_air_fryer_filters}</row>
+      <row label="r8">${res.txt_sandwich_snack_bags_2}</row>
+      <row label="r9">${res.txt_wax_paper}</row>
+      <row label="r10">${res.txt_aluminum_foil}</row>
+      <row label="r99" exclusive="1" randomize="0">${res.txt_none_of_these}</row>
+    </checkbox>
+    <suspend />
+    <!-- Q7: TRACKED -->
+    <!-- Q7: RANDOMIZE -->
+    <!-- Q7: ANCHOR, EXCLUSIVE, TERMINATE -->
+    <checkbox label="Q7" optional="0" shuffle="rows" atleast="1">
+      <title>Here is a list of different kitchen and household brands that offer products across various categories. Which of these are you aware of?</title>
+      <comment>Select all that apply.</comment>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r3">${res.txt_biobag}</row>
+      <row label="r4">${res.txt_blueland}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r6">${res.txt_ecos}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r11">${res.txt_mrs_meyers}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r13">${res.txt_repurpose}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r15">${res.txt_scrub_daddy}</row>
+      <row label="r16">${res.txt_seventh_generation}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r21">${res.txt_matter}</row>
+      <row label="r99" exclusive="1" randomize="0">${res.txt_none_of_these}</row>
+    </checkbox>
+    <term label="Term_Q7_r99" cond="Q7.r99">Q7: TERMINATE - None of these</term>
+    <suspend />
+    <!-- Q21_Q23_BRANDS: Select the listed named brands when aware at Q7. Always select Other Private Label/Store Brand, regardless of Q7. -->
+    <checkbox label="Q21_Q23_BRANDS" optional="1" where="execute,survey,report" atleast="0">
+      <title>Brands shown at Q21–Q23</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_reynolds}</row>
+      <row label="r3">${res.txt_paperchef}</row>
+      <row label="r4">${res.txt_beyond_gourmet}</row>
+      <row label="r5">${res.txt_ziploc}</row>
+      <row label="r6">${res.txt_glad}</row>
+      <row label="r7">${res.txt_compostic}</row>
+      <row label="r8">${res.txt_melitta}</row>
+      <row label="r9">${res.txt_chemex}</row>
+      <row label="r10">${res.txt_lunchskins}</row>
+      <row label="r11">${res.txt_field_day}</row>
+      <row label="r12">${res.txt_simply_done}</row>
+      <row label="r13">${res.txt_other_private_label_stor}</row>
+    </checkbox>
+    <exec>Q21_Q23_BRANDS.r1.val = 1 if (Q7.r1) else 0
+Q21_Q23_BRANDS.r2.val = 1 if (Q7.r14) else 0
+Q21_Q23_BRANDS.r3.val = 1 if (Q7.r12) else 0
+Q21_Q23_BRANDS.r4.val = 1 if (Q7.r2) else 0
+Q21_Q23_BRANDS.r5.val = 1 if (Q7.r18) else 0
+Q21_Q23_BRANDS.r6.val = 1 if (Q7.r8) else 0
+Q21_Q23_BRANDS.r7.val = 1 if (Q7.r19) else 0
+Q21_Q23_BRANDS.r8.val = 1 if (Q7.r10) else 0
+Q21_Q23_BRANDS.r9.val = 1 if (Q7.r5) else 0
+Q21_Q23_BRANDS.r10.val = 1 if (Q7.r9) else 0
+Q21_Q23_BRANDS.r11.val = 1 if (Q7.r7) else 0
+Q21_Q23_BRANDS.r12.val = 1 if (Q7.r17) else 0
+Q21_Q23_BRANDS.r13.val = 1 if (Q7.count &gt;= 0) else 0</exec>
+    <!-- Q24_CORE_BRAND: Randomly select exactly one of the listed core competitors among those selected at Q7. Leave unassigned if none is aware. -->
+    <radio label="Q24_CORE_BRAND" optional="1" where="execute,survey,report">
+      <title>Random aware core competitor for Q24</title>
+      <exec>aware = [r for r in Q24_CORE_BRAND.rows if Q7.attr(r.label)]
+if aware:
+    Q24_CORE_BRAND.val = random.choice(aware).index</exec>
+      <row label="r14" value="14">${res.txt_reynolds}</row>
+      <row label="r12" value="12">${res.txt_paperchef}</row>
+      <row label="r2" value="2">${res.txt_beyond_gourmet}</row>
+      <row label="r18" value="18">${res.txt_ziploc}</row>
+      <row label="r8" value="8">${res.txt_glad}</row>
+      <row label="r19" value="19">${res.txt_compostic}</row>
+      <row label="r10" value="10">${res.txt_melitta}</row>
+      <row label="r5" value="5">${res.txt_chemex}</row>
+      <row label="r9" value="9">${res.txt_lunchskins}</row>
+      <row label="r7" value="7">${res.txt_field_day}</row>
+      <row label="r17" value="17">${res.txt_simply_done}</row>
+      <!-- PROGRAMMER TODO: Restrict the random-assignment candidate set to this respondent's Q7-selected core competitors. The assignment fields do not express respondent-specific value eligibility. -->
+    </radio>
+    <suspend />
+    <!-- Q24_BRANDS: Include If You Care only when aware at Q7, plus the one randomly selected aware core competitor in Q24_CORE_BRAND. -->
+    <checkbox label="Q24_BRANDS" optional="1" where="execute,survey,report" atleast="0">
+      <title>Brands asked at Q24</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+    </checkbox>
+    <exec>Q24_BRANDS.r1.val = 1 if (Q7.r1) else 0
+Q24_BRANDS.r14.val = 1 if (Q24_CORE_BRAND.r14) else 0
+Q24_BRANDS.r12.val = 1 if (Q24_CORE_BRAND.r12) else 0
+Q24_BRANDS.r2.val = 1 if (Q24_CORE_BRAND.r2) else 0
+Q24_BRANDS.r18.val = 1 if (Q24_CORE_BRAND.r18) else 0
+Q24_BRANDS.r8.val = 1 if (Q24_CORE_BRAND.r8) else 0
+Q24_BRANDS.r19.val = 1 if (Q24_CORE_BRAND.r19) else 0
+Q24_BRANDS.r10.val = 1 if (Q24_CORE_BRAND.r10) else 0
+Q24_BRANDS.r5.val = 1 if (Q24_CORE_BRAND.r5) else 0
+Q24_BRANDS.r9.val = 1 if (Q24_CORE_BRAND.r9) else 0
+Q24_BRANDS.r7.val = 1 if (Q24_CORE_BRAND.r7) else 0
+Q24_BRANDS.r17.val = 1 if (Q24_CORE_BRAND.r17) else 0</exec>
+    <!-- Q25a_BRANDS: For the current product iteration, show Q7-aware named brands from its specified list plus Other Private Label/Store Brand unconditionally. Parchment: If You Care, Reynolds, PaperChef, Beyond Gourmet, Field Day, Full Circle. Sandwich/snack bags: If You Care, Ziploc, Glad, Compostic, Lunchskins, Field Day, Full Circle, Matter. -->
+    <checkbox label="Q25a_BRANDS" optional="1" where="execute,survey,report" atleast="0">
+      <title>Product-specific brands shown at Q25a</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_reynolds}</row>
+      <row label="r3">${res.txt_paperchef}</row>
+      <row label="r4">${res.txt_beyond_gourmet}</row>
+      <row label="r5">${res.txt_field_day}</row>
+      <row label="r6">${res.txt_full_circle}</row>
+      <row label="r7">${res.txt_ziploc}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r9">${res.txt_compostic}</row>
+      <row label="r10">${res.txt_lunchskins}</row>
+      <row label="r11">${res.txt_matter}</row>
+      <row label="r12">${res.txt_other_private_label_stor}</row>
+      <!-- PROGRAMMER TODO: Assign separately within each product iteration. Parchment named-brand candidates are values 1–6; sandwich/snack bag candidates are 1, 5–11. Select candidates only when aware at Q7; always select value 12. Current-loop-item-dependent assignment is not expressible in the comparison fields. -->
+    </checkbox>
+    <exec>Q25a_BRANDS.r12.val = 1 if (Q7.count &gt;= 0) else 0</exec>
+    <!-- Q8: [TRACKED] -->
+    <!-- Q8: ONLY SHOW BRANDS AWARE OF AT Q7 AND CATEGORIES PURCHASED AT Q1a. ✓ INDICATES SHOW THAT BRAND IN THAT CATEGORY. RANDOMIZE ROWS AND COLUMNS. FROM Q8 ON, SHOW ONLY THE CORE BRANDS LISTED HERE; THE OTHER Q7 BRANDS (CLEANING/TRASH) ARE ASKED AT Q7 AND Q18 ONLY, FOR TRACKING TO 2025 -->
+    <!-- Q8: ALWAYS SHOW -->
+    <checkbox label="Q8" grouping="cols" optional="0" cond="Q7.any" shuffle="rows,cols" rowCond="row.label in ['r22', 'r98', 'r99'] or Q7[row]" colCond="Q1a.attr(col.label.replace('c', 'r'))" atleast="1">
+      <title>Below are categories of kitchen and household products, along with the brands you said you’re aware of. For each category, please select the brand(s) you’ve personally purchased in the past year.</title>
+      <comment>Select all that apply in each column</comment>
+      <!-- PROGRAMMER TODO: “ALWAYS SHOW”: exempt rows 15 Other Private Label/Store Brand, 16 Other (Specify), and 17 None of these from the Q7 awareness filter. -->
+      <!-- PROGRAMMER TODO: “✓ INDICATES SHOW THAT BRAND IN THAT CATEGORY”: allow only these row:column combinations: 1:1,2,3; 2:1,3; 3:3; 4:2; 5:2; 6:2; 7:3; 8:1; 9:1,2; 10:2; 11:2; 12:1,2; 13:1,2; 14:2; 15:1,2,3; 16:1,2,3; 17:1,2,3. Hide or disable all other cells. -->
+      <!-- PROGRAMMER TODO: “Select all that apply in each column”: use column-based grouping for the minimum-selection check, requiring at least one answer independently in each displayed category column. Apply row 17 exclusivity within each column only. -->
+      <!-- PROGRAMMER TODO: “Other (Specify)”: add a write-in field to row 16. -->
+      <!-- PROGRAMMER TODO: “FROM Q8 ON, SHOW ONLY THE CORE BRANDS LISTED HERE”: retain the downstream core-brand restriction, with the stated Q18 tracking exception. -->
+      <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+      <!-- PROGRAMMER TODO: Review: The category columns have no Q1a conditions, although only categories purchased at Q1a should be shown. -->
+      <!-- PROGRAMMER TODO: Review: There are no brand-by-category eligibility restrictions, although the instructions require brands to appear only in their designated categories. -->
+      <!-- PROGRAMMER TODO: Review: The None of these row is subject to the Q7 awareness filter instead of always being available as instructed. -->
+      <!-- PROGRAMMER TODO: Review: None of these is not exclusive within each category, allowing respondents to select it alongside purchased brands. -->
+      <!-- PROGRAMMER TODO: Review: Other (Specify) has no write-in field for respondents to specify the other brand. -->
+      <col label="c1">Cooking &amp; Baking Prep (e.g., parchment paper, baking cups, baking pans, roasting bags, cheesecloth, air fryer filters, etc.)</col>
+      <col label="c2">Food Prep &amp; Storage (e.g., sandwich/snack bags, wax paper, aluminum foil, etc.)</col>
+      <col label="c3">${res.txt_coffee_filters}</col>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r14">${res.txt_reynolds_e_g_reynolds_wr}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r21">${res.txt_matter}</row>
+      <row label="r22" randomize="0">${res.txt_other_private_label_stor}</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+      <row label="r99" exclusive="1" randomize="0">None of these – I have not purchased from this category of products in the past year</row>
+      <validate>ok = {'r1': [1, 2, 3], 'r2': [1, 3], 'r5': [3], 'r19': [2], 'r8': [2], 'r9': [2], 'r10': [3], 'r12': [1], 'r14': [1, 2], 'r17': [2], 'r18': [2], 'r7': [1, 2], 'r20': [1, 2], 'r21': [2]}
+for r in Q8.rows:
+    for c in Q8.cols:
+        if r.label in ok and Q8[r][c] and int(c.label[1:]) not in ok[r.label]:
+            error("%s is not sold in that category." % r.text, row=r, col=c)
+</validate>
+      <style name="question.after"><![CDATA[
+<script>
+(function(){
+  var off = ${[[c.index, r.index] for r in Q8.rows for c in Q8.cols if r.label in Q8_OK and int(c.label[1:]) not in Q8_OK[r.label]]};
+  var boxes = document.querySelectorAll('input[type=checkbox]');
+  for (var i = 0; i < boxes.length; i++) {
+    var m = boxes[i].name.match(/^ans\d+\.(\d+)\.(\d+)$/);
+    if (!m) continue;
+    for (var k = 0; k < off.length; k++) {
+      if (off[k][0] == +m[1] && off[k][1] == +m[2]) {
+        boxes[i].disabled = true;
+        var td = boxes[i].closest('td'); if (td) { td.style.visibility = 'hidden'; }
+      }
+    }
+  }
+})();
+</script>
+]]></style>
+    </checkbox>
+    <suspend />
+    <!-- Q8a: CODE AS ‘BRAND BUYER’ IF PURCHASED THAT BRAND IN ANY CATEGORY AT Q8. ALSO CODE IF YOU CARE BUYER BY CATEGORY FOR CATEGORY ASSIGNMENT 1 If You Care 2 Beyond Gourmet 3 Chemex 4 Compostic 5 Glad 6 Lunchskins 7 Melitta 8 PaperChef 9 Reynolds (e.g., Reynolds Wrap) 10 Simply Done 11 Ziploc 12 Field Day 13 Full Circle 14 Matter 15 Other Private Label/Store Brand -->
+    <checkbox label="Q8a" optional="1" where="execute,survey,report" atleast="0">
+      <title>CODE BRAND BUYER</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r3">${res.txt_chemex}</row>
+      <row label="r4">${res.txt_compostic}</row>
+      <row label="r5">${res.txt_glad}</row>
+      <row label="r6">${res.txt_lunchskins}</row>
+      <row label="r7">${res.txt_melitta}</row>
+      <row label="r8">${res.txt_paperchef}</row>
+      <row label="r9">${res.txt_reynolds_e_g_reynolds_wr}</row>
+      <row label="r10">${res.txt_simply_done}</row>
+      <row label="r11">${res.txt_ziploc}</row>
+      <row label="r12">${res.txt_field_day}</row>
+      <row label="r13">${res.txt_full_circle}</row>
+      <row label="r14">${res.txt_matter}</row>
+      <row label="r15">${res.txt_other_private_label_stor}</row>
+      <!-- PROGRAMMER TODO: ALSO CODE IF YOU CARE BUYER BY CATEGORY FOR CATEGORY ASSIGNMENT: retain separate category indicators from Q8 row 1, columns 1-3; no separate variable id or codes are supplied. -->
+    </checkbox>
+    <exec>Q8a.r1.val = 1 if ((Q8.r1.c1 or Q8.r1.c2 or Q8.r1.c3)) else 0
+Q8a.r2.val = 1 if ((Q8.r2.c1 or Q8.r2.c2 or Q8.r2.c3)) else 0
+Q8a.r3.val = 1 if ((Q8.r5.c1 or Q8.r5.c2 or Q8.r5.c3)) else 0
+Q8a.r4.val = 1 if ((Q8.r19.c1 or Q8.r19.c2 or Q8.r19.c3)) else 0
+Q8a.r5.val = 1 if ((Q8.r8.c1 or Q8.r8.c2 or Q8.r8.c3)) else 0
+Q8a.r6.val = 1 if ((Q8.r9.c1 or Q8.r9.c2 or Q8.r9.c3)) else 0
+Q8a.r7.val = 1 if ((Q8.r10.c1 or Q8.r10.c2 or Q8.r10.c3)) else 0
+Q8a.r8.val = 1 if ((Q8.r12.c1 or Q8.r12.c2 or Q8.r12.c3)) else 0
+Q8a.r9.val = 1 if ((Q8.r14.c1 or Q8.r14.c2 or Q8.r14.c3)) else 0
+Q8a.r10.val = 1 if ((Q8.r17.c1 or Q8.r17.c2 or Q8.r17.c3)) else 0
+Q8a.r11.val = 1 if ((Q8.r18.c1 or Q8.r18.c2 or Q8.r18.c3)) else 0
+Q8a.r12.val = 1 if ((Q8.r7.c1 or Q8.r7.c2 or Q8.r7.c3)) else 0
+Q8a.r13.val = 1 if ((Q8.r20.c1 or Q8.r20.c2 or Q8.r20.c3)) else 0
+Q8a.r14.val = 1 if ((Q8.r21.c1 or Q8.r21.c2 or Q8.r21.c3)) else 0
+Q8a.r15.val = 1 if ((Q8.r22.c1 or Q8.r22.c2 or Q8.r22.c3)) else 0</exec>
+    <!-- Q11: - ASSIGN UP TO 2 CATEGORIES PER RESPONDENT FROM THE CATEGORIES THEY SHOP (Q1a) - ASSIGN CATEGORIES WHERE THE RESPONDENT BUYS IF YOU CARE (Q8, IF YOU CARE ROW) FIRST, THEN FILL REMAINING SLOTS BASED ON LEAST FILL - RANDOMIZE ORDER OF CATEGORIES. STORE CATEGORY ASSIGNMENT IN DATA CATEGORY BRAND TABLE | | 1=Cooking & Baking Prep | 2=Food Prep & Storage | 3=Coffee Filters | | 1 | If You Care | If You Care | If You Care | | 2 | Beyond Gourmet | Compostic | Beyond Gourmet | | 3 | PaperChef | Glad | Chemex | | 4 | Reynolds | Lunchskins | Melitta | | 5 | Field Day | Reynolds | Other Private Label/Store Brand | | 6 | Full Circle | Simply Done | | | 7 | Other Private Label/Store Brand | Ziploc | | | 8 | | Field Day | | | 9 | | Full Circle | | | 10 | | Matter | | | 11 | | Other Private Label/Store Brand | | Category competitor lists to be confirmed by IYC. -->
+    <!-- PROGRAMMER TODO: assign Q11 (- ASSIGN UP TO 2 CATEGORIES PER RESPONDENT FROM THE CATEGORIES THEY SHOP (Q1a) - ASSIGN CATEGORIES WHERE THE RESPONDENT BUYS IF YOU CARE (Q8, IF YOU CARE ROW) FIRST, THEN FILL REMAINING SLOTS BASED ON LEAST FILL - RANDOMIZE ORDER OF CATEGORIES. STORE CATEGORY ASSIGNMENT IN DATA CATEGORY BRAND TABLE | | 1=Cooking & Baking Prep | 2=Food Prep & Storage | 3=Coffee Filters | | 1 | If You Care | If You Care | If You Care | | 2 | Beyond Gourmet | Compostic | Beyond Gourmet | | 3 | PaperChef | Glad | Chemex | | 4 | Reynolds | Lunchskins | Melitta | | 5 | Field Day | Reynolds | Other Private Label/Store Brand | | 6 | Full Circle | Simply Done | | | 7 | Other Private Label/Store Brand | Ziploc | | | 8 | | Field Day | | | 9 | | Full Circle | | | 10 | | Matter | | | 11 | | Other Private Label/Store Brand | | Category competitor lists to be confirmed by IYC.) -->
+    <checkbox label="Q11" optional="1" where="execute,survey,report" atleast="0">
+      <title>CODE CATEGORY ASSIGNMENT FOR BRAND ATTRIBUTES</title>
+      <row label="r1">${res.txt_cooking_baking_prep}</row>
+      <row label="r2">${res.txt_food_prep_storage}</row>
+      <row label="r3">${res.txt_coffee_filters}</row>
+      <!-- PROGRAMMER TODO: ASSIGN UP TO 2 CATEGORIES PER RESPONDENT FROM THE CATEGORIES THEY SHOP (Q1a). -->
+      <!-- PROGRAMMER TODO: ASSIGN CATEGORIES WHERE THE RESPONDENT BUYS IF YOU CARE (Q8, IF YOU CARE ROW) FIRST, THEN FILL REMAINING SLOTS BASED ON LEAST FILL. -->
+      <!-- PROGRAMMER TODO: RANDOMIZE ORDER OF CATEGORIES. STORE CATEGORY ASSIGNMENT IN DATA. -->
+      <!-- PROGRAMMER TODO: CATEGORY BRAND TABLE — Cooking & Baking Prep: 1=If You Care; 2=Beyond Gourmet; 3=PaperChef; 4=Reynolds; 5=Field Day; 6=Full Circle; 7=Other Private Label/Store Brand. Food Prep & Storage: 1=If You Care; 2=Compostic; 3=Glad; 4=Lunchskins; 5=Reynolds; 6=Simply Done; 7=Ziploc; 8=Field Day; 9=Full Circle; 10=Matter; 11=Other Private Label/Store Brand. Coffee Filters: 1=If You Care; 2=Beyond Gourmet; 3=Chemex; 4=Melitta; 5=Other Private Label/Store Brand. -->
+      <!-- PROGRAMMER TODO: Category competitor lists to be confirmed by IYC. -->
+    </checkbox>
+    <!-- Hid_Q11_First: categories shopped (Q1a) where the respondent buys If You Care (Q8 If You Care row). Least fill picks up to 2 of these first, then fills the remaining slots from the other Q1a categories by least fill (quota sheets Hid_Q11_Quota, Hid_Q11_1_Quota, Hid_Q11_2_Quota). -->
+    <checkbox label="Hid_Q11_First" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q11 first choice: categories bought as If You Care</title>
+      <row label="r1">${res.txt_cooking_baking_prep}</row>
+      <row label="r2">${res.txt_food_prep_storage}</row>
+      <row label="r3">${res.txt_coffee_filters}</row>
+    </checkbox>
+    <exec>for k in (1, 2, 3):
+    Hid_Q11_First.attr('r%d' % k).val = 1 if (Q1a.attr('r%d' % k) and Q8.r1.attr('c%d' % k)) else 0</exec>
+    <quota label="quota_Hid_Q11_Quota" sheet="Hid_Q11_Quota" cond="Hid_Q11_First.any" />
+    <quota label="quota_Hid_Q11_1_Quota" sheet="Hid_Q11_1_Quota" cond="Hid_Q11_First.count == 1 and Q1a.count &gt; 1" />
+    <quota label="quota_Hid_Q11_2_Quota" sheet="Hid_Q11_2_Quota" cond="Hid_Q11_First.count == 0 and Q1a.any" />
+    <exec>for k in (1, 2, 3):
+    Q11.attr('r%d' % k).val = 1 if ('/Hid_Q11_Quota/Hid_Q11_r%d' % k in p.markers or '/Hid_Q11_1_Quota/Q1a_r%d' % k in p.markers or '/Hid_Q11_2_Quota/Q1a_r%d' % k in p.markers) else 0</exec>
+    <!-- Q25_BRANDS: For each current Q11 category iteration, select If You Care and category-table competitors aware at Q7, plus Private Label unconditionally. Store a separate selection for each category. -->
+    <checkbox label="Q25_BRANDS" optional="1" where="execute,survey,report" atleast="0">
+      <title>Category-specific brands shown at Q25</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r3">${res.txt_biobag}</row>
+      <row label="r4">${res.txt_blueland}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r6">${res.txt_ecos}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r11">${res.txt_mrs_meyers}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r13">${res.txt_repurpose}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r15">${res.txt_scrub_daddy}</row>
+      <row label="r16">${res.txt_seventh_generation}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r21">${res.txt_matter}</row>
+      <row label="r22">${res.txt_other_private_label_stor}</row>
+      <!-- PROGRAMMER TODO: The CATEGORY BRAND TABLE is not supplied. Obtain it before assigning named-brand values; do not substitute all Q7-aware brands. -->
+      <!-- PROGRAMMER TODO: Implement per-iteration assignment as Q7 awareness intersected with the current category's table, with Private Label always selected. The schema cannot express current-loop-item membership or category-indexed derived values. -->
+    </checkbox>
+    <exec>Q25_BRANDS.r22.val = 1 if (Q7.count &gt;= 0) else 0</exec>
+    <!-- Q26_BRANDS: For each current Q11 category, include If You Care when Q7=1; select up to three other category-table competitors aware at Q7 on least fill, using all eligible competitors when fewer than three qualify. Always include NONE OF THESE BRANDS. Retain a separate selection for each category. -->
+    <checkbox label="Q26_BRANDS" optional="1" where="execute,survey,report" atleast="0">
+      <title>Selected brand columns for Q26</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r3">${res.txt_biobag}</row>
+      <row label="r4">${res.txt_blueland}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r6">${res.txt_ecos}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r11">${res.txt_mrs_meyers}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r13">${res.txt_repurpose}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r15">${res.txt_scrub_daddy}</row>
+      <row label="r16">${res.txt_seventh_generation}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r21">${res.txt_matter}</row>
+      <row label="r99">NONE OF THESE BRANDS</row>
+      <!-- PROGRAMMER TODO: Obtain the missing CATEGORY BRAND TABLE to determine eligible competitors for each current category. -->
+      <!-- PROGRAMMER TODO: Implement a capped, without-replacement least-fill selection of up to three Q7-aware category competitors per category. The assignment field expresses single-value assignment, not this subset selection with mandatory If You Care and NONE OF THESE BRANDS values. -->
+    </checkbox>
+    <checkbox label="Q26_B1" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q26 brand columns for category 1 (If You Care if aware + up to 3 aware category competitors)</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+    </checkbox>
+    <checkbox label="Q26_B2" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q26 brand columns for category 2 (If You Care if aware + up to 3 aware category competitors)</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r21">${res.txt_matter}</row>
+    </checkbox>
+    <checkbox label="Q26_B3" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q26 brand columns for category 3 (If You Care if aware + up to 3 aware category competitors)</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r10">${res.txt_melitta}</row>
+    </checkbox>
+    <checkbox label="Hid_Q26_1" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q26 category 1: competitors eligible for least fill (aware at Q7; row order as the quota file)</title>
+      <row label="r1">Brand code 1</row>
+      <row label="r2">Brand code 2</row>
+      <row label="r3">Brand code 12</row>
+      <row label="r4">Brand code 14</row>
+      <row label="r5">Brand code 7</row>
+      <row label="r6">Brand code 20</row>
+    </checkbox>
+    <checkbox label="Hid_Q26_2" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q26 category 2: competitors eligible for least fill (aware at Q7; row order as the quota file)</title>
+      <row label="r1">Brand code 1</row>
+      <row label="r2">Brand code 19</row>
+      <row label="r3">Brand code 8</row>
+      <row label="r4">Brand code 9</row>
+      <row label="r5">Brand code 14</row>
+      <row label="r6">Brand code 17</row>
+      <row label="r7">Brand code 18</row>
+      <row label="r8">Brand code 7</row>
+      <row label="r9">Brand code 20</row>
+      <row label="r10">Brand code 21</row>
+    </checkbox>
+    <checkbox label="Hid_Q26_3" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q26 category 3: competitors eligible for least fill (aware at Q7; row order as the quota file)</title>
+      <row label="r1">Brand code 1</row>
+      <row label="r2">Brand code 2</row>
+      <row label="r3">Brand code 5</row>
+      <row label="r4">Brand code 10</row>
+    </checkbox>
+    <exec>for k, h in ((1, Hid_Q26_1), (2, Hid_Q26_2), (3, Hid_Q26_3)):
+    for i in range(len(CATB[k])):
+        n = CATB[k][i]
+        h.rows[i].val = 1 if (n != 1 and Q11.attr('r%d' % k) and Q7.attr('r%d' % n)) else 0</exec>
+    <quota label="quota_Q26_LF_1" sheet="Q26_LF_1_Quota" cond="Hid_Q26_1.any" />
+    <quota label="quota_Q26_LF_2" sheet="Q26_LF_2_Quota" cond="Hid_Q26_2.any" />
+    <quota label="quota_Q26_LF_3" sheet="Q26_LF_3_Quota" cond="Hid_Q26_3.any" />
+    <exec>for k, q in ((1, Q26_B1), (2, Q26_B2), (3, Q26_B3)):
+    for i in range(len(CATB[k])):
+        n = CATB[k][i]
+        picked = '/Q26_LF_%d_Quota/Hid_Q26_%d_r%d' % (k, k, i + 1) in p.markers
+        q.attr('r%d' % n).val = 1 if (Q11.attr('r%d' % k) and (picked or (n == 1 and Q7.r1))) else 0</exec>
+
+    <!-- Q27_BRANDS: Include If You Care when aware at Q7. Among Q7-aware core competitors, select up to two if If You Care is shown, otherwise up to three. Prioritize competitors belonging to categories assigned at Q11, then use least fill. Always include NONE OF THESE BRANDS. -->
+    <checkbox label="Q27_BRANDS" optional="1" where="execute,survey,report" atleast="0">
+      <title>Selected brand columns for Q27</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r21">${res.txt_matter}</row>
+      <row label="r99">NONE OF THESE BRANDS</row>
+      <!-- PROGRAMMER TODO: Obtain the category-to-brand table to prioritize aware core competitors belonging to Q11-assigned categories. -->
+      <!-- PROGRAMMER TODO: Implement without-replacement competitor subset selection: limit two when Q7 includes If You Care, otherwise three; prioritize assigned-category competitors, then least fill. Include all eligible competitors if fewer qualify. This capped, prioritized subset selection is not expressible as single-value assignment. -->
+    </checkbox>
+    <!-- Hid_Q27: competitors that go to least fill. When the Q11 categories have at least as many aware core competitors as slots, least fill picks among them; otherwise they all go in and least fill picks the remaining slots from the other aware core competitors. -->
+    <checkbox label="Hid_Q27" optional="1" where="execute,survey,report" atleast="0">
+      <title>Q27 competitors eligible for least fill (row order as the quota file)</title>
+      <row label="r1">Brand code 1</row>
+      <row label="r2">Brand code 14</row>
+      <row label="r3">Brand code 12</row>
+      <row label="r4">Brand code 2</row>
+      <row label="r5">Brand code 18</row>
+      <row label="r6">Brand code 8</row>
+      <row label="r7">Brand code 19</row>
+      <row label="r8">Brand code 10</row>
+      <row label="r9">Brand code 5</row>
+      <row label="r10">Brand code 9</row>
+      <row label="r11">Brand code 7</row>
+      <row label="r12">Brand code 20</row>
+      <row label="r13">Brand code 21</row>
+      <row label="r14">Brand code 17</row>
+    </checkbox>
+    <radio label="Hid_Q27_N" optional="1" where="execute,survey,report">
+      <title>Q27 slots left for least fill</title>
+      <row label="r1" value="1">1</row>
+      <row label="r2" value="2">2</row>
+      <row label="r3" value="3">3</row>
+    </radio>
+    <exec>aware = [n for n in CORE if Q7.attr('r%d' % n)]
+mine = [n for n in aware if any(Q11.attr('r%d' % k) and n in CATB[k] for k in (1, 2, 3))]
+other = [n for n in aware if n not in mine]
+limit = 2 if Q7.r1 else 3
+if len(mine) &gt;= limit:
+    pool, need, direct = mine, limit, []
+else:
+    pool, need, direct = other, limit - len(mine), mine
+for r in Q27_BRANDS.rows:
+    r.val = 0
+for n in direct:
+    Q27_BRANDS.attr('r%d' % n).val = 1
+if Q7.r1:
+    Q27_BRANDS.r1.val = 1
+for i in range(len(Q27_ORDER)):
+    Hid_Q27.rows[i].val = 1 if Q27_ORDER[i] in pool else 0
+Hid_Q27_N.val = None
+if pool and need &gt; 0:
+    Hid_Q27_N.val = Hid_Q27_N.attr('r%d' % need).index</exec>
+    <quota label="quota_Hid_Q27_QTA_1" sheet="Hid_Q27_QTA_1" cond="Hid_Q27.any and Hid_Q27_N.r1" />
+    <quota label="quota_Hid_Q27_QTA_2" sheet="Hid_Q27_QTA_2" cond="Hid_Q27.any and Hid_Q27_N.r2" />
+    <quota label="quota_Hid_Q27_QTA_3" sheet="Hid_Q27_QTA_3" cond="Hid_Q27.any and Hid_Q27_N.r3" />
+    <exec>for i in range(len(Q27_ORDER)):
+    for m in (1, 2, 3):
+        if '/Hid_Q27_QTA_%d/Hid_Q27_r%d' % (m, i + 1) in p.markers:
+            Q27_BRANDS.attr('r%d' % Q27_ORDER[i]).val = 1</exec>
+    <!-- Q9: [ASK IF PARCHMENT SHOPPER (Q1b=1)] -->
+    <!-- Q9: [NEW] -->
+    <!-- Q9: RANDOMIZE. ONLY SHOW BRANDS AWARE OF AT Q7; ALWAYS SHOW PRIVATE LABEL -->
+    <checkbox label="Q9" optional="0" cond="((Q1b.r1)) and Q7.any" shuffle="rows" rowCond="row.label in ['r22', 'r98', 'r99'] or Q7[row]" atleast="1">
+      <title>Which brands of parchment baking paper or sheets have you personally purchased in the past year?</title>
+      <comment>Select all that apply.</comment>
+      <!-- PROGRAMMER TODO: “ALWAYS SHOW PRIVATE LABEL”: exempt Other Private Label/Store Brand (7), Other (Specify) (98), and Not sure (99) from the Q7 awareness filter. -->
+      <!-- PROGRAMMER TODO: Review: Q9 adds Q7.any to its base, although it must be asked of all parchment shoppers at Q1b=1 with private label always available. -->
+      <!-- PROGRAMMER TODO: Review: Q9 uses Q7.r5 to filter Field Day, whereas the supplied brand mapping identifies r5 as Chemex and r7 as Field Day. -->
+      <!-- PROGRAMMER TODO: Review: Q9 anchors Other (Specify) with randomize="0", although this option should participate in randomization and only Not sure is designated as anchored. -->
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r14">${res.txt_reynolds_e_g_reynolds_wr}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r22">${res.txt_other_private_label_stor}</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+      <row label="r99" exclusive="1" randomize="0">Not sure</row>
+    </checkbox>
+    <suspend />
+    <!-- Q10: [ASK IF SANDWICH/SNACK BAG SHOPPER (Q1b=2)] -->
+    <!-- Q10: [NEW] -->
+    <!-- Q10: RANDOMIZE. ONLY SHOW BRANDS AWARE OF AT Q7; ALWAYS SHOW PRIVATE LABEL -->
+    <checkbox label="Q10" optional="0" cond="((Q1b.r2)) and Q7.any" shuffle="rows" rowCond="row.label in ['r22', 'r98', 'r99'] or Q7[row]" atleast="1">
+      <title>Which brands of sandwich or snack bags have you personally purchased in the past year?</title>
+      <comment>Select all that apply.</comment>
+      <!-- PROGRAMMER TODO: “ALWAYS SHOW PRIVATE LABEL”: exempt Other Private Label/Store Brand (10), Other (Specify) (98), and Not sure (99) from the Q7 awareness filter. -->
+      <!-- PROGRAMMER TODO: Review: Q10 adds Q7.any to its base, although it must be asked of all sandwich/snack bag shoppers at Q1b=2 with private label always available. -->
+      <!-- PROGRAMMER TODO: Review: Q10 anchors Other (Specify) with randomize="0", although this option should participate in randomization and only Not sure is designated as anchored. -->
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r21">${res.txt_matter}</row>
+      <row label="r22">${res.txt_other_private_label_stor}</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+      <row label="r99" exclusive="1" randomize="0">Not sure</row>
+    </checkbox>
+    <suspend />
+    <!-- Q10a: | | Sample | Definition | Target | | 1 | Category Consumers (Main) | All qualified completes, natural fallout | N=1,200 | | 2 | If You Care Buyer Boost | If You Care buyer (Q8a=1), recruited after main sample quotas fill | ~N=300 | | | Total | | N=1,500 | | | Category | Definition | Minimum If You Care Buyers | | 1 | Cooking & Baking Prep | Category shopper (Q1a=1) | N=200 (incl. N=200 If You Care Parchment buyers, Q9=1) | | 2 | Food Prep & Storage | Category shopper (Q1a=2) | N=200 (incl. N=200 If You Care Sandwich/Snack Bag buyers, Q10=1) | | 3 | Coffee Filters | Category shopper (Q1a=3) | N=200 | -->
+    <!-- PROGRAMMER TODO: assign Q10a (| | Sample | Definition | Target | | 1 | Category Consumers (Main) | All qualified completes, natural fallout | N=1,200 | | 2 | If You Care Buyer Boost | If You Care buyer (Q8a=1), recruited after main sample quotas fill | ~N=300 | | | Total | | N=1,500 | | | Category | Definition | Minimum If You Care Buyers | | 1 | Cooking & Baking Prep | Category shopper (Q1a=1) | N=200 (incl. N=200 If You Care Parchment buyers, Q9=1) | | 2 | Food Prep & Storage | Category shopper (Q1a=2) | N=200 (incl. N=200 If You Care Sandwich/Snack Bag buyers, Q10=1) | | 3 | Coffee Filters | Category shopper (Q1a=3) | N=200 |) -->
+    <radio label="Q10a" optional="1" where="execute,survey,report">
+      <title>CODE SAMPLE AND IF YOU CARE BUYER QUOTAS</title>
+      <row label="r1" value="1">Category Consumers (Main)</row>
+      <row label="r2" value="2">If You Care Buyer Boost</row>
+      <!-- PROGRAMMER TODO: Assign code 1 to qualified main-sample completes, natural fallout; assign code 2 only to If You Care buyers (Q8a=1) recruited after main sample quotas fill. Assignment requires recruitment phase and quota status, not Q8a alone. -->
+    </radio>
+    <exec>Q10a.val = Q10a.r1.index</exec>
+    <!-- HID_Q34Items: Hidden multiple-coded loop source identifying each individual category bought as If You Care at Q8 and each qualifying If You Care product at Q9/Q10. -->
+    <checkbox label="HID_Q34Items" optional="1" where="execute,survey,report" atleast="0">
+      <title>Eligible Q34 categories and products</title>
+      <row label="r1">${res.txt_cooking_baking_prep}</row>
+      <row label="r2">${res.txt_food_prep_storage}</row>
+      <row label="r3">${res.txt_coffee_filters}</row>
+      <row label="r4">Parchment</row>
+      <row label="r5">${res.txt_sandwich_snack_bags}</row>
+    </checkbox>
+    <exec>HID_Q34Items.r1.val = 1 if (Q8.r1.c1) else 0
+HID_Q34Items.r2.val = 1 if (Q8.r1.c2) else 0
+HID_Q34Items.r3.val = 1 if (Q8.r1.c3) else 0
+HID_Q34Items.r4.val = 1 if (Q9.r1) else 0
+HID_Q34Items.r5.val = 1 if (Q10.r1) else 0</exec>
+    <!-- Quotas: Sample, Total (quota.xls) -->
+    <quota label="quota_Sample" sheet="Sample" />
+    <!-- Reporting quotas from the quota file (all limits open). Each sheet is called only when the respondent fits one of its cells. -->
+    <quota label="quota_Demos" sheet="Demos" />
+    <quota label="quota_Region" sheet="Region" cond="S3a.any" />
+    <quota label="quota_SampleSrc" sheet="SampleSrc" cond="hSample.any" />
+    <quota label="quota_SampRegion" sheet="SampRegion" cond="hSample.any and S3a.any" />
+    <quota label="quota_Category" sheet="Category" cond="Q1a.any" />
+    <quota label="quota_NotCategory" sheet="NotCategory" cond="not (Q1a.r1 and Q1a.r2 and Q1a.r3)" />
+    <quota label="quota_IYC_Parchment" sheet="IYC_Parchment" cond="Q9.r1" />
+    <quota label="quota_IYC_Sandwich" sheet="IYC_Sandwich" cond="Q10.r1" />
+    <!-- Q12: [NEW] -->
+    <!-- Q12: SHOW CORE BRANDS AWARE OF AT Q7. RANDOMIZE -->
+    <!-- Q12: ANCHOR, EXCLUSIVE -->
+    <checkbox label="Q12" optional="0" cond="Q7.any" shuffle="rows" rowCond="(Q7[row]) or row.label in ['r99']" atleast="1">
+      <title>Have you read, seen, or heard anything about these brands in the last 3 months? This could include advertising, news stories, social media posts, influencer content, in-store displays, word of mouth, etc.</title>
+      <comment>Select all that apply.</comment>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r99" exclusive="1" randomize="0">${res.txt_none_of_these}</row>
+    </checkbox>
+    <suspend />
+    <!-- Q12a: [ASK FOR EACH BRAND SELECTED AT Q12] -->
+    <!-- Q12a: [NEW] -->
+    <!-- Q12a: RANDOMIZE. SHOW AS GRID WITH BRANDS AS COLUMNS -->
+    <!-- Q12a: ANCHOR -->
+    <!-- Q12a: ANCHOR, EXCLUSIVE -->
+    <checkbox label="Q12a" optional="0" cond="Q12.any" shuffle="cols" rowCond="Q12[row]" atleast="1">
+      <title>Where did you read, see, or hear about each of these brands?</title>
+      <comment>Select all that apply.</comment>
+      <!-- PROGRAMMER TODO: “SHOW AS GRID WITH BRANDS AS COLUMNS”: visually transpose the supplied brand-row/source-column structure. Keep the Q12 filter on the brand dimension; randomize the source dimension, keeping Other (Specify) (98) and Don’t remember (99) at the end in that order. -->
+      <!-- PROGRAMMER TODO: “Other (Specify)” (98): provide a separate write-in field for each applicable brand. -->
+      <!-- PROGRAMMER TODO: “Select all that apply”: allow multiple sources independently for each brand. Don’t remember (99) must exclude all other sources only for that same brand. -->
+      <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+      <!-- PROGRAMMER TODO: Review: Other and Don’t remember are included in the column shuffle without anchoring, although both options must remain anchored. -->
+      <!-- PROGRAMMER TODO: Review: Don’t remember is not exclusive for each brand, although the instructions explicitly require exclusivity. -->
+      <!-- PROGRAMMER TODO: Review: Other (Specify) has no open-entry field, although a write-in response is required. -->
+      <col label="c1" value="1">Social media posts (e.g., Instagram, TikTok, Facebook)</col>
+      <col label="c2" value="2">Content from an influencer or creator</col>
+      <col label="c3" value="3">News, entertainment, or lifestyle media (online or print)</col>
+      <col label="c4" value="4">In a store (e.g., displays, shelf signs)</col>
+      <col label="c5" value="5">On a retailer website or app (e.g., Target.com, Walmart.com, Instacart)</col>
+      <col label="c6" value="6">Google search</col>
+      <col label="c7" value="7">Amazon search</col>
+      <col label="c8" value="8">AI chat (e.g., ChatGPT, Claude, Google Gemini)</col>
+      <col label="c9" value="9">Video streaming (e.g., YouTube)</col>
+      <col label="c10" value="10">Word of mouth (friends/family)</col>
+      <col label="c98" value="98" randomize="0">${res.txt_other_specify}</col>
+      <col label="c99" value="99" exclusive="1" randomize="0">Don’t remember</col>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+    </checkbox>
+    <suspend />
+    <text label="Q12a_98" optional="0" cond="Q12a.c98.any" rowCond="Q12a[row].c98" size="40">
+      <title>You said you saw or heard about these brands somewhere else. Where was that?</title>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+    </text>
+    <suspend />
+  </block>
+  <block label="Block_M3">
+    <!-- Purchase Behavior and Channels -->
+    <html label="Q13_INTRO" where="survey">Thinking about the household items you have purchased in the past year, please answer the following questions</html>
+    <suspend />
+    <!-- Q13: [TRACKED] -->
+    <!-- Q13: ONLY SHOW PRODUCTS PURCHASED IN PAST YEAR AT Q1. RANDOMIZE ROWS -->
+    <radio label="Q13" optional="0" cond="Q1.any" shuffle="rows" rowCond="Q1[row]">
+      <title>How often do you typically purchase these items?</title>
+      <comment>Select one response in each row</comment>
+      <col label="c1">Only as needed / not on a regular basis</col>
+      <col label="c2">Rarely (once or twice a year)</col>
+      <col label="c3">Occasionally (every few months)</col>
+      <col label="c4">Frequently (about once a month or more often)</col>
+      <row label="r1">${res.txt_coffee_filters_2}</row>
+      <row label="r2">${res.txt_parchment_baking_paper_s}</row>
+      <row label="r3">${res.txt_baking_cups_cupcake_line}</row>
+      <row label="r4">${res.txt_baking_pans_cake_pie_etc}</row>
+      <row label="r5">${res.txt_turkey_roasting_bags}</row>
+      <row label="r6">${res.txt_cheesecloth}</row>
+      <row label="r7">${res.txt_air_fryer_filters}</row>
+      <row label="r8">${res.txt_sandwich_snack_bags_2}</row>
+      <row label="r9">${res.txt_wax_paper}</row>
+      <row label="r10">${res.txt_aluminum_foil}</row>
+    </radio>
+    <suspend />
+    <!-- Q14: [TRACKED] -->
+    <!-- Q14: RANDOMIZE -->
+    <!-- Q14: ANCHOR -->
+    
+    <!-- Q15: [TRACKED] -->
+    <!-- Q15: RANDOMIZE -->
+    <!-- Q15: ANCHOR -->
+    
+    <loop label="L_Q16" vars="item">
+      <block label="BLK_L_Q16">
+        <radio label="Q14_[loopvar: label]" optional="0" shuffle="rows">
+      <title>When you try a new brand of [loopvar: item], where are you most likely to buy it the first time?</title>
+      <comment>Select one</comment>
+      <!-- PROGRAMMER TODO: Q1a can contain several purchased categories. The notes do not specify whether Q14–Q16 repeat for each category or use one assigned category; confirm the applicable-category selection rule. -->
+      <row label="r1" value="1">In a grocery store/supermarket</row>
+      <row label="r2" value="2">In a club/warehouse store (e.g., Costco, Sam’s Club, BJ’s)</row>
+      <row label="r3" value="3">In a natural/specialty store (e.g., Whole Foods, Sprouts)</row>
+      <row label="r4" value="4">In a mass retailer (e.g., Target, Walmart)</row>
+      <row label="r5" value="5">Online from Amazon</row>
+      <row label="r6" value="6">Online from another retailer (e.g., Target.com, Walmart.com)</row>
+      <row label="r7" value="7">Online grocery/delivery service (e.g., Instacart, FreshDirect)</row>
+      <row label="r8" value="8">Direct from a brand’s own website (not Amazon or other online retailers)</row>
+      <row label="r98" value="98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+    </radio>
+        <suspend />
+        <checkbox label="Q15_[loopvar: label]" optional="0" shuffle="rows" atleast="1" atmost="3">
+      <title>When you purchase a brand of [loopvar: item] you’ve used before, where do you most often purchase it?</title>
+      <comment>Select up to 3.</comment>
+      <!-- PROGRAMMER TODO: Use the same applicable category as Q14; the rule selecting one category or repeating Q14–Q16 for several Q1a categories requires confirmation. -->
+      <row label="r1">In a grocery store/supermarket</row>
+      <row label="r2">In a club/warehouse store (e.g., Costco, Sam’s Club, BJ’s)</row>
+      <row label="r3">In a natural/specialty store (e.g., Whole Foods, Sprouts)</row>
+      <row label="r4">In a mass retailer (e.g., Target, Walmart)</row>
+      <row label="r5">Online from Amazon</row>
+      <row label="r6">Online from another retailer (e.g., Target.com, Walmart.com)</row>
+      <row label="r7">Online grocery/delivery service (e.g., Instacart, FreshDirect)</row>
+      <row label="r8">Direct from a brand’s own website (not Amazon or other online retailers)</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+    </checkbox>
+        <suspend />
+        <!-- Q16: [TRACKED] -->
+        <!-- Q16: FOR HALF SAMPLE SHOW OPTIONS AS 1-2-3-4-5 AND FOR THE OTHER HALF SHOW AS 5-4-3-2-1 -->
+        <exec>Q16_[loopvar: label].rows.order = [r.index for r in Q16_[loopvar: label].rows][::-1 if Q16_ORDER.r2 else 1]</exec>
+        <radio label="Q16_[loopvar: label]" optional="0" shuffle="rows">
+          <title>How do you usually decide which brand to buy for [loopvar: item]?</title>
+          <!-- PROGRAMMER TODO: “FOR HALF SAMPLE SHOW OPTIONS AS 1-2-3-4-5 AND FOR THE OTHER HALF SHOW AS 5-4-3-2-1”: display the full ascending sequence when Q16_ORDER=1 and the full descending sequence when Q16_ORDER=2. Keep the assigned sequence across category iterations without changing response codes. -->
+          <!-- PROGRAMMER TODO: Review: All respondents see options in ascending order, whereas half the sample must see 1–2–3–4–5 and the other half 5–4–3–2–1. -->
+          <row label="r1" value="1">I always buy the same brand</row>
+          <row label="r2" value="2">I usually buy the same brand, but will switch if another brand is cheaper/on sale</row>
+          <row label="r3" value="3">I switch brands depending on what’s available</row>
+          <row label="r4" value="4">I like to try different brands regularly</row>
+          <row label="r5" value="5">I don’t pay much attention to brands in this category</row>
+        </radio>
+        <suspend />
+      </block>
+      <looprow label="1" cond="Q11.r1">
+        <loopvar name="item">cooking and baking prep products (e.g., parchment paper, baking cups, baking pans, roasting bags, cheesecloth, air fryer filters)</loopvar>
+      </looprow>
+      <looprow label="2" cond="Q11.r2">
+        <loopvar name="item">food prep and storage products (e.g., sandwich/snack bags, wax paper, aluminum foil)</loopvar>
+      </looprow>
+      <looprow label="3" cond="Q11.r3">
+        <loopvar name="item">coffee filters</loopvar>
+      </looprow>
+      <!-- Q16: Decipher stores each looped question once per item (for example Q16_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+    <!-- Q17: TRACKED -->
+    <!-- Q17: RANDOMIZE RETAILER CATEGORIES AND RETAILER NAMES WITHIN. -->
+    <!-- Q17: KEEP CATEGORIES TOGETHER -->
+    <!-- Q17: Grocery -->
+    <!-- Q17: Club -->
+    <!-- Q17: National Retailers -->
+    <!-- Q17: Natural/Specialty -->
+    <!-- Q17: Online/eCommerce -->
+    <!-- Q17: Dollar Stores -->
+    <!-- Q17: Drug Stores -->
+    <!-- Q17: ANCHOR -->
+    <exec>q17_groups = [['r1'], ['r2', 'r3', 'r4'], ['r5', 'r6'], ['r7', 'r8', 'r9', 'r10', 'r11', 'r25', 'r26'], ['r13', 'r14', 'r15', 'r16', 'r17', 'r18'], ['r19', 'r20', 'r21'], ['r22', 'r23', 'r24']]
+random.shuffle(q17_groups)
+q17_index = {}
+for q17_row in Q17.rows:
+    q17_index[q17_row.label] = q17_row.index
+q17_order = []
+for q17_group in q17_groups:
+    q17_members = q17_group[:]
+    random.shuffle(q17_members)
+    if 'r7' in q17_group:
+        q17_members.append('r12')
+    for q17_label in q17_members:
+        q17_order.append(q17_index[q17_label])
+q17_order.append(q17_index['r98'])
+Q17.rows.order = q17_order</exec>
+    <checkbox label="Q17" optional="0" shuffle="rows" atleast="1">
+      <title>Thinking now about specific retailers… where do you typically purchase the different types of household and grocery items we’ve been asking about (i.e., cooking and baking prep, food prep and storage, coffee filters)?</title>
+      <comment>Select all that apply.</comment>
+      <!-- PROGRAMMER TODO: Review: Code 12 has randomize="0", preventing it from being randomized within the Natural/Specialty category as instructed. -->
+      <row label="r1">Grocery Store/Supermarket</row>
+      <row label="r2">Costco</row>
+      <row label="r3">Sam’s Club</row>
+      <row label="r4">BJ’s</row>
+      <row label="r5">Walmart</row>
+      <row label="r6">Target</row>
+      <row label="r7">Whole Foods</row>
+      <row label="r8">Sprouts</row>
+      <row label="r9">Erewhon</row>
+      <row label="r10">Fresh Thyme</row>
+      <row label="r11">Fresh Market</row>
+      <row label="r25">Gelson’s</row>
+      <row label="r26">Bristol Farms</row>
+      <row label="r12" open="1" openSize="25">Other Natural/Specialty Store (Specify)</row>
+      <row label="r13">Amazon</row>
+      <row label="r14">Instacart</row>
+      <row label="r15">FreshDirect</row>
+      <row label="r16">Thrive</row>
+      <row label="r17">Grove</row>
+      <row label="r18">The manufacturer’s website (e.g., direct order)</row>
+      <row label="r19">Dollar General</row>
+      <row label="r20">Dollar Tree</row>
+      <row label="r21">Family Dollar</row>
+      <row label="r22">Walgreens</row>
+      <row label="r23">CVS</row>
+      <row label="r24">Rite Aid</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+    </checkbox>
+    <suspend />
+    <!-- Q17a: ASK IF Q17=1 -->
+    <!-- Q17a: TRACKED -->
+    <!-- Q17a: ALPHABETIZE. -->
+    <!-- Q17a: SHOW GIANT EAGLE, GIANT FOOD AND THE GIANT COMPANY ONLY TO RESPONDENTS IN STATES WHERE EACH OPERATES (BASED ON S3): GIANT FOOD – MD, VA, DC, DE; THE GIANT COMPANY – PA, MD, VA, WV; GIANT EAGLE – PA, OH, WV, MD, IN -->
+    <!-- Q17a: ANCHOR -->
+    <checkbox label="Q17a" optional="0" cond="Q17.r1" sortRows="asc,survey" atleast="1">
+      <title>Which of the following grocery stores or supermarkets do you shop at for these household and grocery items (i.e., cooking and baking prep, food prep and storage, coffee filters)?</title>
+      <comment>Select all that apply.</comment>
+      <row label="r1">Albertsons Companies / ACI (includes Jewel, Kings, Vons, Safeway, Shaw’s, Acme)</row>
+      <row label="r2" cond="(S3_STATE.r1 or S3_STATE.r2 or S3_STATE.r3 or S3_STATE.r4 or S3_STATE.r5)">Giant Eagle (independent, not Ahold)</row>
+      <row label="r3" cond="(S3_STATE.r4 or S3_STATE.r6 or S3_STATE.r7 or S3_STATE.r8)">Giant Food (Ahold Delhaize – MD, VA, DC, DE)</row>
+      <row label="r4">H-E-B</row>
+      <row label="r5">Hannaford (Ahold Delhaize)</row>
+      <row label="r6">Harris Teeter</row>
+      <row label="r7">Hy-Vee</row>
+      <row label="r8">Kroger (includes Fred Meyer, QFC, Ralphs, King Soopers, Fry’s)</row>
+      <row label="r9">Market Basket</row>
+      <row label="r10">Meijer</row>
+      <row label="r11">Publix</row>
+      <row label="r12">Raley’s / Bashas’ / AJ’s</row>
+      <row label="r13">Save Mart</row>
+      <row label="r14">ShopRite (Wakefern)</row>
+      <row label="r15">Stop &amp; Shop (Ahold Delhaize)</row>
+      <row label="r16">SuperValu</row>
+      <row label="r17" cond="(S3_STATE.r1 or S3_STATE.r4 or S3_STATE.r6 or S3_STATE.r3)">The GIANT Company (Ahold Delhaize – PA, MD, VA, WV; includes Martin’s)</row>
+      <row label="r18">Tops</row>
+      <row label="r19">Wegmans</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+    </checkbox>
+    <suspend />
+  </block>
+  <block label="Block_M4">
+    <!-- Brand Preference and Competitive Brand Health -->
+    <!-- Q18: TRACKED -->
+    <!-- Q18: RANK 1,2,3 AND CODE UNRANKED AS 0. -->
+    <!-- Q18: RANDOMIZE LIST -->
+    <!-- Q18: ANCHOR -->
+    <select label="Q18" optional="1" shuffle="rows" unique="none,cols" uses="ranksort.7" minRanks="3">
+      <title>Thinking about these different brands that offer household and grocery products across cleaning, trash bags, coffee filters, cooking/baking, and food prep – which THREE would you be most likely to choose the next time you are shopping for these items?</title>
+      <!-- PROGRAMMER TODO: Apply the zero_unselected autofill after accepting ranks 1, 2 and 3: store numeric 0 for every unranked brand, including an unranked Other. Do not leave unranked brands missing. -->
+      <!-- PROGRAMMER TODO: Review: The rank choices lack explicit values of 1, 2, and 3, so their default zero-based values do not implement the required rank coding. -->
+      <!-- PROGRAMMER TODO: Review: Unranked brands remain unanswered rather than being coded as 0 as instructed. -->
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_beyond_gourmet}</row>
+      <row label="r3">${res.txt_biobag}</row>
+      <row label="r4">${res.txt_blueland}</row>
+      <row label="r5">${res.txt_chemex}</row>
+      <row label="r6">${res.txt_ecos}</row>
+      <row label="r7">${res.txt_field_day}</row>
+      <row label="r8">${res.txt_glad}</row>
+      <row label="r9">${res.txt_lunchskins}</row>
+      <row label="r10">${res.txt_melitta}</row>
+      <row label="r11">${res.txt_mrs_meyers}</row>
+      <row label="r12">${res.txt_paperchef}</row>
+      <row label="r13">${res.txt_repurpose}</row>
+      <row label="r14">${res.txt_reynolds}</row>
+      <row label="r15">${res.txt_scrub_daddy}</row>
+      <row label="r16">${res.txt_seventh_generation}</row>
+      <row label="r17">${res.txt_simply_done}</row>
+      <row label="r18">${res.txt_ziploc}</row>
+      <row label="r19">${res.txt_compostic}</row>
+      <row label="r20">${res.txt_full_circle}</row>
+      <row label="r21">${res.txt_matter}</row>
+      <row label="r22">${res.txt_other_private_label_stor}</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+      <choice label="ch1" value="1">${res.txt_1}</choice>
+      <choice label="ch2" value="2">${res.txt_2}</choice>
+      <choice label="ch3" value="3">${res.txt_3}</choice>
+      <validate>ranked = len([row for row in Q18.rows if row.any])
+if ranked != 3:
+    error("Please rank exactly 3 items")
+</validate>
+    </select>
+    <suspend />
+    <loop label="L_Q19" vars="item" randomizeChildren="1">
+      <block label="BLK_L_Q19">
+        <!-- Q19: TRACKED -->
+        <!-- Q19: ASK FOR EACH CATEGORY PURCHASED AT Q1a. -->
+        <!-- Q19: RANDOMIZE ORDER CATEGORIES ARE SHOWN AND RANDOMIZE ROWS. -->
+        <!-- Q19: ONE CATEGORY PER SCREEN. -->
+        <!-- Q19: MUST SELECT 2 -->
+        <checkbox label="Q19_[loopvar: label]" optional="0" atleast="2" atmost="2" shuffle="rows">
+          <title>And thinking about the next time you are purchasing [loopvar: item], which brands are you most likely to choose?</title>
+          <comment>Select your top two for this category</comment>
+          <!-- PROGRAMMER TODO: BLOCKING: Q19 has no brand answer list, and its instructions identify no source list. Supply the original brand codes and labels for each category before programming the checkbox. Do not invent brands or infer that Q7, Q8 or Q18 is the source. Randomize the supplied brand rows independently within each category screen. -->
+          <!-- PROGRAMMER TODO: Review: Each category question contains no brand answer rows, making the required selection of exactly two brands impossible. -->
+          <!-- PROGRAMMER TODO: Review: The category questions have no row shuffle, although brand rows must be randomized. -->
+          <row label="r1" cond="'[loopvar: label]' in '123'">${res.txt_if_you_care}</row>
+          <row label="r2" cond="'[loopvar: label]' in '123'">${res.txt_beyond_gourmet}</row>
+          <row label="r19" cond="'[loopvar: label]' in '2'">${res.txt_compostic}</row>
+          <row label="r12" cond="'[loopvar: label]' in '1'">${res.txt_paperchef}</row>
+          <row label="r8" cond="'[loopvar: label]' in '2'">${res.txt_glad}</row>
+          <row label="r5" cond="'[loopvar: label]' in '3'">${res.txt_chemex}</row>
+          <row label="r9" cond="'[loopvar: label]' in '2'">${res.txt_lunchskins}</row>
+          <row label="r10" cond="'[loopvar: label]' in '3'">${res.txt_melitta}</row>
+          <row label="r14" cond="'[loopvar: label]' in '12'">${res.txt_reynolds_e_g_reynolds_wr}</row>
+          <row label="r17" cond="'[loopvar: label]' in '2'">${res.txt_simply_done}</row>
+          <row label="r18" cond="'[loopvar: label]' in '2'">${res.txt_ziploc}</row>
+          <row label="r7" cond="'[loopvar: label]' in '12'">${res.txt_field_day}</row>
+          <row label="r20" cond="'[loopvar: label]' in '12'">${res.txt_full_circle}</row>
+          <row label="r21" cond="'[loopvar: label]' in '2'">${res.txt_matter}</row>
+          <row label="r22" randomize="0">${res.txt_other_private_label_stor}</row>
+        </checkbox>
+        <suspend />
+      </block>
+      <looprow label="1" cond="Q1a.r1">
+        <loopvar name="item">Cooking &amp; Baking Prep</loopvar>
+      </looprow>
+      <looprow label="2" cond="Q1a.r2">
+        <loopvar name="item">Food Prep &amp; Storage</loopvar>
+      </looprow>
+      <looprow label="3" cond="Q1a.r3">
+        <loopvar name="item">Coffee Filters</loopvar>
+      </looprow>
+      <!-- Q19: Decipher stores each looped question once per item (for example Q19_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+    <loop label="L_Q20" vars="item">
+      <block label="BLK_L_Q20">
+        <!-- Q20: ASK FOR EACH PRODUCT PURCHASED: PARCHMENT (Q1b=1) / SANDWICH/SNACK BAGS (Q1b=2) -->
+        <!-- Q20: NEW -->
+        <!-- Q20: ONE PRODUCT PER SCREEN. -->
+        <!-- Q20: RANDOMIZE. -->
+        <!-- Q20: SHOW BRAND LIST FROM Q9 (PARCHMENT) OR Q10 (SANDWICH/SNACK BAGS) EXCLUDING ‘NOT SURE’ -->
+        <radio label="Q20_[loopvar: label]" optional="0" cond="(Q1b.r1 or Q1b.r2)" shuffle="rows">
+          <title>And thinking specifically about the next time you buy [loopvar: item], which ONE brand are you most likely to choose?</title>
+          <comment>Select one.</comment>
+          <!-- PROGRAMMER TODO: Implement a conditional answer-list switch within the loop, which a single list_from cannot express: product 1 uses the complete Q9 list, codes 1–7 and 98; product 2 uses the complete Q10 list, codes 1–10 and 98. Exclude code 99 from both. Preserve each source's codes, labels and Other specify field; do not restrict to previously selected brands. Do not reuse the parchment list for product 2. -->
+          <!-- PROGRAMMER TODO: Randomize every answer in each product list, including Other (Specify) code 98; do not apply a source question's anchoring or randomize="0" to Other. -->
+          <!-- PROGRAMMER TODO: Review: The same hard-coded parchment brand list is shown for both products, instead of using the Q9 list for parchment and the Q10 list for sandwich/snack bags, excluding Not sure. -->
+          <!-- PROGRAMMER TODO: Review: Other (Specify) is anchored with randomize="0", although the instructions require randomizing the brand list without an anchored option. -->
+          <row label="r1" cond="'[loopvar: label]' in '12'">${res.txt_if_you_care}</row>
+          <row label="r2" cond="'[loopvar: label]' in '1'">${res.txt_beyond_gourmet}</row>
+          <row label="r12" cond="'[loopvar: label]' in '1'">${res.txt_paperchef}</row>
+          <row label="r14" cond="'[loopvar: label]' in '1'">${res.txt_reynolds_e_g_reynolds_wr}</row>
+          <row label="r19" cond="'[loopvar: label]' in '2'">${res.txt_compostic}</row>
+          <row label="r8" cond="'[loopvar: label]' in '2'">${res.txt_glad}</row>
+          <row label="r9" cond="'[loopvar: label]' in '2'">${res.txt_lunchskins}</row>
+          <row label="r17" cond="'[loopvar: label]' in '2'">${res.txt_simply_done}</row>
+          <row label="r18" cond="'[loopvar: label]' in '2'">${res.txt_ziploc}</row>
+          <row label="r7" cond="'[loopvar: label]' in '12'">${res.txt_field_day}</row>
+          <row label="r20" cond="'[loopvar: label]' in '12'">${res.txt_full_circle}</row>
+          <row label="r21" cond="'[loopvar: label]' in '2'">${res.txt_matter}</row>
+          <row label="r22">${res.txt_other_private_label_stor}</row>
+          <row label="r98" open="1" openSize="25">${res.txt_other_specify}</row>
+        </radio>
+        <suspend />
+      </block>
+      <looprow label="1" cond="Q1b.r1">
+        <loopvar name="item">Parchment Baking Paper/Sheets</loopvar>
+      </looprow>
+      <looprow label="2" cond="Q1b.r2">
+        <loopvar name="item">Sandwich/Snack Bags</loopvar>
+      </looprow>
+      <!-- Q20: Decipher stores each looped question once per item (for example Q20_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+    <!-- Q21: SHOW THE NEXT THREE QUESTIONS ON THE SAME SCREEN. -->
+    <!-- Q21: SHOW IF YOU CARE + CORE COMPETITORS AWARE OF AT Q7 (ALWAYS SHOW PRIVATE LABEL). -->
+    <!-- Q21: RANDOMIZE BRANDS, KEEP SAME ORDER ACROSS ALL THREE -->
+    <!-- Q21: NEW -->
+    <radio label="Q21" optional="0" cond="Q21_Q23_BRANDS.any" shuffle="rows" rowCond="Q21_Q23_BRANDS[row]">
+      <title>How favorable do you feel toward each of the following brands?</title>
+      <!-- PROGRAMMER TODO: SHOW THE NEXT THREE QUESTIONS ON THE SAME SCREEN: Q21–Q23. -->
+      <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+      <col label="c0">Very Unfavorable</col>
+      <col label="c1">${res.txt_1}</col>
+      <col label="c2">${res.txt_2}</col>
+      <col label="c3">${res.txt_3}</col>
+      <col label="c4">${res.txt_4}</col>
+      <col label="c5">${res.txt_neutral}</col>
+      <col label="c6">${res.txt_6}</col>
+      <col label="c7">${res.txt_7}</col>
+      <col label="c8">${res.txt_8}</col>
+      <col label="c9">${res.txt_9}</col>
+      <col label="c10">Very Favorable</col>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_reynolds}</row>
+      <row label="r3">${res.txt_paperchef}</row>
+      <row label="r4">${res.txt_beyond_gourmet}</row>
+      <row label="r5">${res.txt_ziploc}</row>
+      <row label="r6">${res.txt_glad}</row>
+      <row label="r7">${res.txt_compostic}</row>
+      <row label="r8">${res.txt_melitta}</row>
+      <row label="r9">${res.txt_chemex}</row>
+      <row label="r10">${res.txt_lunchskins}</row>
+      <row label="r11">${res.txt_field_day}</row>
+      <row label="r12">${res.txt_simply_done}</row>
+      <row label="r13">${res.txt_other_private_label_stor}</row>
+    </radio>
+    <suspend />
+    <!-- Q22: NEW -->
+    <radio label="Q22" optional="0" cond="Q21_Q23_BRANDS.any" shuffle="rows" shuffleBy="Q21" rowCond="Q21_Q23_BRANDS[row]">
+      <title>How likely are you to consider purchasing each of these brands the next time you are buying kitchen or household products such as cleaning products, trash bags, coffee filters, cooking/baking items, and food prep and storage?</title>
+      <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+      <col label="c0">${res.txt_definitely_not_consider}</col>
+      <col label="c1">${res.txt_1}</col>
+      <col label="c2">${res.txt_2}</col>
+      <col label="c3">${res.txt_3}</col>
+      <col label="c4">${res.txt_4}</col>
+      <col label="c5">${res.txt_might_or_might_not_consi}</col>
+      <col label="c6">${res.txt_6}</col>
+      <col label="c7">${res.txt_7}</col>
+      <col label="c8">${res.txt_8}</col>
+      <col label="c9">${res.txt_9}</col>
+      <col label="c10">${res.txt_definitely_consider_purc}</col>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_reynolds}</row>
+      <row label="r3">${res.txt_paperchef}</row>
+      <row label="r4">${res.txt_beyond_gourmet}</row>
+      <row label="r5">${res.txt_ziploc}</row>
+      <row label="r6">${res.txt_glad}</row>
+      <row label="r7">${res.txt_compostic}</row>
+      <row label="r8">${res.txt_melitta}</row>
+      <row label="r9">${res.txt_chemex}</row>
+      <row label="r10">${res.txt_lunchskins}</row>
+      <row label="r11">${res.txt_field_day}</row>
+      <row label="r12">${res.txt_simply_done}</row>
+      <row label="r13">${res.txt_other_private_label_stor}</row>
+    </radio>
+    <suspend />
+    <!-- Q23: NEW -->
+    <!-- Q23: IF YOU CARE ROWS IN Q21–Q23 REPLACE THE 2025 STAND-ALONE IF YOU CARE QUESTIONS; FAVORABILITY AND CONSIDERATION TRACK TO 2025 AMONG THOSE AWARE OF IF YOU CARE -->
+    <radio label="Q23" optional="0" cond="Q21_Q23_BRANDS.any" shuffle="rows" shuffleBy="Q21" rowCond="Q21_Q23_BRANDS[row]">
+      <title>How likely are you to recommend each of the following brands to a friend or family member?</title>
+      <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+      <col label="c0">Very Unlikely</col>
+      <col label="c1">${res.txt_1}</col>
+      <col label="c2">${res.txt_2}</col>
+      <col label="c3">${res.txt_3}</col>
+      <col label="c4">${res.txt_4}</col>
+      <col label="c5">Might or Might Not</col>
+      <col label="c6">${res.txt_6}</col>
+      <col label="c7">${res.txt_7}</col>
+      <col label="c8">${res.txt_8}</col>
+      <col label="c9">${res.txt_9}</col>
+      <col label="c10">Very Likely</col>
+      <row label="r1">${res.txt_if_you_care}</row>
+      <row label="r2">${res.txt_reynolds}</row>
+      <row label="r3">${res.txt_paperchef}</row>
+      <row label="r4">${res.txt_beyond_gourmet}</row>
+      <row label="r5">${res.txt_ziploc}</row>
+      <row label="r6">${res.txt_glad}</row>
+      <row label="r7">${res.txt_compostic}</row>
+      <row label="r8">${res.txt_melitta}</row>
+      <row label="r9">${res.txt_chemex}</row>
+      <row label="r10">${res.txt_lunchskins}</row>
+      <row label="r11">${res.txt_field_day}</row>
+      <row label="r12">${res.txt_simply_done}</row>
+      <row label="r13">${res.txt_other_private_label_stor}</row>
+    </radio>
+    <suspend />
+    <loop label="L_Q24" vars="item" randomizeChildren="1">
+      <block label="BLK_L_Q24">
+        <!-- Q24: ASK FOR IF YOU CARE (IF AWARE AT Q7) AND ONE OTHER CORE BRAND AWARE OF AT Q7, SELECTED AT RANDOM. -->
+        <!-- Q24: RANDOMIZE ORDER -->
+        <!-- Q24: OPEN END -->
+        <!-- Q24: TRACKED – IF YOU CARE -->
+        <textarea label="Q24_[loopvar: label]" optional="0" cond="Q24_BRANDS.count &gt; 0">
+          <title>How would you describe [loopvar: item] to someone who’s never heard of it – beyond just its name?</title>
+        </textarea>
+        <suspend />
+      </block>
+      <looprow label="1" cond="Q24_BRANDS.r1">
+        <loopvar name="item">If You Care</loopvar>
+      </looprow>
+      <looprow label="14" cond="Q24_BRANDS.r14">
+        <loopvar name="item">Reynolds</loopvar>
+      </looprow>
+      <looprow label="12" cond="Q24_BRANDS.r12">
+        <loopvar name="item">PaperChef</loopvar>
+      </looprow>
+      <looprow label="2" cond="Q24_BRANDS.r2">
+        <loopvar name="item">Beyond Gourmet</loopvar>
+      </looprow>
+      <looprow label="18" cond="Q24_BRANDS.r18">
+        <loopvar name="item">Ziploc</loopvar>
+      </looprow>
+      <looprow label="8" cond="Q24_BRANDS.r8">
+        <loopvar name="item">Glad</loopvar>
+      </looprow>
+      <looprow label="19" cond="Q24_BRANDS.r19">
+        <loopvar name="item">Compostic</loopvar>
+      </looprow>
+      <looprow label="10" cond="Q24_BRANDS.r10">
+        <loopvar name="item">Melitta</loopvar>
+      </looprow>
+      <looprow label="5" cond="Q24_BRANDS.r5">
+        <loopvar name="item">Chemex</loopvar>
+      </looprow>
+      <looprow label="9" cond="Q24_BRANDS.r9">
+        <loopvar name="item">Lunchskins</loopvar>
+      </looprow>
+      <looprow label="7" cond="Q24_BRANDS.r7">
+        <loopvar name="item">Field Day</loopvar>
+      </looprow>
+      <looprow label="17" cond="Q24_BRANDS.r17">
+        <loopvar name="item">Simply Done</loopvar>
+      </looprow>
+      <!-- Q24: Decipher stores each looped question once per item (for example Q24_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+    <loop label="L_Q25" vars="item">
+      <block label="BLK_L_Q25">
+        <!-- Q25: TRACKED – IF YOU CARE ROW -->
+        <!-- Q25: ASK FOR EACH CATEGORY ASSIGNED AT Q11 (UP TO 2). -->
+        <!-- Q25: SHOW IF YOU CARE + CATEGORY COMPETITORS FROM THE CATEGORY BRAND TABLE AWARE OF AT Q7, PLUS PRIVATE LABEL. -->
+        <!-- Q25: ONE CATEGORY PER SCREEN. -->
+        <!-- Q25: IF YOU CARE ROW TRACKS TO 2025 CONSIDERATION BY CATEGORY -->
+        <radio label="Q25_[loopvar: label]" optional="0" shuffle="rows" rowCond="row.label == 'r22' or (int(row.label[1:]) in CATB[int('[loopvar: label]')] and Q7.attr(row.label))">
+          <title>And for [loopvar: item], how likely are you to consider purchasing each of these brands the next time you’re shopping for it?</title>
+          <!-- PROGRAMMER TODO: Complete the grid's brand rows from Q25_BRANDS, including code 22 Other Private Label/Store Brand, which is missing from the supplied Q25 rows. -->
+          <!-- PROGRAMMER TODO: Set explicit scale column values 0,1,2,3,4,5,6,7,8,9,10 using the supplied Q25 labels. Do not allow default values 1–11. -->
+          <!-- PROGRAMMER TODO: BLOCKING: The category brand table is not supplied. Q25_BRANDS must be recalculated for the current Q11 category using that table; its exact competitor membership cannot be inferred from the catalog. -->
+          <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+          <!-- PROGRAMMER TODO: Review: The same Q25_BRANDS mask is used in every category iteration without category-specific filtering, rather than showing the assigned category’s competitors that the respondent knows at Q7. -->
+          <!-- PROGRAMMER TODO: Review: The grid has no private-label row, although private label must be included for each category. -->
+          <col label="c0">${res.txt_definitely_not_consider}</col>
+          <col label="c1">${res.txt_1}</col>
+          <col label="c2">${res.txt_2}</col>
+          <col label="c3">${res.txt_3}</col>
+          <col label="c4">${res.txt_4}</col>
+          <col label="c5">${res.txt_might_or_might_not_consi}</col>
+          <col label="c6">${res.txt_6}</col>
+          <col label="c7">${res.txt_7}</col>
+          <col label="c8">${res.txt_8}</col>
+          <col label="c9">${res.txt_9}</col>
+          <col label="c10">${res.txt_definitely_consider_purc}</col>
+          <row label="r1">${res.txt_if_you_care}</row>
+          <row label="r2">${res.txt_beyond_gourmet}</row>
+          <row label="r3">${res.txt_biobag}</row>
+          <row label="r4">${res.txt_blueland}</row>
+          <row label="r5">${res.txt_chemex}</row>
+          <row label="r6">${res.txt_ecos}</row>
+          <row label="r7">${res.txt_field_day}</row>
+          <row label="r8">${res.txt_glad}</row>
+          <row label="r9">${res.txt_lunchskins}</row>
+          <row label="r10">${res.txt_melitta}</row>
+          <row label="r11">${res.txt_mrs_meyers}</row>
+          <row label="r12">${res.txt_paperchef}</row>
+          <row label="r13">${res.txt_repurpose}</row>
+          <row label="r14">${res.txt_reynolds}</row>
+          <row label="r15">${res.txt_scrub_daddy}</row>
+          <row label="r16">${res.txt_seventh_generation}</row>
+          <row label="r17">${res.txt_simply_done}</row>
+          <row label="r18">${res.txt_ziploc}</row>
+          <row label="r19">${res.txt_compostic}</row>
+          <row label="r20">${res.txt_full_circle}</row>
+          <row label="r21">${res.txt_matter}</row>
+          <row label="r22" randomize="0">${res.txt_other_private_label_stor}</row>
+        </radio>
+        <suspend />
+      </block>
+      <looprow label="1" cond="Q11.r1">
+        <loopvar name="item">Cooking &amp; Baking Prep</loopvar>
+      </looprow>
+      <looprow label="2" cond="Q11.r2">
+        <loopvar name="item">Food Prep &amp; Storage</loopvar>
+      </looprow>
+      <looprow label="3" cond="Q11.r3">
+        <loopvar name="item">Coffee Filters</loopvar>
+      </looprow>
+      <!-- Q25: Decipher stores each looped question once per item (for example Q25_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+    <loop label="L_Q25a" vars="item">
+      <block label="BLK_L_Q25a">
+        <!-- Q25a: NEW -->
+        <!-- Q25a: ASK FOR EACH PRODUCT PURCHASED: PARCHMENT (Q1b=1) / SANDWICH/SNACK BAGS (Q1b=2). -->
+        <!-- Q25a: ONE PRODUCT PER SCREEN. -->
+        <!-- Q25a: SHOW IF YOU CARE + PRODUCT COMPETITORS AWARE OF AT Q7, PLUS PRIVATE LABEL. -->
+        <!-- Q25a: PARCHMENT: REYNOLDS, PAPERCHEF, BEYOND GOURMET, FIELD DAY, FULL CIRCLE. -->
+        <!-- Q25a: SANDWICH/SNACK BAGS: ZIPLOC, GLAD, COMPOSTIC, LUNCHSKINS, FIELD DAY, FULL CIRCLE, MATTER. -->
+        <!-- Q25a: RANDOMIZE BRANDS -->
+        <radio label="Q25a_[loopvar: label]" optional="0" shuffle="rows">
+          <title>And specifically for [loopvar: item], how likely are you to consider purchasing each of these brands the next time you buy it?</title>
+          <!-- PROGRAMMER TODO: Set explicit scale column values 0,1,2,3,4,5,6,7,8,9,10 using the supplied Q25a labels. Do not allow default values 1–11. -->
+          <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+          <!-- PROGRAMMER TODO: Review: The same Q25a_BRANDS mask is used for both products without product-specific filtering, rather than restricting each iteration to that product’s listed competitors known at Q7. -->
+          <col label="c0">${res.txt_definitely_not_consider}</col>
+          <col label="c1">${res.txt_1}</col>
+          <col label="c2">${res.txt_2}</col>
+          <col label="c3">${res.txt_3}</col>
+          <col label="c4">${res.txt_4}</col>
+          <col label="c5">${res.txt_might_or_might_not_consi}</col>
+          <col label="c6">${res.txt_6}</col>
+          <col label="c7">${res.txt_7}</col>
+          <col label="c8">${res.txt_8}</col>
+          <col label="c9">${res.txt_9}</col>
+          <col label="c10">${res.txt_definitely_consider_purc}</col>
+          <row label="r1" cond="'[loopvar: label]' in '12' and Q7.r1">${res.txt_if_you_care}</row>
+          <row label="r2" cond="'[loopvar: label]' in '1' and Q7.r14">${res.txt_reynolds}</row>
+          <row label="r3" cond="'[loopvar: label]' in '1' and Q7.r12">${res.txt_paperchef}</row>
+          <row label="r4" cond="'[loopvar: label]' in '1' and Q7.r2">${res.txt_beyond_gourmet}</row>
+          <row label="r5" cond="'[loopvar: label]' in '12' and Q7.r7">${res.txt_field_day}</row>
+          <row label="r6" cond="'[loopvar: label]' in '12' and Q7.r20">${res.txt_full_circle}</row>
+          <row label="r7" cond="'[loopvar: label]' in '2' and Q7.r18">${res.txt_ziploc}</row>
+          <row label="r8" cond="'[loopvar: label]' in '2' and Q7.r8">${res.txt_glad}</row>
+          <row label="r9" cond="'[loopvar: label]' in '2' and Q7.r19">${res.txt_compostic}</row>
+          <row label="r10" cond="'[loopvar: label]' in '2' and Q7.r9">${res.txt_lunchskins}</row>
+          <row label="r11" cond="'[loopvar: label]' in '2' and Q7.r21">${res.txt_matter}</row>
+          <row label="r12" randomize="0">${res.txt_other_private_label_stor}</row>
+        </radio>
+        <suspend />
+      </block>
+      <looprow label="1" cond="Q1b.r1">
+        <loopvar name="item">Parchment Baking Paper/Sheets</loopvar>
+      </looprow>
+      <looprow label="2" cond="Q1b.r2">
+        <loopvar name="item">Sandwich/Snack Bags</loopvar>
+      </looprow>
+      <!-- Q25a: Decipher stores each looped question once per item (for example Q25a_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+    <loop label="L_Q26" vars="item">
+      <block label="BLK_L_Q26">
+        <!-- Q26: TRACKED – IF YOU CARE COLUMN -->
+        <!-- Q26: ASK FOR EACH CATEGORY ASSIGNED AT Q11. -->
+        <!-- Q26: ASK ALL. -->
+        <!-- Q26: SHOW IF YOU CARE (IF AWARE AT Q7) + UP TO 3 CATEGORY COMPETITORS (FROM CATEGORY BRAND TABLE) AWARE OF AT Q7, SELECTED ON LEAST FILL. -->
+        <!-- Q26: BRANDS AS COLUMNS, STATEMENTS AS ROWS. -->
+        <!-- Q26: ADD ‘NONE OF THESE BRANDS’ COLUMN (EXCLUSIVE PER ROW). -->
+        <!-- Q26: RANDOMIZE ROWS AND COLUMNS -->
+        <!-- Q26: Pillar [DO NOT SHOW] -->
+        <checkbox label="Q26_[loopvar: label]" optional="0" cond="Q26_B[loopvar: label].any" shuffle="rows,cols" colCond="col.label == 'c99' or col.label.replace('c', 'r') in [r.label for r in Q26_B[loopvar: label].rows if r]" atleast="1">
+          <title>When it comes to [loopvar: item], which of these brands, if any, does each of the following describe?</title>
+          <comment>Select all that apply for each row.</comment>
+          <!-- PROGRAMMER TODO: Materialize the Q26_BRANDS answer list as grid columns before applying option_conditions; retain the supplied 15 statements as rows. Include column 99 NONE OF THESE BRANDS and enforce its exclusivity separately within each statement row. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 1, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 2, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 3, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 4, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 5, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 6, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 7, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 8, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 9, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 10, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 11, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 12, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 13, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 14, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 15, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 16, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 17, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 18, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 19, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 20, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has an option condition for code 21, which it does not have. -->
+          <!-- PROGRAMMER TODO: Q26 has the base "SHOW IF YOU CARE (IF AWARE AT Q7) + UP TO 3 CATEGORY COMPETITORS (FROM CATEGORY BRAND TABLE) AWARE OF AT Q7, SELECTED ON" but no show-if. -->
+          <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+          <!-- PROGRAMMER TODO: Review: No brand columns or selection logic are provided, although the grid must show If You Care when known at Q7 plus up to three known category competitors selected on least fill. -->
+          <!-- PROGRAMMER TODO: Review: The required None of these brands column, exclusive within each row, is missing. -->
+                    <col label="c1">${res.txt_if_you_care}</col>
+          <col label="c14">${res.txt_reynolds}</col>
+          <col label="c12">${res.txt_paperchef}</col>
+          <col label="c2">${res.txt_beyond_gourmet}</col>
+          <col label="c18">${res.txt_ziploc}</col>
+          <col label="c8">${res.txt_glad}</col>
+          <col label="c19">${res.txt_compostic}</col>
+          <col label="c10">${res.txt_melitta}</col>
+          <col label="c5">${res.txt_chemex}</col>
+          <col label="c9">${res.txt_lunchskins}</col>
+          <col label="c7">${res.txt_field_day}</col>
+          <col label="c17">${res.txt_simply_done}</col>
+          <col label="c20">${res.txt_full_circle}</col>
+          <col label="c21">${res.txt_matter}</col>
+          <col label="c99" exclusive="1" randomize="0">None of these brands</col>
+          <row label="r1">Performs as well as or better than conventional products</row>
+          <row label="r2">Delivers on what it promises</row>
+          <row label="r3">Works every time</row>
+          <row label="r4">Made with non-toxic materials</row>
+          <row label="r5">Makes me feel confident that I’m making a safe choice for myself/my family</row>
+          <row label="r6">Has recognized certifications or verified claims</row>
+          <row label="r7">Provides eco-friendly solutions that are safe for my family and the planet</row>
+          <row label="r8">Plastic-free and chemical-free</row>
+          <row label="r9">Makes everyday routines (cooking, baking, cleaning) more enjoyable</row>
+          <row label="r10">A brand I can choose once and not think twice about</row>
+          <row label="r11">Worth paying more for because of quality, safety, or performance</row>
+          <row label="r12">Is transparent and honest about its products and claims</row>
+          <row label="r13">Keeps food tasting as it should, without any unwanted chemical or off flavors</row>
+          <row label="r14">Is a brand for someone like me</row>
+          <row label="r15">Is an affordable brand for everyday use</row>
+        </checkbox>
+        <suspend />
+      </block>
+      <looprow label="1" cond="Q11.r1">
+        <loopvar name="item">Cooking &amp; Baking Prep</loopvar>
+      </looprow>
+      <looprow label="2" cond="Q11.r2">
+        <loopvar name="item">Food Prep &amp; Storage</loopvar>
+      </looprow>
+      <looprow label="3" cond="Q11.r3">
+        <loopvar name="item">Coffee Filters</loopvar>
+      </looprow>
+      <!-- Q26: Decipher stores each looped question once per item (for example Q26_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+    <!-- Q27: NEW -->
+    <!-- Q27: SHOW IF YOU CARE (IF AWARE AT Q7) + UP TO 3 CORE COMPETITORS AWARE OF AT Q7 (UP TO 2 IF IF YOU CARE SHOWN). -->
+    <!-- Q27: PRIORITIZE COMPETITORS IN ASSIGNED CATEGORIES, THEN LEAST FILL. -->
+    <!-- Q27: BRANDS AS COLUMNS, TRAITS AS ROWS. -->
+    <!-- Q27: RANDOMIZE TRAITS. -->
+    <!-- Q27: ADD ‘NONE OF THESE BRANDS’ COLUMN (EXCLUSIVE PER ROW) -->
+    <!-- Q27: Group [DO NOT SHOW] -->
+    <checkbox label="Q27" optional="0" cond="Q27_BRANDS.any" shuffle="rows,cols" colCond="col.label == 'c99' or col.label.replace('c', 'r') in [r.label for r in Q27_BRANDS.rows if r]" atleast="1">
+      <title>Below are some words and phrases that could describe a brand. For each one, please select which brands, if any, it describes.</title>
+      <comment>Select all that apply for each row.</comment>
+      <!-- PROGRAMMER TODO: Materialize the Q27_BRANDS answer list as grid columns before applying option_conditions; retain the supplied 21 traits as rows. Include column 99 NONE OF THESE BRANDS and enforce its exclusivity separately within each trait row. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 1, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 14, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 12, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 2, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 18, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 8, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 19, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 10, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 5, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 9, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 7, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has an option condition for code 17, which it does not have. -->
+      <!-- PROGRAMMER TODO: Q27 has the base "SHOW IF YOU CARE (IF AWARE AT Q7) + UP TO 3 CORE COMPETITORS AWARE OF AT Q7 (UP TO 2 IF IF YOU CARE SHOWN)." but no show-if. -->
+      <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+      <!-- PROGRAMMER TODO: Review: No brand columns or selection logic are provided, although the grid must show If You Care when known at Q7 and up to three known core competitors, reduced to two when If You Care is shown, prioritizing assigned categories and then least fill. -->
+      <!-- PROGRAMMER TODO: Review: The required None of these brands column, exclusive within each row, is missing. -->
+            <col label="c1">${res.txt_if_you_care}</col>
+      <col label="c14">${res.txt_reynolds}</col>
+      <col label="c12">${res.txt_paperchef}</col>
+      <col label="c2">${res.txt_beyond_gourmet}</col>
+      <col label="c18">${res.txt_ziploc}</col>
+      <col label="c8">${res.txt_glad}</col>
+      <col label="c19">${res.txt_compostic}</col>
+      <col label="c10">${res.txt_melitta}</col>
+      <col label="c5">${res.txt_chemex}</col>
+      <col label="c9">${res.txt_lunchskins}</col>
+      <col label="c7">${res.txt_field_day}</col>
+      <col label="c17">${res.txt_simply_done}</col>
+      <col label="c20">${res.txt_full_circle}</col>
+      <col label="c21">${res.txt_matter}</col>
+      <col label="c99" exclusive="1" randomize="0">None of these brands</col>
+      <row label="r1">Bold</row>
+      <row label="r2">Clever</row>
+      <row label="r3">Curious</row>
+      <row label="r4">Innovative</row>
+      <row label="r5">Challenges the way things have always been done</row>
+      <row label="r6">Unexpected</row>
+      <row label="r7">Fun</row>
+      <row label="r8">Witty</row>
+      <row label="r9">Relatable</row>
+      <row label="r10">Reliable</row>
+      <row label="r11">Trustworthy</row>
+      <row label="r12">Honest</row>
+      <row label="r13">High-quality</row>
+      <row label="r14">Eco-friendly</row>
+      <row label="r15">Simple</row>
+      <row label="r16">Preachy</row>
+      <row label="r17">Pretentious</row>
+      <row label="r18">Boring</row>
+      <row label="r19">Generic</row>
+      <row label="r20">Corporate</row>
+      <row label="r21">Just for eco-conscious people</row>
+    </checkbox>
+    <suspend />
+  </block>
+  <block label="Block_M5">
+    <!-- Advertising/Activation Recall and Evaluation -->
+    <!-- Q28: NEW -->
+    <!-- Q28: ASK ALL. -->
+    <!-- Q28: TEXT ONLY – SHOW NO CAMPAIGN IMAGES BEFORE THIS QUESTION. -->
+    <!-- Q28: SHOW AS GRID: ROWS = EVENTS BELOW, COLUMNS = CODES 1–3. -->
+    <!-- Q28: RANDOMIZE ROWS. -->
+    <!-- Q28: NO BRAND, CELEBRITY OR MEDIA OUTLET NAMES. -->
+    <!-- Q28: R1 IS THE IF YOU CARE CAMPAIGN. -->
+    <!-- Q28: R2 NEVER HAPPENED AND IS THE CONTROL FOR OVERCLAIMING, WORDED TO MATCH R1. -->
+    <!-- Q28: R3–R4 ARE REAL, LONG-RUNNING CATEGORY CAMPAIGNS (ZIPLOC, GLAD) SO R1 DOESN’T STAND OUT -->
+    <!-- Q28: HEADLINE METRIC = % “YES, I’M SURE I HAD” FOR R1 AMONG ALL RESPONDENTS, SHOWN NEXT TO R2 AS THE OVERCLAIM BASELINE. -->
+    <!-- Q28: “MIGHT HAVE” IS SHOWN IN THE TOPLINE BUT NOT COUNTED IN THE HEADLINE -->
+    <radio label="Q28" optional="0" shuffle="rows">
+      <title>Before today, had you seen or heard about each of the following?</title>
+      <comment>Select one for each.</comment>
+      <col label="c1">${res.txt_yes_i_m_sure_i_had}</col>
+      <col label="c2">${res.txt_i_think_i_might_have}</col>
+      <col label="c3">${res.txt_no_i_don_t_think_i_had}</col>
+      <row label="r1">A dress made out of parchment paper worn during New York Fashion Week</row>
+      <row label="r2">A dress made out of plastic wrap worn during Paris Fashion Week</row>
+      <row label="r3">A food storage bag brand advertising bags with easy-open tabs</row>
+      <row label="r4">A trash bag brand advertising scented bags that fight odors</row>
+    </radio>
+    <suspend />
+    <!-- Q28a: ASK IF Q28r1=1-2 -->
+    <!-- Q28a: OPEN END -->
+    <!-- Q28a: NEW -->
+    <!-- Q28a: ASK RIGHT AFTER Q28 AND BEFORE Q29, WHICH NAMES IF YOU CARE. -->
+    <!-- Q28a: NO BRAND LIST. -->
+    <!-- Q28a: CODE EVERY MENTION OF IF YOU CARE, INCLUDING MISSPELLINGS (“IF U CARE,” “YOU CARE”). -->
+    <!-- Q28a: REPORT TWO WAYS: (1) ATTRIBUTION RATE = % NAMING IF YOU CARE AMONG THOSE SURE THEY SAW IT (Q28r1=1); (2) BRANDED AWARENESS = % OF ALL RESPONDENTS WHO ARE SURE (Q28r1=1) AND NAME IF YOU CARE. -->
+    <!-- Q28a: SHOW “MIGHT HAVE” (Q28r1=2) SEPARATELY; KEEP OUT OF BOTH HEADLINES -->
+    <!-- Q28a: EXCLUSIVE -->
+    <textarea label="Q28a" optional="0" cond="(Q28.r1.c1 or Q28.r1.c2)">
+      <title>Which brand do you think was behind the parchment paper dress?</title>
+      <noanswer label="r99">I don’t know</noanswer>
+    </textarea>
+    <suspend />
+    <!-- Q29: NEW -->
+    <!-- Q29: ASK ALL, AFTER Q28 AND BEFORE ANY CAMPAIGN IMAGES, SO THE CREATIVE SHOWN IN THE BLOCKS BELOW DOESN’T INFLATE IT. -->
+    <!-- Q29: RANDOMIZE. -->
+    <!-- Q29: IYC TO CONFIRM WHICH OUTLETS CARRIED EDITORIAL COVERAGE VS. PAID ADS; PAID PLACEMENTS ARE SHOWN AS CREATIVE IN BLOCK B INSTEAD -->
+    <!-- Q29: CONTROL OUTLET WITH NO IF YOU CARE COVERAGE – CONFIRM WITH PRAYTELL -->
+    <!-- Q29: ANCHOR, EXCLUSIVE -->
+    <!-- Q29: SPLIT SAMPLE. -->
+    <!-- Q29: RANDOMLY ASSIGN 50/50 AND STORE IN DATA. -->
+    <!-- Q29: GROUP 1 SEES BLOCK A (NYFW) FIRST, THEN BLOCK B (OTHER ACTIVATIONS). -->
+    <!-- Q29: GROUP 2 SEES BLOCK B FIRST, THEN BLOCK A. -->
+    <!-- Q29: BOTH BLOCKS ASK THE SAME QUESTIONS SO EACH ACTIVATION CAN BE COMPARED SIDE BY SIDE. -->
+    <!-- Q29: READ EACH BLOCK AMONG ALL RESPONDENTS AND AMONG THOSE WHO SAW IT FIRST -->
+    <checkbox label="Q29" optional="0" shuffle="rows" atleast="1">
+      <title>Since September, have you seen If You Care featured in any of the following?</title>
+      <comment>Select all that apply.</comment>
+      <!-- PROGRAMMER TODO: Place Q29 after Q28 and before any campaign images, regardless of HV_BlockOrder. -->
+      <!-- PROGRAMMER TODO: Bind block presentation to the stored HV_BlockOrder assignment, not to an independent shuffle: value 1 runs all of Block A then all of Block B; value 2 runs all of Block B then all of Block A. Keep each block's internal question sequence and keep all Block B activation iterations together. Q32 follows both blocks. -->
+      <!-- PROGRAMMER TODO: IYC to confirm which outlets carried editorial coverage versus paid ads; paid placements are shown as creative in Block B instead. -->
+      <!-- PROGRAMMER TODO: Confirm with Praytell the control outlet with no If You Care coverage; its identity and code are not supplied. -->
+      <!-- PROGRAMMER TODO: Review: The supplied XML does not implement or store the required random 50/50 assignment to Block A-first versus Block B-first or route respondents through the blocks in their assigned order. -->
+      <row label="r1">Delish (including “The Snack”)</row>
+      <row label="r2">Wirecutter (The New York Times)</row>
+      <row label="r3">The Strategist (New York Magazine)</row>
+      <row label="r4">People</row>
+      <row label="r5">InStyle</row>
+      <row label="r6">Entertainment Tonight (ET)</row>
+      <row label="r7">Yahoo</row>
+      <row label="r8">MSN</row>
+      <row label="r99" exclusive="1" randomize="0">${res.txt_none_of_these}</row>
+    </checkbox>
+    <suspend />
+    <!-- HID_BlockBActivations: Hidden multiple-coded loop source: include activations 1–3 for everyone and only the creator video assigned at HV_CreatorVideo. Construct after HV_CreatorVideo has been assigned. -->
+    <checkbox label="HID_BlockBActivations" optional="1" where="execute,survey,report" atleast="0">
+      <title>Eligible Block B activations</title>
+      <row label="r1">Paid social ad (Meta – Instagram/Facebook): “The dress is unexpected. The performance isn’t.”</row>
+      <row label="r2">Social ad: “70 square ft of non-stick. That’s how we roll.” (parchment)</row>
+      <row label="r3">Social ad: “Just as strong as your coffee” (coffee filters)</row>
+      <row label="r4">Creator video A (51 sec)</row>
+      <row label="r5">Creator video B (31 sec)</row>
+    </checkbox>
+    <exec>HID_BlockBActivations.r1.val = 1
+HID_BlockBActivations.r2.val = 1
+HID_BlockBActivations.r3.val = 1
+HID_BlockBActivations.r4.val = 1 if (HV_CreatorVideo.r1) else 0
+HID_BlockBActivations.r5.val = 1 if (HV_CreatorVideo.r2) else 0</exec>
+  </block>
+  <!-- Block order: least fill (quota FIRST_BLOCK_LF). Group 1 runs Block A then B; group 2 runs B then A. -->
+  <quota label="quota_FIRST_BLOCK_LF" sheet="FIRST_BLOCK_LF" />
+  <exec>if not HV_BlockOrder.any:
+    HV_BlockOrder.val = (HV_BlockOrder.r2 if '/FIRST_BLOCK_LF/FIRST_BLOCK_r2' in p.markers else HV_BlockOrder.r1).index</exec>
+  <goto target="Block_M7" cond="HV_BlockOrder.r2" />
+  <block label="Block_M6">
+    <!-- BLOCK A: NYFW PARCHMENT DRESS -->
+    <!-- Q30: SHOW THIS IMAGE ON ONE SCREEN AND KEEP IT ON SCREEN FOR Q30–Q30f. -->
+    <!-- Q30: USE ONLY THIS IMAGE (APPROVED FOR USE BY IYC); DO NOT CROP OR EDIT -->
+    <!-- Q30: NEW -->
+    <radio label="Q30" optional="0">
+      <title>Here is a photo of actress and TV host Busy Philipps wearing a dress made out of If You Care parchment paper during New York Fashion Week. Before today, had you seen or heard about this?<br />
+        <img src="[rel busy_philipps_nyfw.jpg]" alt="Busy Philipps in the If You Care parchment dress" style="max-width:100%;max-height:70vh;height:auto;" />
+      </title>
+      <!-- PROGRAMMER TODO: Show Q30–Q30f on one screen with the approved image kept visible throughout. -->
+      <row label="r1" value="1">${res.txt_yes_i_m_sure_i_had}</row>
+      <row label="r2" value="2">${res.txt_i_think_i_might_have}</row>
+      <row label="r3" value="3">${res.txt_no_i_don_t_think_i_had}</row>
+    </radio>
+    <suspend />
+    <!-- Q30a: ASK IF Q30=1-2 -->
+    <!-- Q30a: NEW -->
+    <!-- Q30a: RANDOMIZE 1-11 -->
+    <!-- Q30a: ANCHOR -->
+    <!-- Q30a: ANCHOR, EXCLUSIVE -->
+    <checkbox label="Q30a" optional="0" cond="(Q30.r1 or Q30.r2)" shuffle="rows" atleast="1">
+      <title>Where did you see or hear about it?<br />
+        <img src="[rel busy_philipps_nyfw.jpg]" alt="Busy Philipps in the If You Care parchment dress" style="max-width:100%;max-height:70vh;height:auto;" />
+      </title>
+      <comment>Select all that apply.</comment>
+      <row label="r1">Instagram</row>
+      <row label="r2">TikTok</row>
+      <row label="r3">Facebook</row>
+      <row label="r4">YouTube</row>
+      <row label="r5">Other social media (e.g., Pinterest, X, Threads)</row>
+      <row label="r6">A post from a celebrity or creator I follow</row>
+      <row label="r7">TV (e.g., entertainment news shows)</row>
+      <row label="r8">Entertainment or fashion news, online or in print (e.g., People, InStyle)</row>
+      <row label="r9">Other news sites or apps (e.g., Yahoo, MSN)</row>
+      <row label="r10">In a store, or on a retailer website or app</row>
+      <row label="r11">Friends or family</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+      <row label="r99" exclusive="1" randomize="0">Don’t remember</row>
+    </checkbox>
+    <suspend />
+    <!-- Q30b: NEW -->
+    <radio label="Q30b" optional="0">
+      <title>Before today, how familiar were you with Busy Philipps?<br />
+        <img src="[rel busy_philipps_nyfw.jpg]" alt="Busy Philipps in the If You Care parchment dress" style="max-width:100%;max-height:70vh;height:auto;" />
+      </title>
+      <comment>Select one.</comment>
+      <row label="r1" value="1">Very familiar</row>
+      <row label="r2" value="2">Somewhat familiar</row>
+      <row label="r3" value="3">I only know the name</row>
+      <row label="r4" value="4">I had never heard of her</row>
+    </radio>
+    <suspend />
+    <!-- Q30c: NEW -->
+    <radio label="Q30c" optional="0">
+      <title>How well do Busy Philipps and If You Care fit together?<br />
+        <img src="[rel busy_philipps_nyfw.jpg]" alt="Busy Philipps in the If You Care parchment dress" style="max-width:100%;max-height:70vh;height:auto;" />
+      </title>
+      <comment>Select one.</comment>
+      <row label="r1" value="1">${res.txt_not_at_all_well}</row>
+      <row label="r2" value="2">${res.txt_not_very_well}</row>
+      <row label="r3" value="3">${res.txt_neither_well_nor_poorly}</row>
+      <row label="r4" value="4">${res.txt_somewhat_well}</row>
+      <row label="r5" value="5">${res.txt_very_well}</row>
+    </radio>
+    <suspend />
+    <!-- Q30d: ASK ALL IN BLOCK A -->
+    <!-- Q30d: OPEN END -->
+    <!-- Q30d: NEW -->
+    <textarea label="Q30d" optional="0">
+      <title>What, if anything, does this make you think about If You Care?<br />
+        <img src="[rel busy_philipps_nyfw.jpg]" alt="Busy Philipps in the If You Care parchment dress" style="max-width:100%;max-height:70vh;height:auto;" />
+      </title>
+    </textarea>
+    <suspend />
+    <!-- Q30e: NEW -->
+    <!-- Q30e: RANDOMIZE 1-5 -->
+    <!-- Q30e: ANCHOR -->
+    <radio label="Q30e" optional="0" shuffle="rows">
+      <title>And which ONE of these best describes the main thing it says about If You Care?<br />
+        <img src="[rel busy_philipps_nyfw.jpg]" alt="Busy Philipps in the If You Care parchment dress" style="max-width:100%;max-height:70vh;height:auto;" />
+      </title>
+      <comment>Select one.</comment>
+      <row label="r1" value="1">Its products work well and perform reliably</row>
+      <row label="r2" value="2">Its products are safer for my food and my family</row>
+      <row label="r3" value="3">It is better for the planet</row>
+      <row label="r4" value="4">It is a fun, fresh, modern brand</row>
+      <row label="r5" value="5">It is stylish or fashionable</row>
+      <row label="r99" value="99" randomize="0">I’m not sure what it’s saying</row>
+    </radio>
+    <suspend />
+    <!-- Q30f: [NEW] -->
+    <radio label="Q30f" optional="0">
+      <title>How well does this show that If You Care products work well?<br />
+        <img src="[rel busy_philipps_nyfw.jpg]" alt="Busy Philipps in the If You Care parchment dress" style="max-width:100%;max-height:70vh;height:auto;" />
+      </title>
+      <row label="r1" value="1">${res.txt_not_at_all_well}</row>
+      <row label="r2" value="2">${res.txt_not_very_well}</row>
+      <row label="r3" value="3">${res.txt_neither_well_nor_poorly}</row>
+      <row label="r4" value="4">${res.txt_somewhat_well}</row>
+      <row label="r5" value="5">${res.txt_very_well}</row>
+    </radio>
+    <suspend />
+  </block>
+  <goto target="Block_M7b" cond="HV_BlockOrder.r2" />
+  <block label="Block_M7">
+    <!-- BLOCK B: OTHER ACTIVATIONS -->
+    <loop label="L_Q31" vars="item,media,intro" randomizeChildren="1">
+      <block label="BLK_L_Q31">
+        <!-- Q31: SHOW EACH ACTIVATION ON ITS OWN SCREEN, BRANDED AS IT RAN. -->
+        <!-- Q31: RANDOMIZE ORDER. -->
+        <!-- Q31: ASK Q31–Q31c FOR EACH ACTIVATION. -->
+        <!-- Q31: NYFW IS NOT REPEATED HERE -->
+        <!-- Q31: | | Activation | Creative | | 1 | Paid social ad (Meta – Instagram/Facebook): “The dress is unexpected. The performance isn’t.” | Received 12/4. Show 1x1 version (also have 9x16 and 4x5) | | 2 | Social ad: “70 square ft of non-stick. That’s how we roll.” (parchment) | Received 12/4 – need high-res file | | 3 | Social ad: “Just as strong as your coffee” (coffee filters) | Received 12/4 – need high-res file | | 4a | Creator video A (51 sec) | [VIDEO A – SHOW TO HALF OF RESPONDENTS] | | 4b | Creator video B (31 sec) | [VIDEO B – SHOW TO OTHER HALF] | -->
+        <!-- Q31: CREATOR VIDEO SPLIT. -->
+        <!-- Q31: RANDOMLY ASSIGN 50/50 TO SEE EITHER CREATOR VIDEO A OR CREATOR VIDEO B (NOT BOTH) AND STORE AS A HIDDEN VARIABLE. -->
+        <!-- Q31: EACH RESPONDENT SEES 4 ACTIVATIONS IN BLOCK B: ACTIVATIONS 1–3 + THEIR ASSIGNED VIDEO, IN RANDOM ORDER. -->
+        <!-- Q31: PLAY THE FULL VIDEO WITH SOUND ON BY DEFAULT AND AN OPTION TO REPLAY; HIDE THE NEXT BUTTON UNTIL THE VIDEO HAS FINISHED. -->
+        <!-- Q31: ASK Q31–Q31c FOR THE ASSIGNED VIDEO -->
+        <!-- Q31: [NEW] -->
+        <radio label="Q31_[loopvar: label]" optional="0">
+          <title>[loopvar: intro]Before today, had you seen or heard about this?<br />
+            <img src="[rel [loopvar: media]]" alt="Campaign creative" style="max-width:100%;max-height:70vh;height:auto;" />
+          </title>
+          <!-- PROGRAMMER TODO: Show only the current activation's creative on its own screen, branded as it ran: item 1 uses the paid social ad's 1x1 version; item 2 uses “70 square ft of non-stick. That’s how we roll.”; item 3 uses “Just as strong as your coffee”; item 4a uses Creator video A; item 4b uses Creator video B. High-resolution files are needed for activations 2 and 3. -->
+          <!-- PROGRAMMER TODO: For video iterations, implement a media player with sound on by default and a replay control. Hide and disable Next until the assigned video has played in full. Release Next on verified playback completion, not a fixed page timer; seeking over unwatched content must not satisfy completion. This playback and navigation gating requires custom programming. -->
+          <!-- PROGRAMMER TODO: Q31 has the base "| | Activation | Creative | | 1 | Paid social ad (Meta – Instagram/Facebook): “The dress is unexpected. The performance" but no show-if. -->
+          <!-- PROGRAMMER TODO: Review: Every loop iteration presents all five activations rather than presenting only the current activation, exposing respondents to both creator-video alternatives instead of only their assigned video. -->
+          <!-- PROGRAMMER TODO: Review: The creator-video iterations have no video playback, default sound, replay option, or Next-button lock until completion, although all of these are required. -->
+          <!-- PROGRAMMER TODO: Review: The supplied XML references HV_CreatorVideo but does not implement the required random 50/50 creator-video assignment and storage. -->
+          <row label="r1" value="1">${res.txt_yes_i_m_sure_i_had}</row>
+          <row label="r2" value="2">${res.txt_i_think_i_might_have}</row>
+          <row label="r3" value="3">${res.txt_no_i_don_t_think_i_had}</row>
+        </radio>
+        <suspend />
+        <!-- Q31a: [ASK IF Q31=1-2] -->
+        <!-- Q31a: [NEW] -->
+        <!-- Q31a: SAME LIST AS Q30a -->
+        <checkbox label="Q31a_[loopvar: label]" optional="0" cond="(Q31_[loopvar: label].r1 or Q31_[loopvar: label].r2)" shuffle="rows" atleast="1">
+          <title>Where did you see or hear about it?<br />
+            <img src="[rel [loopvar: media]]" alt="Campaign creative" style="max-width:100%;max-height:70vh;height:auto;" />
+          </title>
+          <comment>Select all that apply.</comment>
+          <row label="r1">Instagram</row>
+          <row label="r2">TikTok</row>
+          <row label="r3">Facebook</row>
+          <row label="r4">YouTube</row>
+          <row label="r5">Other social media (e.g., Pinterest, X, Threads)</row>
+          <row label="r6">A post from a celebrity or creator I follow</row>
+          <row label="r7">TV (e.g., entertainment news shows)</row>
+          <row label="r8">Entertainment or fashion news, online or in print (e.g., People, InStyle)</row>
+          <row label="r9">Other news sites or apps (e.g., Yahoo, MSN)</row>
+          <row label="r10">In a store, or on a retailer website or app</row>
+          <row label="r11">Friends or family</row>
+          <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+          <row label="r99" exclusive="1" randomize="0">Don’t remember</row>
+        </checkbox>
+        <suspend />
+        <!-- Q31b: [NEW] -->
+        <!-- Q31b: SAME LIST AS Q30e. -->
+        <!-- Q31b: RANDOMIZE 1-5 -->
+        <radio label="Q31b_[loopvar: label]" optional="0" shuffle="rows">
+          <title>Which ONE of these best describes the main thing it says about If You Care?<br />
+            <img src="[rel [loopvar: media]]" alt="Campaign creative" style="max-width:100%;max-height:70vh;height:auto;" />
+          </title>
+          <comment>Select one.</comment>
+          <row label="r1" value="1">Its products work well and perform reliably</row>
+          <row label="r2" value="2">Its products are safer for my food and my family</row>
+          <row label="r3" value="3">It is better for the planet</row>
+          <row label="r4" value="4">It is a fun, fresh, modern brand</row>
+          <row label="r5" value="5">It is stylish or fashionable</row>
+          <row label="r99" value="99" randomize="0">I’m not sure what it’s saying</row>
+        </radio>
+        <suspend />
+        <!-- Q31c: [NEW] -->
+        <!-- Q31c: SAME SCALE AS Q30f -->
+        <!-- Q31c: END OF SPLIT-SAMPLE BLOCKS -->
+        <radio label="Q31c_[loopvar: label]" optional="0">
+          <title>How well does this show that If You Care products work well?<br />
+            <img src="[rel [loopvar: media]]" alt="Campaign creative" style="max-width:100%;max-height:70vh;height:auto;" />
+          </title>
+          <row label="r1" value="1">${res.txt_not_at_all_well}</row>
+          <row label="r2" value="2">${res.txt_not_very_well}</row>
+          <row label="r3" value="3">${res.txt_neither_well_nor_poorly}</row>
+          <row label="r4" value="4">${res.txt_somewhat_well}</row>
+          <row label="r5" value="5">${res.txt_very_well}</row>
+        </radio>
+        <suspend />
+      </block>
+      <looprow label="1" cond="HID_BlockBActivations.r1">
+        <loopvar name="item">Paid social ad (Meta – Instagram/Facebook): “The dress is unexpected. The performance isn’t.”</loopvar>
+        <loopvar name="media">ad1_placeholder.png</loopvar>
+        <loopvar name="intro"></loopvar>
+      </looprow>
+      <looprow label="2" cond="HID_BlockBActivations.r2">
+        <loopvar name="item">Social ad: “70 square ft of non-stick. That’s how we roll.” (parchment)</loopvar>
+        <loopvar name="media">ad2_placeholder.png</loopvar>
+        <loopvar name="intro"></loopvar>
+      </looprow>
+      <looprow label="3" cond="HID_BlockBActivations.r3">
+        <loopvar name="item">Social ad: “Just as strong as your coffee” (coffee filters)</loopvar>
+        <loopvar name="media">ad3_placeholder.png</loopvar>
+        <loopvar name="intro"></loopvar>
+      </looprow>
+      <looprow label="Q_4a" cond="HID_BlockBActivations.r4">
+        <loopvar name="item">Creator video A (51 sec)</loopvar>
+        <loopvar name="media">creator_video_a_still.jpg</loopvar>
+        <loopvar name="intro">Press play to watch the video. </loopvar>
+      </looprow>
+      <looprow label="Q_4b" cond="HID_BlockBActivations.r5">
+        <loopvar name="item">Creator video B (31 sec)</loopvar>
+        <loopvar name="media">creator_video_b_still.jpg</loopvar>
+        <loopvar name="intro">Press play to watch the video. </loopvar>
+      </looprow>
+      <!-- Q31: Decipher stores each looped question once per item (for example Q31_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+  </block>
+  <goto target="Block_M6" cond="HV_BlockOrder.r2" />
+  <block label="Block_M7b">
+    <!-- Q32: [ASK ALL AFTER BOTH BLOCKS] -->
+    <!-- Q32: [NEW] -->
+    <radio label="Q32" optional="0">
+      <title>Having seen these, how do you feel about If You Care now?</title>
+      <comment>Select one.</comment>
+      <!-- PROGRAMMER TODO: ASK ALL AFTER BOTH BLOCKS. -->
+      <row label="r1" value="1">Much more favorable</row>
+      <row label="r2" value="2">Somewhat more favorable</row>
+      <row label="r3" value="3">No change</row>
+      <row label="r4" value="4">Somewhat less favorable</row>
+      <row label="r5" value="5">Much less favorable</row>
+    </radio>
+    <suspend />
+  </block>
+  <block label="Block_M8">
+    <!-- If You Care Buyer Questions -->
+    <!-- Q33: ASKED AFTER THE CAMPAIGN SECTION SO EARLIER QUESTIONS DON’T SIGNAL AN IF YOU CARE STUDY -->
+    <!-- Q33: [ASK IF IF YOU CARE BUYER (Q8a=1)] -->
+    <!-- Q33: [TRACKED] -->
+    <!-- Q33: RANDOMIZE, KEEP CATEGORIES TOGETHER. -->
+    <!-- Q33: INCLUDE PRODUCT IMAGES FROM THE WEBSITE -->
+    <checkbox label="Q33" optional="0" cond="Q8a.r1" shuffle="rows" atleast="1">
+      <title>Which If You Care products have you purchased before?<br />
+        <img src="[rel Website_product_image_Parchment_Baking_P.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Parchment_Baking_S.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Baking_Cups.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Paper_Loaf_Pans.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Parchment_Baking_R.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Paper_Cake_Pie_Pan.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Kitchen_Twine.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Non_Stick_Parchmen.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Cheesecloth.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Paper_Snack_and_Sa.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Unbleached_Wax_Pap.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Aluminum_Foil.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Heavy_Duty_Aluminu.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Coffee_Filters.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Basket_Coffee_Filt.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Multi_Use_Coffee_F.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Tea_Filters.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Sponge_Cloths.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Reusable_Paper_Tow.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Household_Gloves.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Automatic_Dishwash.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Large_Trash_Bags.png]" width="auto" />
+        <br />
+        <img src="[rel Website_product_image_Tall_Kitchen_Bags.png]" width="auto" />
+      </title>
+      <comment>Select all that apply.</comment>
+      <!-- PROGRAMMER TODO: Ask after the campaign section. -->
+      <!-- PROGRAMMER TODO: Preserve the complete supplied answer list, codes 1–23 and 98 Other (Specify), including its write-in field. In particular, do not omit 16 Multi-Use Coffee Filters, 17 Tea Filters, 18 Sponge Cloths, 19 Reusable Paper Towels, 20 Household Gloves, 21 Automatic Dishwasher Tablets, 22 Large Trash Bags, or 23 Tall Kitchen Bags. -->
+      <exec>group_rows(Q33, ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'])
+group_rows(Q33, ['r8', 'r9'])
+group_rows(Q33, ['r10', 'r11', 'r12', 'r13'])
+group_rows(Q33, ['r14', 'r15', 'r16', 'r17'])
+group_rows(Q33, ['r18', 'r19', 'r20', 'r21'])
+group_rows(Q33, ['r22', 'r23'])</exec>
+      <row label="r1">Parchment Baking Paper</row>
+      <row label="r2">Parchment Baking Sheets</row>
+      <row label="r3">Baking Cups</row>
+      <row label="r4">Paper Loaf Pans</row>
+      <row label="r5">Parchment Baking Rounds</row>
+      <row label="r6">Paper Cake &amp; Pie Pans</row>
+      <row label="r7">Kitchen Twine</row>
+      <row label="r8">Non-Stick Parchment Roasting Bags</row>
+      <row label="r9">${res.txt_cheesecloth}</row>
+      <row label="r10">Paper Snack and Sandwich Bags</row>
+      <row label="r11">Unbleached Wax Paper</row>
+      <row label="r12">Aluminum Foil</row>
+      <row label="r13">Heavy Duty Aluminum Foil</row>
+      <row label="r14">${res.txt_coffee_filters}</row>
+      <row label="r15">Basket Coffee Filters</row>
+      <row label="r16">Multi-Use Coffee Filters</row>
+      <row label="r17">Tea Filters</row>
+      <row label="r18">Sponge Cloths</row>
+      <row label="r19">Reusable Paper Towels</row>
+      <row label="r20">Household Gloves</row>
+      <row label="r21">Automatic Dishwasher Tablets</row>
+      <row label="r22">Large Trash Bags</row>
+      <row label="r23">Tall Kitchen Bags</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+    </checkbox>
+    <suspend />
+    <loop label="L_Q34" vars="item">
+      <block label="BLK_L_Q34">
+        <exec>HID_Q34_CURRENT.val = int("[loopvar: label]") - 1</exec>
+        <!-- Q34: SHOW THE NEXT THREE QUESTIONS ON THE SAME SCREEN. -->
+        <!-- Q34: ASK OF ALL RESPONDENTS -->
+        <!-- Q34: [ASK FOR EACH CATEGORY WHERE RESPONDENT BUYS IF YOU CARE (Q8, IF YOU CARE ROW), AND FOR PARCHMENT (Q9=1) AND SANDWICH/SNACK BAGS (Q10=1)] -->
+        <!-- Q34: [NEW] -->
+        <!-- Q34: SHOW CATEGORY BRAND LIST FROM THE CATEGORY BRAND TABLE AT Q11 (OR Q9/Q10 FOR PRODUCTS), EXCLUDING IF YOU CARE. -->
+        <!-- Q34: ADD ‘I ONLY BUY IF YOU CARE’ (CODE 96, ANCHOR) -->
+        <radio label="Q34_[loopvar: label]" optional="0" shuffle="rows">
+          <title>When you don’t buy If You Care for [loopvar: item], which brand would you most likely buy instead?</title>
+          <!-- PROGRAMMER TODO: Show Q34, Q34a, and Q34b together on the same screen for each eligible category/product. Update dependent wording and Q34b visibility as answers change on that screen. -->
+          <!-- PROGRAMMER TODO: Build the competitor answer list conditionally by HID_Q34_CURRENT: values 1–3 use the corresponding category brand table referenced at Q11; value 4 uses the Q9 answer list; value 5 uses the Q10 answer list. Exclude If You Care from every list, retain the source codes, wording, and specify options, and append anchored code 96, I ONLY BUY IF YOU CARE. Do not restrict competitor lists to previously selected brands. A conditional answer-list source cannot be represented by one list_from. -->
+          <!-- PROGRAMMER TODO: The category brand table referenced at Q11 is not supplied. Obtain its category-specific competitor lists, codes, and wording before programming iterations 1–3; Q11's category-assignment labels are not competitor answer lists. -->
+          <!-- PROGRAMMER TODO: Review: The only answer offered is I ONLY BUY IF YOU CARE, whereas each iteration must also include its category or product brand list with If You Care excluded. -->
+          <row label="r2" value="2" cond="'[loopvar: label]' in '134'">${res.txt_beyond_gourmet}</row>
+          <row label="r12" value="12" cond="'[loopvar: label]' in '14'">${res.txt_paperchef}</row>
+          <row label="r14" value="14" cond="'[loopvar: label]' in '124'">${res.txt_reynolds}</row>
+          <row label="r7" value="7" cond="'[loopvar: label]' in '1245'">${res.txt_field_day}</row>
+          <row label="r20" value="20" cond="'[loopvar: label]' in '1245'">${res.txt_full_circle}</row>
+          <row label="r19" value="19" cond="'[loopvar: label]' in '25'">${res.txt_compostic}</row>
+          <row label="r8" value="8" cond="'[loopvar: label]' in '25'">${res.txt_glad}</row>
+          <row label="r9" value="9" cond="'[loopvar: label]' in '25'">${res.txt_lunchskins}</row>
+          <row label="r17" value="17" cond="'[loopvar: label]' in '25'">${res.txt_simply_done}</row>
+          <row label="r18" value="18" cond="'[loopvar: label]' in '25'">${res.txt_ziploc}</row>
+          <row label="r21" value="21" cond="'[loopvar: label]' in '25'">${res.txt_matter}</row>
+          <row label="r5" value="5" cond="'[loopvar: label]' in '3'">${res.txt_chemex}</row>
+          <row label="r10" value="10" cond="'[loopvar: label]' in '3'">${res.txt_melitta}</row>
+          <row label="r22" value="22">${res.txt_other_private_label_stor}</row>
+          <row label="r98" value="98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+          <row label="r96" value="96" randomize="0">I ONLY BUY IF YOU CARE</row>
+        </radio>
+        <suspend />
+        <!-- Q34a: [NEW] -->
+        <!-- Q34a: IF Q34=96, INSERT “other brands you have used” -->
+        <radio label="Q34a_[loopvar: label]" optional="0">
+          <title>Compared to ${"other brands you have used" if Q34_[loopvar: label].r96 else ", ".join(r.text for r in Q34_[loopvar: label].rows if r)}, how does If You Care perform for [loopvar: item]?</title>
+          <!-- PROGRAMMER TODO: Review: When Q34=96, the XML pipes the selected option text instead of inserting “other brands you have used” as instructed. -->
+          <row label="r1" value="1">Much worse</row>
+          <row label="r2" value="2">Somewhat worse</row>
+          <row label="r3" value="3">About the same</row>
+          <row label="r4" value="4">Somewhat better</row>
+          <row label="r5" value="5">Much better</row>
+        </radio>
+        <suspend />
+        <!-- Q34b: [ASK IF Q34a=1-2 OR 4-5] -->
+        <!-- Q34b: [NEW] -->
+        <!-- Q34b: INSERT ‘BETTER’ IF Q34a=4-5, ‘WORSE’ IF Q34a=1-2. -->
+        <!-- Q34b: ASK FOR EACH CATEGORY/PRODUCT IN Q34. -->
+        <!-- Q34b: SHOW ‘ALL’ ITEMS PLUS ITEMS FOR THAT CATEGORY/PRODUCT. -->
+        <!-- Q34b: RANDOMIZE -->
+        <!-- Q34b: | | Statement | Show For [DO NOT SHOW] | | 1 | Easy to use | All | | 2 | Works the same way every time | All | | 3 | Feels safer to use with my food | All | | 4 | No off taste or smell | All | | 5 | Worth the price | All | | 6 | Better for the environment | All | | 7 | Food doesn’t stick / releases easily | Cooking & Baking Prep, Parchment | | 8 | Holds up to high oven heat | Cooking & Baking Prep, Parchment | | 9 | Doesn’t tear, curl, or burn | Cooking & Baking Prep, Parchment | | 10 | Sturdy / doesn’t rip or leak | Food Prep & Storage, Sandwich/Snack Bags | | 11 | Keeps food fresh | Food Prep & Storage, Sandwich/Snack Bags | | 12 | Easy to close or seal | Food Prep & Storage, Sandwich/Snack Bags | | 13 | Right size for what I need | Food Prep & Storage, Sandwich/Snack Bags | | 14 | Doesn’t tear or collapse while brewing | Coffee Filters | | 15 | Coffee tastes better / no paper taste | Coffee Filters | | 16 | Keeps grounds out of my coffee | Coffee Filters | | 17 | Fits my coffee maker well | Coffee Filters | | 98 | Other (Specify) [ANCHOR] | All | -->
+        <checkbox label="Q34b_[loopvar: label]" optional="0" cond="(Q34a_[loopvar: label].r1 or Q34a_[loopvar: label].r2 or Q34a_[loopvar: label].r4 or Q34a_[loopvar: label].r5)" shuffle="rows" atleast="1">
+          <title>In what ways does If You Care perform ${"better" if (Q34a_[loopvar: label].r4 or Q34a_[loopvar: label].r5) else "worse"} than ${"other brands you have used" if Q34_[loopvar: label].r96 else ", ".join(r.text for r in Q34_[loopvar: label].rows if r)} for [loopvar: item]?</title>
+          <comment>Select all that apply.</comment>
+          <!-- PROGRAMMER TODO: Review: The XML leaves “[INSERT: better / worse]” unresolved instead of inserting “better” when Q34a=4–5 and “worse” when Q34a=1–2. -->
+          <row label="r1">Easy to use</row>
+          <row label="r2">Works the same way every time</row>
+          <row label="r3">Feels safer to use with my food</row>
+          <row label="r4">No off taste or smell</row>
+          <row label="r5">Worth the price</row>
+          <row label="r6">Better for the environment</row>
+          <row label="r7" cond="(HID_Q34_CURRENT.r1 or HID_Q34_CURRENT.r4)">Food doesn’t stick / releases easily</row>
+          <row label="r8" cond="(HID_Q34_CURRENT.r1 or HID_Q34_CURRENT.r4)">Holds up to high oven heat</row>
+          <row label="r9" cond="(HID_Q34_CURRENT.r1 or HID_Q34_CURRENT.r4)">Doesn’t tear, curl, or burn</row>
+          <row label="r10" cond="(HID_Q34_CURRENT.r2 or HID_Q34_CURRENT.r5)">Sturdy / doesn’t rip or leak</row>
+          <row label="r11" cond="(HID_Q34_CURRENT.r2 or HID_Q34_CURRENT.r5)">Keeps food fresh</row>
+          <row label="r12" cond="(HID_Q34_CURRENT.r2 or HID_Q34_CURRENT.r5)">Easy to close or seal</row>
+          <row label="r13" cond="(HID_Q34_CURRENT.r2 or HID_Q34_CURRENT.r5)">Right size for what I need</row>
+          <row label="r14" cond="HID_Q34_CURRENT.r3">Doesn’t tear or collapse while brewing</row>
+          <row label="r15" cond="HID_Q34_CURRENT.r3">Coffee tastes better / no paper taste</row>
+          <row label="r16" cond="HID_Q34_CURRENT.r3">Keeps grounds out of my coffee</row>
+          <row label="r17" cond="HID_Q34_CURRENT.r3">Fits my coffee maker well</row>
+          <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+        </checkbox>
+        <suspend />
+      </block>
+      <looprow label="1" cond="HID_Q34Items.r1">
+        <loopvar name="item">Cooking &amp; Baking Prep</loopvar>
+      </looprow>
+      <looprow label="2" cond="HID_Q34Items.r2">
+        <loopvar name="item">Food Prep &amp; Storage</loopvar>
+      </looprow>
+      <looprow label="3" cond="HID_Q34Items.r3">
+        <loopvar name="item">Coffee Filters</loopvar>
+      </looprow>
+      <looprow label="4" cond="HID_Q34Items.r4">
+        <loopvar name="item">Parchment</loopvar>
+      </looprow>
+      <looprow label="5" cond="HID_Q34Items.r5">
+        <loopvar name="item">Sandwich/Snack Bags</loopvar>
+      </looprow>
+      <!-- Q34: Decipher stores each looped question once per item (for example Q34_1); conditions after the loop that use these answers need the per-item names -->
+    </loop>
+    <suspend />
+  </block>
+  <block label="Block_M9">
+    <!-- Current Packaging -->
+    <!-- Q35: [NEW] -->
+    <!-- Q35: ASK ALL. -->
+    <!-- Q35: SHOW CURRENT BRANDED PACK FAMILY (PARCHMENT, SANDWICH/SNACK BAGS, COFFEE FILTERS). -->
+    <!-- Q35: RANDOMIZE -->
+    <!-- Q35: [INSERT CURRENT PACK FAMILY IMAGE] -->
+    <radio label="Q35" optional="0" shuffle="rows">
+      <title>Here is the current packaging for If You Care products. How would you rate this packaging on each of the following descriptions?<br />
+        <img src="[rel Current_If_You_Care_branded_pack_family_.png]" width="auto" />
+      </title>
+      <col label="c1">Does not describe at all</col>
+      <col label="c2">Does not describe very well</col>
+      <col label="c3">${res.txt_neutral}</col>
+      <col label="c4">Describes somewhat well</col>
+      <col label="c5">Describes completely</col>
+      <row label="r1">Stands out on the shelf</row>
+      <row label="r2">Looks like a brand I would trust</row>
+      <row label="r3">Brand name is clear and easy to see</row>
+      <row label="r4">Looks like the product would perform well</row>
+      <row label="r5">Looks like the packaging is made from recycled materials</row>
+      <row label="r6">Looks premium</row>
+    </radio>
+    <suspend />
+    <!-- Q35a: [NEW] -->
+    <!-- Q35a: RANDOMIZE -->
+    <checkbox label="Q35a" optional="0" shuffle="rows" atleast="1" atmost="2">
+      <title>Thinking about both the logo and the overall packaging together, which of the following best describes the kind of brand it feels like?</title>
+      <comment>Select up to two.</comment>
+      <row label="r1">A premium or specialty brand (something I’d find at Whole Foods or a higher end grocery store)</row>
+      <row label="r2">A mainstream national brand (something I’d find at most grocery stores, Walmart, or Target)</row>
+      <row label="r3">A store brand or generic product</row>
+      <row label="r4">A craft or local brand (something I’d find at a farmer’s market or small specialty maker)</row>
+      <row label="r5">A children’s or kids’ brand</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+    </checkbox>
+    <suspend />
+    <!-- Q36: TRACKED -->
+    <!-- Q36: RANDOMIZE CATEGORIES AND CHOICES WITHIN -->
+    <checkbox label="Q36" optional="0" shuffle="rows" atleast="1">
+      <title>In the past 30 days, I have purchased or considered purchasing a brand of kitchen or household products (e.g., cleaning products, trash bags, coffee filters, cooking/baking items, and food prep and storage) that I read, saw, or heard about through…?</title>
+      <comment>Select all that apply</comment>
+      <!-- PROGRAMMER TODO: Display the category headings with their groups: In-store / Shopping (1–4); Online Shopping & Search (5–11); Media & Content (12–16); Advertising & Influencers (17–23); Personal Sources (24–25). -->
+      <!-- PROGRAMMER TODO: Review: The XML anchors Other (code 98) with randomize="0", although the instructions require randomizing choices and designate only None of these (code 99) as anchored. -->
+      <exec>group_rows(Q36, ['r1', 'r2', 'r3', 'r4'])
+group_rows(Q36, ['r5', 'r6', 'r7', 'r8', 'r9', 'r10', 'r11'])
+group_rows(Q36, ['r12', 'r13', 'r14', 'r15', 'r16'])
+group_rows(Q36, ['r17', 'r18', 'r19', 'r20', 'r21', 'r22', 'r23'])
+group_rows(Q36, ['r24', 'r25'])</exec>
+      <row label="r1">In-store promotions or displays</row>
+      <row label="r2">Coupons / special offers</row>
+      <row label="r3">Shelf tags or eco-label signage</row>
+      <row label="r4">Direct mail / flyers</row>
+      <row label="r5">Amazon search results</row>
+      <row label="r6">Retailer websites (e.g., Target, Whole Foods, Walmart)</row>
+      <row label="r7">Sponsored / promoted products on retailer websites</row>
+      <row label="r8">Online reviews (Amazon, retailer sites, etc.)</row>
+      <row label="r9">Google search</row>
+      <row label="r10">Manufacturer website</row>
+      <row label="r11">AI-generated brand or product recommendations (e.g., ChatGPT, Gemini, other AI tools)</row>
+      <row label="r12">Recipe websites or cookbooks</row>
+      <row label="r13">Health, sustainability, or lifestyle websites/blogs/apps</row>
+      <row label="r14">Online communities/forums (Reddit, sustainability forums, etc.)</row>
+      <row label="r15">Magazines or newspaper articles (digital or physical)</row>
+      <row label="r16">Virtual events/webinars (related to health, sustainability, or wellness)</row>
+      <row label="r17">Social media advertising (Facebook, Instagram, TikTok, Pinterest, Spotify, etc.)</row>
+      <row label="r18">Social media influencers (paid or unpaid)</row>
+      <row label="r19">YouTube video (reviews, unboxing, sustainability content, etc.)</row>
+      <row label="r20">Podcast or podcast commercials</row>
+      <row label="r21">Television advertisements (broadcast, cable, Hulu, Netflix, etc.)</row>
+      <row label="r22">Radio advertisements</row>
+      <row label="r23">Outdoor advertising (billboards, transit stops, etc.)</row>
+      <row label="r24">Word of mouth (friends/family)</row>
+      <row label="r25">Recommendations from a doctor, nutritionist, or other professional</row>
+      <row label="r98" open="1" openSize="25" randomize="0">${res.txt_other_specify}</row>
+      <row label="r99" exclusive="1" randomize="0">${res.txt_none_of_these}</row>
+    </checkbox>
+    <suspend />
+    <!-- Q37: RANDOMIZE STATEMENTS – INPUTS TO DEFINE BASE+SWING VS. OPPOSITION -->
+    <radio label="Q37" optional="0" shuffle="rows">
+      <title>Below are some statements about kitchen and household products and your general outlook. For each one, please indicate how much you agree or disagree.</title>
+      <!-- PROGRAMMER TODO: Preserve explicit scale column values 0–10 from the supplied options; do not use implicit values 1–11. -->
+      <!-- PROGRAMMER TODO: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then. -->
+      <col label="c0">Strongly disagree</col>
+      <col label="c1">${res.txt_1}</col>
+      <col label="c2">${res.txt_2}</col>
+      <col label="c3">${res.txt_3}</col>
+      <col label="c4">${res.txt_4}</col>
+      <col label="c5">${res.txt_neutral}</col>
+      <col label="c6">${res.txt_6}</col>
+      <col label="c7">${res.txt_7}</col>
+      <col label="c8">${res.txt_8}</col>
+      <col label="c9">${res.txt_9}</col>
+      <col label="c10">Strongly agree</col>
+      <row label="r1">I try to make choices that are better for the planet</row>
+      <row label="r2">National brands offering eco options make me more open to trying them</row>
+      <row label="r3">I stick with brands I grew up with or already know well</row>
+      <row label="r4">I like having routines and sticking to them</row>
+      <row label="r5">I prefer products that are free from harmful chemicals or plastics</row>
+      <row label="r6">I believe mental health is just as important as physical health</row>
+      <row label="r7">I look for the best deal, even if it means switching brands</row>
+      <row label="r8">I am more likely to buy eco-friendly products when I see them in mainstream stores</row>
+      <row label="r9">I’m confident in who I am</row>
+      <row label="r10">I feel strongly about supporting ethical brands</row>
+    </radio>
+    <suspend />
+    <!-- Q37a: NEW -->
+    <!-- Q37a: ASK ALL. -->
+    <!-- Q37a: SHOW EACH PAIR AS A 0–10 SLIDER WITH STATEMENT A AT ONE END, STATEMENT B AT THE OTHER, AND 5 = NEUTRAL IN THE MIDDLE. -->
+    <!-- Q37a: RANDOMIZE ORDER OF PAIRS AND WHICH STATEMENT APPEARS ON THE LEFT VS. RIGHT. -->
+    <!-- Q37a: STORE EACH PAIR SO THAT 10 = FULLY AGREE WITH STATEMENT A AND 0 = FULLY AGREE WITH STATEMENT B, REGARDLESS OF WHICH SIDE WAS SHOWN. -->
+    <!-- Q37a: INPUTS TO TYPING TOOL (hTYPE); WORDING MATCHES 2025 Q24 AND Q59–Q60 -->
+    <select label="Q37a" optional="0" uses="sliderpoints.3" shuffle="rows">
+      <title>Now, you’ll see pairs of opposite statements about household and cooking products like parchment paper, sandwich bags, and coffee filters. For each pair, please indicate where you would place yourself – which statement you agree with more, and how strongly.</title>
+      <comment>Move the slider toward the statement you agree with more. The middle (NEUTRAL) means you agree with both equally.</comment>
+      <choice label="ch0" value="0">0</choice>
+      <choice label="ch1" value="1">1</choice>
+      <choice label="ch2" value="2">2</choice>
+      <choice label="ch3" value="3">3</choice>
+      <choice label="ch4" value="4">4</choice>
+      <choice label="ch5" value="5">NEUTRAL</choice>
+      <choice label="ch6" value="6">6</choice>
+      <choice label="ch7" value="7">7</choice>
+      <choice label="ch8" value="8">8</choice>
+      <choice label="ch9" value="9">9</choice>
+      <choice label="ch10" value="10">10</choice>
+      <row label="r1"><table class="q37pair" data-row="r1" style="width:100%;border-collapse:collapse"><tr><td class="q37L" style="text-align:left;width:50%;vertical-align:bottom;padding-right:16px">Eco-friendly products are just for a niche audience</td><td class="q37R" style="text-align:right;width:50%;vertical-align:bottom;padding-left:16px">Eco-friendly products are for everyone</td></tr></table></row>
+      <row label="r2"><table class="q37pair" data-row="r2" style="width:100%;border-collapse:collapse"><tr><td class="q37L" style="text-align:left;width:50%;vertical-align:bottom;padding-right:16px">Quality and their ability to get the job done are what matters to me; I’m less concerned about how eco-friendly these products are or what they’re made from</td><td class="q37R" style="text-align:right;width:50%;vertical-align:bottom;padding-left:16px">All of these products basically work the same, so what really matters to me is that they’re safe, non-toxic, and eco-friendly for my family and the environment</td></tr></table></row>
+      <row label="r3"><table class="q37pair" data-row="r3" style="width:100%;border-collapse:collapse"><tr><td class="q37L" style="text-align:left;width:50%;vertical-align:bottom;padding-right:16px">I’m not willing to pay a price premium for products that are eco-friendly or made from non-toxic components</td><td class="q37R" style="text-align:right;width:50%;vertical-align:bottom;padding-left:16px">Eco-friendly and non-toxic materials matter more to me than price alone</td></tr></table></row>
+      <style name="question.after"><![CDATA[
+<script>
+(function () {
+  // Q37a_ORIENTATION_rN: r1 = Statement A on the left, r2 = Statement B on the left.
+  var flip = {r1: ${1 if Q37a_ORIENTATION_r1.r2 else 0}, r2: ${1 if Q37a_ORIENTATION_r2.r2 else 0}, r3: ${1 if Q37a_ORIENTATION_r3.r2 else 0}};
+  Object.keys(flip).forEach(function (k) {
+    if (!flip[k]) return;
+    document.querySelectorAll('.q37pair[data-row="' + k + '"]').forEach(function (t) {
+      var l = t.querySelector('.q37L'), r = t.querySelector('.q37R'), tmp = l.innerHTML;
+      l.innerHTML = r.innerHTML; r.innerHTML = tmp;
+    });
+  });
+})();
+</script>
+]]></style>
+    </select>
+    <suspend />
+    <!-- Q37a_A: each pair scored so 10 = fully agree with Statement A and 0 = fully agree with Statement B, whichever side A was shown on. Q37a keeps the raw slider position (0 = left end). -->
+    <number label="Q37a_A" optional="1" size="3" where="execute,survey,report">
+      <title>Q37a scored: 10 = Statement A, 0 = Statement B</title>
+      <row label="r1">Niche audience (A) vs for everyone (B)</row>
+      <row label="r2">Quality first (A) vs safe and eco-friendly (B)</row>
+      <row label="r3">No price premium (A) vs eco matters more than price (B)</row>
+    </number>
+    <exec>for k, o in ((1, Q37a_ORIENTATION_r1), (2, Q37a_ORIENTATION_r2), (3, Q37a_ORIENTATION_r3)):
+    pos = Q37a.attr('r%d' % k).val
+    if pos is not None:
+        Q37a_A.attr('r%d' % k).val = (10 - pos) if o.r1 else pos</exec>
+  </block>
+  <block label="Block_M10">
+    <!-- Additional Demographics -->
+    <html label="D1_INTRO" where="survey">You’re doing great! Just a few final questions for background purposes.</html>
+    <suspend />
+    <radio label="D1" optional="0">
+      <title>Which of the following best describes the area where you live?</title>
+      <row label="r1" value="1">City (densely populated urban area)</row>
+      <row label="r2" value="2">Suburb of a City</row>
+      <row label="r3" value="3">Small Town (small population center)</row>
+      <row label="r4" value="4">Rural</row>
+    </radio>
+    <suspend />
+    <!-- D2: ASK IF PARENT OF CHILDREN UNDER 18 (S6=1) -->
+    <checkbox label="D2" optional="0" cond="S6.r1" atleast="1">
+      <title>Please select the age group(s) of the child(ren) living in your home.</title>
+      <comment>Select all that apply.</comment>
+      <row label="r1">Ages 0-1</row>
+      <row label="r2">Ages 2-4</row>
+      <row label="r3">Ages 5-9</row>
+      <row label="r4">Ages 10-12</row>
+      <row label="r5">Ages 13-17</row>
+    </checkbox>
+    <suspend />
+    <radio label="D3" optional="0">
+      <title>What is your marital status?</title>
+      <row label="r1" value="1">Never married (Single)</row>
+      <row label="r2" value="2">Domestic Partner (Living as a couple)</row>
+      <row label="r3" value="3">Married/ Civil partnership</row>
+      <row label="r4" value="4">Separated</row>
+      <row label="r5" value="5">Divorced</row>
+      <row label="r6" value="6">Widowed</row>
+    </radio>
+    <suspend />
+    <radio label="D4" optional="0">
+      <title>Which of the following best describes your current employment status?</title>
+      <comment>Please select the one that most closely reflects your situation.</comment>
+      <row label="r1" value="1">Full-time employed (working 35 or more hours per week)</row>
+      <row label="r2" value="2">Part-time employed (working less than 35 hours per week)</row>
+      <row label="r3" value="3">Self-employed (includes freelance work)</row>
+      <row label="r4" value="4">Unemployed and looking for work</row>
+      <row label="r5" value="5">Unemployed and not looking for work</row>
+      <row label="r6" value="6">Stay-at-home parent (not currently employed outside the home)</row>
+      <row label="r7" value="7">Retired</row>
+      <row label="r8" value="8">Student</row>
+      <row label="r9" value="9">Unable to work</row>
+    </radio>
+    <suspend />
+    <radio label="D5" optional="0">
+      <title>What is the highest degree or level of school you have completed? (If currently enrolled, what is the highest degree received?)</title>
+      <row label="r1" value="1">Did not complete high school</row>
+      <row label="r2" value="2">High school graduate (or equivalent)</row>
+      <row label="r3" value="3">Some college (1-4 years, no degree)</row>
+      <row label="r4" value="4">Associate’s degree (including occupational or academic degrees)</row>
+      <row label="r5" value="5">Bachelor’s degree (BA, BS, AB, etc.)</row>
+      <row label="r6" value="6">Master’s degree (MA, MS, etc.)</row>
+      <row label="r7" value="7">Professional school degree (MD, DDC, etc.)</row>
+      <row label="r8" value="8">Doctorate degree (PhD, EdD, etc.)</row>
+    </radio>
+    <suspend />
+    <!-- D6: EXCLUSIVE RESPONSE -->
+    <!-- D6: THANK AND CLOSE -->
+    <checkbox label="D6" optional="0" atleast="1">
+      <title>For statistical purposes only, do you consider yourself to be…?</title>
+      <comment>Select all that apply.</comment>
+      <!-- PROGRAMMER TODO: THANK AND CLOSE: immediately after D6 is submitted and saved, execute the survey's successful-completion action and display its thank-you/close page. This is a normal completion, not a screen-out. -->
+      <row label="r1">Straight/Heterosexual</row>
+      <row label="r2">Gay</row>
+      <row label="r3">Lesbian</row>
+      <row label="r4">Bisexual</row>
+      <row label="r5">Transgender</row>
+      <row label="r98" open="1" openSize="25">Prefer to self-describe (Specify)</row>
+      <row label="r99" exclusive="1">Prefer not to answer</row>
+    </checkbox>
+    <suspend />
+    <!-- S11: CODE AUDIENCE [PN: CODE AT THE END OF THE SURVEY USING THE TYPING TOOL. NOT USED FOR SCREENING] 1 Base + Swing Target 2 Opposition -->
+    <!-- PROGRAMMER TODO: assign S11 (CODE AUDIENCE [PN: CODE AT THE END OF THE SURVEY USING THE TYPING TOOL. NOT USED FOR SCREENING] 1 Base + Swing Target 2 Opposition) -->
+    <radio label="S11" optional="1" where="execute,survey,report">
+      <title>CODE AUDIENCE</title>
+      <row label="r1" value="1">Base + Swing Target</row>
+      <row label="r2" value="2">Opposition</row>
+      <!-- PROGRAMMER TODO: CODE AT THE END OF THE SURVEY USING THE TYPING TOOL: typing-tool algorithm and inputs are not supplied. -->
+    </radio>
+  </block>
+</survey>

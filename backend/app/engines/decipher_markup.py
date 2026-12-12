@@ -48,12 +48,20 @@ class SurveyBuild:
     order: dict[str, int] = field(default_factory=dict)
     deferred_terms: list[tuple[str, str, str]] = field(default_factory=list)
     needs_group_rows: bool = False
+    # Row-order execs placed before their question, with the question element.
+    row_orders: list = field(default_factory=list)
+    # Row groups shuffled as wholes, by question label: lists of row labels.
+    row_groups: dict = field(default_factory=dict)
+    # Section rotations ordered by a variable: (outer block, section blocks, rotation).
+    ordered_sections: list = field(default_factory=list)
     # MaxDiff and conjoint designs by question id.
     designs: dict = field(default_factory=dict)
     # Least-fill assignments: (sheet, defines rows, table rows) for quota.xls.
     assignments: list = field(default_factory=list)
     # Tab-delimited files the survey reads (lookup tables, autosuggest lists), by name.
     data_files: dict = field(default_factory=dict)
+    # Hidden and derived variables by id, for loops over a variable's values.
+    variables: dict = field(default_factory=dict)
 
 
 def spec_of(question: Question) -> ProgrammingSpec:
@@ -167,16 +175,24 @@ def _question_element(
     for note in spec.unresolved:
         node.append(ET.Comment(f" PROGRAMMER TODO: {_comment_body(note)} "))
         _warn(build, f"{question.id}: {note}")
+    order_lines: list[str] = []
     if spec.keep_together:
-        lines = []
+        groups = []
         for group in spec.keep_together:
             labels = [build.rows.get(question.id, {}).get(str(code)) for code in group]
             labels = [label for label in labels if label]
             if len(labels) > 1:
-                lines.append(f"group_rows({build.labels[question.id]}, {labels!r})")
-        if lines:
+                groups.append(labels)
+        if groups and "rows" in shuffle:
+            # Reason: groups shuffled as wholes, each with its anchored rows (its "Other")
+            # last; finish_row_orders() writes the call, which replaces the plain shuffle.
+            build.row_groups[build.labels[question.id]] = groups
             build.needs_group_rows = True
-            add_element(node, "exec", "\n".join(lines))
+            order_lines.append("pass")
+        else:
+            order_lines.extend(
+                f"group_rows({build.labels[question.id]}, {labels!r})" for labels in groups
+            )
     if spec.first_options:
         lines = []
         for item in spec.first_options:
@@ -188,8 +204,17 @@ def _question_element(
             )
             lines.append(f"if {condition}:\n    first_row({build.labels[question.id]}, {row!r})")
         if lines:
-            build.needs_group_rows = True
-            add_element(node, "exec", "\n".join(lines))
+            order_lines.extend(lines)
+    if order_lines:
+        build.needs_group_rows = True
+        # Reason: an exec inside a question runs after its page is shown, so a reorder
+        # there never reaches the respondent. It runs before the question instead, and
+        # does the row shuffle itself (checked live on P#16126), which needs the rows:
+        # finish_row_orders() adds that once the question is complete.
+        order = ET.Element("exec")
+        order.text = "\n".join(order_lines)
+        parent.insert(list(parent).index(node), order)
+        build.row_orders.append((order, node))
     return node
 
 
@@ -400,6 +425,16 @@ def _copied_fill(fill, tag: str, question: Question, build: "SurveyBuild") -> st
         )
         return ""
     name = build.labels[question.id]
+    if fill.mode == "zero_unselected" and (src == name or tag == "select"):
+        # Reason: the exec runs before the question, so filling from the question itself
+        # answers every row before the respondent sees it; on a drop-down ``.val = 0`` is
+        # the first choice (rank 1), not a 0. Unranked rows stay blank in Decipher's data.
+        _warn(
+            build,
+            f"{question.id}: unchosen rows cannot be coded 0 in the survey; they stay blank "
+            "in the data, so code them 0 when the data is processed",
+        )
+        return ""
     mine = build.rows.get(question.id, {})
     theirs = build.rows.get(source, {})
     shared = [(code, mine[code], theirs[code]) for code in mine if code in theirs]

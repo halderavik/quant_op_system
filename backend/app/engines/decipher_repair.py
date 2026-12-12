@@ -64,6 +64,7 @@ def repair_survey_xml(xml: str, errors: list[str]) -> XmlRepair:
     fixes.extend(_drop_attributes(root, messages))
     fixes.extend(_drop_styles(root, messages))
     fixes.extend(_fix_shuffle_by(root, messages))
+    fixes.extend(_page_breaks_for_data(root, messages))
     unique = _unique(fixes)
     if not unique:
         return XmlRepair(xml=xml, fixes=[], changed=False)
@@ -347,6 +348,59 @@ def _fix_shuffle_by(root: ET.Element, messages: list[str]) -> list[str]:
         f"Removed shuffleBy from {', '.join(dropped)}: Decipher needs a shuffled question "
         "with the same rows to follow, so each keeps its own order."
     ]
+
+
+_NO_DATA_YET = re.compile(r"Data reference to ([A-Za-z_][\w]*) which does not have data", re.I)
+
+
+def _page_breaks_for_data(root: ET.Element, messages: list[str]) -> list[str]:
+    """End the page after a question whose answer is read on the page it is asked on.
+
+    Decipher stores a question's data only when its page is submitted, so code or a
+    condition after it on the same page has nothing to read ("Data reference to hSample
+    which does not have data yet", seen live on P#16126). A ``<suspend/>`` straight after
+    the question fixes that; a question already followed by one is left alone.
+
+    Args:
+        root: Document root.
+        messages: Error texts.
+
+    Returns:
+        A description of each page break added.
+    """
+    found = [_NO_DATA_YET.search(message) for message in messages]
+    labels = _unique([match.group(1) for match in found if match])
+    if not labels:
+        return []
+    parents = _parents(root)
+    fixes: list[str] = []
+    for label in labels:
+        node = next(
+            (
+                element
+                for element in root.iter()
+                if element.get("label") == label and element.find("title") is not None
+            ),
+            None,
+        )
+        parent = parents.get(node) if node is not None else None
+        if node is None or parent is None:
+            continue
+        siblings = list(parent)
+        index = siblings.index(node)
+        following = next(
+            (item for item in siblings[index + 1 :] if isinstance(item.tag, str)), None
+        )
+        if following is not None and _local(following.tag) == "suspend":
+            continue
+        page_break = ET.Element("suspend")
+        page_break.tail = node.tail
+        parent.insert(index + 1, page_break)
+        fixes.append(
+            f"Added a page break after {label}: Decipher keeps its answer only once its page "
+            "is submitted, and the same page reads it."
+        )
+    return fixes
 
 
 def _remove_attribute(root: ET.Element, tag: str, name: str) -> bool:

@@ -15,6 +15,7 @@ const PLACES: { value: MediaPlace; label: string }[] = [
   { value: "instruction", label: "Instruction line" },
   { value: "answer", label: "Beside an answer" },
   { value: "column", label: "Beside a column" },
+  { value: "loop_item", label: "One loop item's creative" },
 ];
 
 /** Where a media item shows, in words. */
@@ -22,6 +23,8 @@ export function placeLabel(item: Pick<MediaItem, "place" | "code" | "position">,
   const side = item.position === "before" ? "Before" : "After";
   if (item.place === "question") return `${side} the question text`;
   if (item.place === "instruction") return `${side} the instruction`;
+  if (item.place === "loop_item")
+    return `Loop item ${item.code}${answer ? ` (${answer})` : ""}, on every question asked for it`;
   const noun = item.place === "answer" ? "answer" : "column";
   return `${side} ${noun} ${item.code}${answer ? ` (${answer})` : ""}`;
 }
@@ -76,11 +79,19 @@ export function MediaPanel({
   }, [projectId]);
 
   const question = view?.questions.find((item) => item.id === questionId);
-  const choices = place === "answer" ? (question?.answers ?? []) : place === "column" ? (question?.columns ?? []) : [];
+  const choices =
+    place === "answer"
+      ? (question?.answers ?? [])
+      : place === "column"
+        ? (question?.columns ?? [])
+        : place === "loop_item"
+          ? (question?.loop_items ?? [])
+          : [];
   const places = PLACES.filter(
     (item) =>
       (item.value !== "answer" || (question?.answers.length ?? 0) > 0) &&
-      (item.value !== "column" || (question?.columns.length ?? 0) > 0),
+      (item.value !== "column" || (question?.columns.length ?? 0) > 0) &&
+      (item.value !== "loop_item" || (question?.loop_items?.length ?? 0) > 0),
   );
   const files = useMemo(() => {
     const map: Record<string, string> = {};
@@ -316,7 +327,13 @@ export function MediaPanel({
               {entry.id}: {entry.text}
             </p>
             {entry.media.map((item) => {
-              const label = [...entry.answers, ...entry.columns].find((choice) => choice.code === item.code)?.label;
+              const pool =
+                item.place === "loop_item"
+                  ? (entry.loop_items ?? [])
+                  : item.place === "column"
+                    ? entry.columns
+                    : entry.answers;
+              const label = pool.find((choice) => choice.code === item.code)?.label;
               return (
                 <div className="flex flex-wrap items-start gap-3 border-t border-line pt-2" key={item.id}>
                   <div className="w-40">

@@ -59,6 +59,8 @@ class Cell(BaseModel):
 
     row: str
     value: str
+    # A write-in grid's box (its column code or label); None elsewhere.
+    col: str | None = None
 
 
 class OpenText(BaseModel):
@@ -162,7 +164,7 @@ class ProgrammingRequest(BaseModel):
 
     id: str
     text: str
-    source: Literal["chat", "todo", "panel", "note"] = "panel"
+    source: Literal["chat", "todo", "panel", "note", "clarification"] = "panel"
     created_at: str = ""
     # The questions the request is about; empty for a survey-wide request.
     questions: list[str] = Field(default_factory=list)

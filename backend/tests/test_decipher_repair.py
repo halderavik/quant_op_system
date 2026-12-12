@@ -1,5 +1,7 @@
 """Correct survey XML from the errors Decipher returns."""
 
+import xml.etree.ElementTree as ET
+
 from app.engines.decipher_repair import repair_survey_xml
 
 _SURVEY = """<?xml version="1.0" encoding="UTF-8"?>
@@ -100,3 +102,25 @@ def test_rejected_style_falls_back_to_the_plain_question() -> None:
     assert repaired.fixes == [
         "Removed the ranksort style from Q6, so those questions use Decipher's plain layout."
     ]
+
+
+def test_a_question_read_on_its_own_page_gets_a_page_break_after_it() -> None:
+    """Decipher's "Data reference ... does not have data yet" (P#16126) ends the page."""
+    xml = """<survey name="t">
+  <radio label="hSample" where="execute"><title>Sample</title><row label="r1">A</row></radio>
+  <exec>hSample.val = 0</exec>
+  <radio label="Q1" cond="hSample.r1"><title>Q1</title><row label="r1">A</row></radio>
+  <suspend/>
+</survey>"""
+    errors = [
+        "survey: line 3: Data reference to hSample which does not have data yet",
+        "Data reference to Q1 which does not have data",
+    ]
+    first = repair_survey_xml(xml, errors)
+    assert first.changed
+    root = ET.fromstring(first.xml)
+    tags = [child.tag for child in root]
+    assert tags == ["radio", "suspend", "exec", "radio", "suspend"]
+    assert len(first.fixes) == 1 and "hSample" in first.fixes[0]
+    # Already broken there: nothing more to change.
+    assert not repair_survey_xml(first.xml, errors).changed

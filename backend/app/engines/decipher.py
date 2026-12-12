@@ -17,7 +17,7 @@ from app.schemas.decipher import (
     QuotaCall,
     QuotaSheet,
 )
-from app.schemas.questionnaire import DerivedVariable, Module, Questionnaire
+from app.schemas.questionnaire import BlockRotation, DerivedVariable, Module, Questionnaire
 
 _COND_REF = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:r\d+|c\d+|ival|val|any|count)\b")
 _ROW_NAME = re.compile(r"^(?:r|c|ch)\d+$")
@@ -165,6 +165,7 @@ def _build(
         terminate_after=document.terminate_after,
         order={question.id: position for position, question in enumerate(document.questions)},
         designs=designs or {},
+        variables={variable.id: variable for variable in document.derived_variables},
     )
     survey = _survey_element(
         {
@@ -200,6 +201,7 @@ def _build(
                 if variable.link_variable and variable.values
             }
         ),
+        _list_sources(document),
     )
     library = add_element(survey, "exec", GROUP_ROWS, when="init")
     for note in document.sample_notes:
@@ -260,25 +262,30 @@ def _build(
             rotation = section = None
         else:
             which, group = place
+            ordered = _section_order(document.rotations[which], build)
             if rotation is None or rotation[0] != which:
                 outer = add_element(
                     parent,
                     "block",
                     label=safe_label(f"BLK_Rotate{which + 1}", build.used),
-                    randomizeChildren="1",
+                    randomizeChildren=None if ordered else "1",
                 )
                 note = document.rotations[which].note
                 if note:
                     outer.append(ET.Comment(f" {_comment(note)} "))
                 rotation, section = (which, outer), None
+                if ordered:
+                    build.ordered_sections.append((outer, [], document.rotations[which]))
             if section is None or section[0] != group:
                 inner = add_element(
                     rotation[1],
                     "block",
                     label=safe_label(f"BLK_Rotate{which + 1}_{group + 1}", build.used),
-                    randomize="1",
+                    randomize=None if ordered else "1",
                 )
                 section = (group, inner)
+                if ordered:
+                    build.ordered_sections[-1][1].append(inner)
             target = section[1]
         if question.id in loops:
             items.extend(emit_loop(target, question, loops[question.id], build))
@@ -319,6 +326,8 @@ def _build(
                 build,
                 f"Derived variable {variable.id} is not programmed: {variable.definition[:120]}",
             )
+    finish_row_orders(build)
+    order_sections(survey, build)
     if not build.needs_group_rows:
         survey.remove(library)
     quotas = _with_assignments(quotas, build)
@@ -404,7 +413,10 @@ def _with_assignments(quotas: QuotaBuild, build: SurveyBuild) -> QuotaBuild:
         sheets.append(QuotaSheet(name=sheet, rows=table))
         calls.append(
             QuotaCall(
-                sheet=sheet, label=f"quota_{sheet}", after=None, tables=[str(table[0][0])[4:]]
+                sheet=sheet,
+                label=f"quota_{sheet}",
+                after=None,
+                tables=[str(table[0][0]).split("=", 1)[1].strip()],
             )
         )
     sheets[0] = defines
@@ -417,6 +429,16 @@ def _survey_element(attributes: dict[str, str]) -> ET.Element:
 
 
 GROUP_ROWS = """
+def shuffle_rows(question, fixed):
+    rows = [(row.index, row.label) for row in question.rows]
+    movable = [index for index, label in rows if label not in fixed]
+    random.shuffle(movable)
+    order = []
+    for index, label in rows:
+        order.append(index if label in fixed else movable.pop(0))
+    question.rows.order = order
+
+
 def group_rows(question, grouped_rows):
     first_item_index = None
     shuffle_order = [row.index for row in question.rows.order]
@@ -430,6 +452,34 @@ def group_rows(question, grouped_rows):
     question.rows.order = shuffle_order
 
 
+def shuffle_groups(question, groups, fixed):
+    labels = [row.label for row in question.rows]
+    indexes = {}
+    for row in question.rows:
+        indexes[row.label] = row.index
+    grouped = []
+    units = []
+    for group in groups:
+        grouped.extend(group)
+        moving = [label for label in group if label not in fixed]
+        random.shuffle(moving)
+        units.append(moving + [label for label in labels if label in group and label in fixed])
+    for label in labels:
+        if label not in grouped and label not in fixed:
+            units.append([label])
+    random.shuffle(units)
+    queue = []
+    for unit in units:
+        queue.extend(unit)
+    order = []
+    for label in labels:
+        if label in fixed and label not in grouped:
+            order.append(indexes[label])
+        else:
+            order.append(indexes[queue.pop(0)])
+    question.rows.order = order
+
+
 def first_row(question, label):
     order = [row.index for row in question.rows.order]
     wanted = [row.index for row in question.rows if row.label == label]
@@ -438,6 +488,36 @@ def first_row(question, label):
         order.insert(0, wanted[0])
         question.rows.order = order
 """
+
+
+def finish_row_orders(build: SurveyBuild) -> None:
+    """Start each row-order exec with the row shuffle, now that its question has rows.
+
+    Decipher keeps an order set before the question only when the question shuffles
+    rows, and then does not shuffle again; so the exec shuffles first, keeping the
+    ``randomize="0"`` rows in place, and the grouping and first-row calls follow.
+
+    Args:
+        build: Shared build state with the row-order execs.
+    """
+    for order, node in build.row_orders:
+        if "rows" not in (node.get("shuffle") or "").split(","):
+            continue
+        fixed = [row.get("label") for row in node.iter("row") if row.get("randomize") == "0"]
+        label = node.get("label")
+        lines = [line for line in order.text.split("\n") if line != "pass"]
+        if label in build.row_groups:
+            first = f"shuffle_groups({label}, {build.row_groups[label]!r}, {fixed!r})"
+            grouped = {row for group in build.row_groups[label] for row in group}
+            # Reason: Decipher puts randomize="0" rows back where they were written, even
+            # after this order (checked live on 261207), so a group's own Other is placed
+            # by the exec alone.
+            for row in node.iter("row"):
+                if row.get("label") in grouped and row.get("randomize") == "0":
+                    del row.attrib["randomize"]
+        else:
+            first = f"shuffle_rows({label}, {fixed!r})"
+        order.text = "\n".join([first, *lines])
 
 
 def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBuild) -> CoverageItem:
@@ -462,7 +542,8 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
             # so ?country=us and ?country=US both count.
             wanted = ", ".join(repr(item.strip().upper()) for item in value.link_values)
             condition = f"str({variable.link_variable} or '').strip().upper() in ({wanted},)"
-        elif value.when is None:
+        elif value.when is None or variable.assign:
+            # Reason: for an assigned variable, a value's condition is who may get it.
             continue
         else:
             condition = translate(
@@ -476,13 +557,15 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
             lines.append(f"{keyword} {condition}:\n    {name}.val = {name}.{row}.index")
     if variable.lookup is not None:
         lines = _lookup_lines(parent, variable, name, build)
+    if variable.device:
+        lines = device_lines(variable, name, rows)
     parent.append(ET.Comment(f" {variable.id}: {_comment(variable.definition)} "))
-    if variable.assign and not variable.multiple and not lines:
+    if variable.assign and not lines:
         lines = _assignment(parent, variable, name, rows, build)
     # Reason: read from the link at the start, or chosen by the quota system, the exec
     # must sit inside its own hidden question; Decipher rejects a reference to a question
     # it has not reached yet.
-    inside = bool(variable.link_variable or (variable.assign and lines))
+    inside = bool(variable.link_variable or variable.device or (variable.assign and lines))
     if lines and not inside:
         add_element(parent, "exec", "\n".join(lines))
     elif not lines:
@@ -565,6 +648,36 @@ def _lookup_lines(
     return [lines]
 
 
+def device_kind(label: str) -> str | None:
+    """Which device a value's label names: smartphone, tablet or desktop."""
+    text = label.lower()
+    if any(word in text for word in ("mobile", "smartphone", "phone", "cell")):
+        return "smartphone"
+    if "tablet" in text or "ipad" in text:
+        return "tablet"
+    if any(word in text for word in ("desktop", "computer", "laptop", "pc")):
+        return "desktop"
+    return None
+
+
+def device_lines(variable: DerivedVariable, name: str, rows: dict[str, str]) -> list[str]:
+    """Set a hidden variable from the respondent's device; anything else counts as desktop."""
+    kinds = {device_kind(value.label): value for value in variable.values}
+    lines: list[str] = []
+    for kind in ("smartphone", "tablet"):
+        value = kinds.get(kind)
+        if value is not None:
+            keyword = "if" if not lines else "elif"
+            lines.append(
+                f"{keyword} device.{kind}:\n    {name}.val = {name}.{rows[str(value.code)]}.index"
+            )
+    desktop = kinds.get("desktop")
+    if desktop is not None:
+        line = f"{name}.val = {name}.{rows[str(desktop.code)]}.index"
+        lines.append(f"else:\n    {line}" if lines else line)
+    return lines
+
+
 def _assignment(
     parent: ET.Element,
     variable: DerivedVariable,
@@ -572,48 +685,90 @@ def _assignment(
     rows: dict[str, str],
     build: SurveyBuild,
 ) -> list[str]:
-    """Code that gives each respondent one value: the least-filled one, or one at random.
+    """Code that gives each respondent values: the least-filled ones, or random ones.
 
-    Least fill uses Decipher's quota system: one unlimited cell per value on its own quota
-    sheet, so Decipher gives each respondent the value with the fewest completes so far,
-    and the hidden question reads which marker was set.
+    Least fill uses Decipher's quota system, as checked live on P#16126: one unlimited
+    cell per value on the variable's own quota sheet (``#cells:N`` when a respondent gets
+    N values), each cell open to the respondents its value's condition allows. Decipher
+    sets the chosen cells as markers named ``/Sheet/marker`` in ``p.markers`` (which
+    ``hasMarker()`` does not see), so a page break follows the quota call and the hidden
+    question reads ``p.markers``. A table none of whose cells a respondent can enter
+    screens them out, so the call's ``cond`` requires at least one open cell.
 
     Returns:
         The exec lines; the quota call is appended to ``parent`` first.
     """
-    condition = (
-        translate(
-            variable.assign_when,
-            build.questions,
-            build.labels,
-            build.rows,
-            build.cols,
-            build.issues,
-        )
-        if variable.assign_when is not None
-        else None
-    )
+
+    def condition_of(expr: object) -> str:
+        return translate(expr, build.questions, build.labels, build.rows, build.cols, build.issues)
+
+    pick = max(1, variable.pick or (1 if not variable.multiple else len(variable.values)))
+    who = condition_of(variable.assign_when) if variable.assign_when is not None else None
+    eligible = {
+        str(value.code): condition_of(value.when) for value in variable.values if value.when
+    }
     if variable.assign == "random":
-        line = f"{name}.val = random.choice({name}.rows).index"
-        return [f"if {condition}:\n    {line}" if condition else line]
+        if variable.multiple:
+            options = [
+                f"({name}.{rows[str(value.code)]}, {eligible.get(str(value.code), '1')})"
+                for value in variable.values
+            ]
+            lines = [
+                f"choices = [row for row, open_ in [{', '.join(options)}] if open_]",
+                f"for row in random.sample(choices, min({pick}, len(choices))):",
+                "    row.val = 1",
+            ]
+        elif eligible:
+            options = [
+                f"({name}.{rows[str(value.code)]}, {eligible.get(str(value.code), '1')})"
+                for value in variable.values
+            ]
+            lines = [
+                f"choices = [row for row, open_ in [{', '.join(options)}] if open_]",
+                "if choices:",
+                f"    {name}.val = random.choice(choices).index",
+            ]
+        else:
+            lines = [f"{name}.val = random.choice({name}.rows).index"]
+        if who:
+            return [f"if {who}:", *("    " + line for line in lines)]
+        return lines
     sheet = f"Assign_{name}"[:31]
     markers = [(value, f"{name}_{value.code}"[:40]) for value in variable.values]
+    head = f"#cells:{pick} = " if variable.multiple and pick > 1 else "# = "
     build.assignments.append(
         (
             sheet,
-            [[marker, "plus", value.label] for value, marker in markers],
-            [[f"# = {variable.label or variable.id}"], *[[marker, "inf"] for _, marker in markers]],
+            [
+                [marker, eligible.get(str(value.code), "plus"), value.label]
+                for value, marker in markers
+            ],
+            [
+                [f"{head}{variable.label or variable.id}"],
+                *[[marker, "inf"] for _, marker in markers],
+            ],
         )
     )
+    parts = [part for part in [who] if part]
+    if eligible and len(eligible) == len(variable.values):
+        parts.append("(" + " or ".join(f"({item})" for item in eligible.values()) + ")")
     add_element(
-        parent, "quota", label=safe_label(f"quota_{sheet}", build.used), sheet=sheet, cond=condition
+        parent,
+        "quota",
+        label=safe_label(f"quota_{sheet}", build.used),
+        sheet=sheet,
+        cond=" and ".join(parts) or None,
     )
+    add_element(parent, "suspend")
     lines = []
     for value, marker in markers:
-        keyword = "if" if not lines else "elif"
-        lines.append(
-            f"{keyword} hasMarker({marker!r}):\n    {name}.val = {name}.{rows[str(value.code)]}.index"
-        )
+        path = f"/{sheet}/{marker}"
+        row = rows[str(value.code)]
+        if variable.multiple:
+            lines.append(f"{name}.{row}.val = 1 if {path!r} in p.markers else 0")
+        else:
+            keyword = "if" if not lines else "elif"
+            lines.append(f"{keyword} {path!r} in p.markers:\n    {name}.val = {name}.{row}.index")
     return lines
 
 
@@ -794,6 +949,75 @@ def range_midpoint(label: str) -> float | None:
     return None
 
 
+def _section_order(rotation: BlockRotation, build: SurveyBuild) -> str | None:
+    """The Decipher label of the variable that orders a rotation's sections, if it can."""
+    if not rotation.order_by:
+        return None
+    variable = build.questions.get(rotation.order_by)
+    label = build.labels.get(rotation.order_by)
+    rows = build.rows.get(rotation.order_by, {})
+    if variable is None or label is None or len(rows) != len(rotation.groups):
+        return None
+    return label
+
+
+def order_sections(root: ET.Element, build: SurveyBuild) -> None:
+    """Put each ordered rotation's sections in the order its variable gives, with goto.
+
+    Value k of the variable puts section k first and the rest in questionnaire order. As
+    proven live on P#16126 (setting a block's order is ignored; goto works both ways): a
+    goto at the start jumps to section k; after section k a goto returns to section 1;
+    after section k-1 a goto skips section k, already done, to the section after it or
+    past the rotation. The variable must be set before the rotation starts.
+    """
+    parents = {child: parent for parent in root.iter() for child in parent}
+    for outer, sections, rotation in build.ordered_sections:
+        name = build.labels[rotation.order_by]
+        rows = list(build.rows.get(rotation.order_by, {}).values())
+        labels = [section.get("label") for section in sections]
+        if len(labels) != len(rows) or len(labels) < 2:
+            continue
+        parent = parents.get(outer)
+        siblings = list(parent) if parent is not None else []
+        after = next(
+            (
+                node.get("label")
+                for node in siblings[siblings.index(outer) + 1 :]
+                if node.get("label") and node.tag not in {"quota", "goto"}
+            ),
+            None,
+        )
+        if after is None:
+            after = safe_label(f"{outer.get('label')}_end", build.used)
+            add_element(outer, "block", label=after)
+        for number in range(len(labels) - 1, 0, -1):
+            goto = ET.Element("goto", {"target": labels[number], "cond": f"{name}.{rows[number]}"})
+            goto.tail = "\n"
+            outer.insert(0, goto)
+        for number in range(len(sections) - 1, -1, -1):
+            place = list(outer).index(sections[number]) + 1
+            extra: list[ET.Element] = []
+            if number >= 1:
+                extra.append(
+                    ET.Element("goto", {"target": labels[0], "cond": f"{name}.{rows[number]}"})
+                )
+            if number + 1 < len(labels) and number + 1 >= 1:
+                skip_to = labels[number + 2] if number + 2 < len(labels) else after
+                extra.append(
+                    ET.Element("goto", {"target": skip_to, "cond": f"{name}.{rows[number + 1]}"})
+                )
+            for offset, goto in enumerate(extra):
+                goto.tail = "\n"
+                outer.insert(place + offset, goto)
+        outer.insert(
+            0,
+            ET.Comment(
+                f" Sections in the order {name} gives: value k puts section k first "
+                "(goto forward and back). "
+            ),
+        )
+
+
 def _rotation_places(document: Questionnaire, build: SurveyBuild) -> dict[str, tuple[int, int]]:
     """Map each rotated question to (rotation, section); rotations that cannot be built are dropped.
 
@@ -885,33 +1109,57 @@ def _module_for(document: Questionnaire, question_id: str) -> Module | None:
     return None
 
 
-def _samples(survey: ET.Element, link_variables: list[str] | None = None) -> None:
+def _list_sources(document: Questionnaire) -> list[tuple[str, str]]:
+    """Sample sources a ``list``-read variable names: (list value, title), without list 0."""
+    found: dict[str, str] = {}
+    for variable in document.derived_variables:
+        if variable.link_variable != "list":
+            continue
+        for value in variable.values:
+            for link in value.link_values:
+                text = link.strip()
+                if text.isdigit() and text != "0":
+                    found.setdefault(text, value.label)
+    return sorted(found.items(), key=lambda pair: int(pair[0]))
+
+
+def _samples(
+    survey: ET.Element,
+    link_variables: list[str] | None = None,
+    lists: list[tuple[str, str]] | None = None,
+) -> None:
     """Add the open-link sample source required to test an imported survey.
 
     Args:
         survey: Survey root.
         link_variables: Variables read from the survey link (?country=US), declared on the
             source so Decipher records them and conditions can use them.
+        lists: More sample sources, (list value, title), for a sample-source variable read
+            from ``list``; without them Decipher sends ``list=8`` to the first source
+            (checked live on selfserve/563/261207).
     """
     sources = add_element(survey, "samplesources", default="0")
-    source = add_element(sources, "samplesource", list="0")
-    add_element(source, "title", "Open Survey")
-    for name in link_variables or []:
-        add_element(source, "var", name=name)
-    add_element(
-        source,
-        "invalid",
-        "You are missing information in the URL. Please verify the URL with the original invite.",
-    )
-    add_element(source, "completed", "It seems you have already completed this survey.")
-    add_element(source, "exit", "Thank you for taking our survey.", cond="terminated")
-    add_element(
-        source,
-        "exit",
-        "Thank you for taking our survey. Your efforts are greatly appreciated!",
-        cond="qualified",
-    )
-    add_element(source, "exit", "Thank you for taking our survey.", cond="overquota")
+    for value, title in [("0", "Open Survey"), *(lists or [])]:
+        source = add_element(sources, "samplesource", list=value)
+        add_element(source, "title", title)
+        for name in link_variables or []:
+            # Reason: ``list`` is Decipher's own sample-source variable, always recorded.
+            if name != "list":
+                add_element(source, "var", name=name)
+        add_element(
+            source,
+            "invalid",
+            "You are missing information in the URL. Please verify the URL with the original invite.",
+        )
+        add_element(source, "completed", "It seems you have already completed this survey.")
+        add_element(source, "exit", "Thank you for taking our survey.", cond="terminated")
+        add_element(
+            source,
+            "exit",
+            "Thank you for taking our survey. Your efforts are greatly appreciated!",
+            cond="qualified",
+        )
+        add_element(source, "exit", "Thank you for taking our survey.", cond="overquota")
 
 
 def _survey_name(title: str) -> str:

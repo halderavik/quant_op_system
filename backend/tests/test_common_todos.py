@@ -506,9 +506,17 @@ def test_least_fill_uses_the_quota_system_and_random_picks_a_row() -> None:
     xml = program.xml
 
     assert spec_issues(document) == {} and program.validation_status == "passed"
-    assert '<quota label="quota_Assign_hCREATIVE" sheet="Assign_hCREATIVE" cond="S3.r1" />' in xml
+    # Reason: Decipher sets the chosen cell as /Sheet/marker in p.markers, which
+    # hasMarker() does not see, and the marker is readable only after a page break.
+    assert (
+        '<quota label="quota_Assign_hCREATIVE" sheet="Assign_hCREATIVE" cond="S3.r1" />\n'
+        "  <suspend />" in xml
+    )
     hidden = xml.split('<radio label="hCREATIVE"')[1].split("</radio>")[0]
-    assert "if hasMarker('hCREATIVE_1'):\n    hCREATIVE.val = hCREATIVE.r1.index" in hidden
+    assert (
+        "if '/Assign_hCREATIVE/hCREATIVE_1' in p.markers:\n    hCREATIVE.val = hCREATIVE.r1.index"
+        in hidden
+    )
     sheets = {sheet.name: sheet.rows for sheet in program.quota_sheets}
     assert sheets["defines"] == [
         ["hCREATIVE_1", "plus", "Creative 1"],

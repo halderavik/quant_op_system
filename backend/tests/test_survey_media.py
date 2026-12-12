@@ -318,3 +318,92 @@ def test_a_refused_media_file_is_reported_without_an_ai_fix(
         assert survey["launch"] == "failed"
         assert "Decipher rejected jingle.mp3" in survey["launch_message"]
     assert asked == []
+
+
+def _edit_stored_xml(client: TestClient, pid: str, old: str, new: str) -> None:
+    """Change the stored survey XML the way a programmer's hand edit would."""
+    from app.repositories.records import ArtifactRepository
+
+    session = client.app.state.session_factory()
+    try:
+        repo = ArtifactRepository(session)
+        survey = repo.latest_of_type(pid, "decipher_survey")
+        content = dict(survey.content)
+        assert old in content["xml"]
+        content["xml"] = content["xml"].replace(old, new, 1)
+        repo.create(
+            project_id=pid,
+            artifact_type="decipher_survey",
+            name="Decipher: edited",
+            content=content,
+            content_schema=survey.content_schema,
+            created_by="user",
+            artifact_id=survey.artifact_id,
+            expected_version=survey.version,
+        )
+        session.commit()
+    finally:
+        session.close()
+
+
+def test_media_goes_into_hand_edited_xml_without_a_rebuild(tmp_path) -> None:
+    """A rebuild would wipe changes made after programming, so media is written into them."""
+    with TestClient(create_app(_settings(tmp_path))) as client:
+        pid = create_project(client)["id"]
+        _save_questionnaire(client, pid)
+        assert client.post(f"/api/projects/{pid}/questionnaires/decipher").status_code == 200
+        assert _decipher_content(client, pid)["programmed_xml_sha256"]
+        _edit_stored_xml(client, pid, "</survey>", "<html label='HAND_EDIT'>Kept</html>\n</survey>")
+        added = client.post(
+            f"/api/projects/{pid}/media",
+            data={"question_id": "Q1", "alt": "Pack"},
+            files={"file": ("pack.png", _PNG, "image/png")},
+        )
+        assert added.status_code == 200, added.text
+        assert "changed after it was programmed" in added.json()["summary"]
+        survey = _decipher_content(client, pid)
+        assert "HAND_EDIT" in survey["xml"] and "[rel pack.png]" in survey["xml"]
+        assert [entry["filename"] for entry in survey["media_files"]] == ["pack.png"]
+        item = client.get(f"/api/projects/{pid}/media").json()["questions"]
+        media_id = next(entry for entry in item if entry["id"] == "Q1")["media"][0]["id"]
+        removed = client.delete(f"/api/projects/{pid}/media/{media_id}")
+        assert removed.status_code == 200, removed.text
+        survey = _decipher_content(client, pid)
+        assert "HAND_EDIT" in survey["xml"] and "[rel pack.png]" not in survey["xml"]
+        assert survey["media_files"] == []
+        # Programming again on request replaces the changes, and says so.
+        again = client.post(f"/api/projects/{pid}/questionnaires/decipher")
+        assert "replaced changes made to the XML" in again.json()["summary"]
+        assert "HAND_EDIT" not in _decipher_content(client, pid)["xml"]
+
+
+def test_automatic_rebuilds_keep_hand_edited_xml(tmp_path) -> None:
+    """Rebuilds after a design, to-do or module change refuse to replace edited XML."""
+    from app.errors import AppError
+    from app.services.decipher_program import program_decipher_survey
+
+    with TestClient(create_app(_settings(tmp_path))) as client:
+        pid = create_project(client)["id"]
+        _save_questionnaire(client, pid)
+        client.post(f"/api/projects/{pid}/questionnaires/decipher")
+        session = client.app.state.session_factory()
+        try:
+            state = client.app.state
+            # Unchanged XML is rebuilt as before.
+            program_decipher_survey(
+                session, state.storage, pid, state.settings, replace_edits=False
+            )
+            session.commit()
+        finally:
+            session.close()
+        _edit_stored_xml(client, pid, "</survey>", "<html label='HAND_EDIT'>Kept</html>\n</survey>")
+        session = client.app.state.session_factory()
+        try:
+            with pytest.raises(AppError) as refused:
+                program_decipher_survey(
+                    session, state.storage, pid, state.settings, replace_edits=False
+                )
+            assert refused.value.code == "xml_edited"
+        finally:
+            session.close()
+        assert "HAND_EDIT" in _decipher_content(client, pid)["xml"]

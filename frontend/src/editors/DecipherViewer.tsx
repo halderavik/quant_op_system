@@ -13,8 +13,10 @@ import { RequestsPanel } from "./RequestsPanel";
 import { LanguagesPanel } from "./LanguagesPanel";
 import { ReportingPanel } from "./ReportingPanel";
 import { ModulesPanel } from "./ModulesPanel";
+import { PackagePanel } from "./PackagePanel";
+import { PlanTests } from "./PlanTests";
 
-type Tab = "overview" | "todos" | "requests" | "logic" | "designs" | "media" | "languages" | "reporting" | "modules" | "compare";
+type Tab = "overview" | "todos" | "requests" | "package" | "logic" | "designs" | "media" | "languages" | "reporting" | "modules" | "compare";
 
 type CoverageItem = {
   question_id?: string;
@@ -56,6 +58,7 @@ export function DecipherViewer({
     ["overview", "Overview"],
     ["todos", openTodos === null ? "To-dos" : `To-dos (${openTodos})`],
     ["requests", "Requests"],
+    ["package", "Package"],
     ["logic", "Logic test"],
     ["designs", "Designs"],
     ["media", "Media"],
@@ -89,8 +92,13 @@ export function DecipherViewer({
         <TodoPanel onChanged={onChanged ?? (() => undefined)} onCount={setOpenTodos} projectId={projectId} version={version} />
       ) : projectId && tab === "requests" ? (
         <RequestsPanel onChanged={onChanged} projectId={projectId} version={version ?? 0} />
+      ) : projectId && tab === "package" ? (
+        <PackagePanel onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "logic" ? (
-        <LogicQa projectId={projectId} />
+        <div className="space-y-4">
+          <PlanTests projectId={projectId} />
+          <LogicQa projectId={projectId} />
+        </div>
       ) : projectId && tab === "designs" ? (
         <ChoiceDesigns onChanged={onChanged} projectId={projectId} />
       ) : projectId && tab === "media" ? (

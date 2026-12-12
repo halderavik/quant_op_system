@@ -8,6 +8,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from app.schemas.choice import ChoiceSetup
 from app.schemas.expression import Expr
+from app.schemas.package import Clarification, QuotaFile
 from app.schemas.programming_request import ProgrammingRequest
 
 QuestionType = Literal[
@@ -239,8 +240,18 @@ class ProgrammingSpec(BaseModel):
     # "Sorry! We need your exact age..."). The respondent can keep the answer on the second try.
     confirm_codes: list[int | str] = Field(default_factory=list)
     confirm_message: str = ""
-    # Number of separate entry boxes for a text or number question with no listed rows.
+    # Number of separate entry boxes for a text or number question with no listed rows; on
+    # a text question with listed items, boxes per item ("3 OPEN-END BOXES PER CATEGORY"),
+    # filled in order.
     boxes: int | None = None
+    # What each box is headed in a write-in grid: "Brand" gives Brand 1, Brand 2, ...
+    box_label: str = ""
+    # A grid whose rows are pairs of opposite statements ("Statement A" and "Statement B",
+    # one per line in the row text), each answered on a slider between them.
+    bipolar: bool = False
+    # Bipolar only: each pair's sides are swapped at random, and a hidden number stores the
+    # answer so the top of the scale always means Statement A.
+    random_sides: bool = False
     dropdown: bool = False
     # Respondent-facing style (buttons, slider, stars, card sort); None is the plain layout.
     style: QuestionStyle | None = None
@@ -344,6 +355,9 @@ class BlockRotation(BaseModel):
     # Each inner list is one section, in questionnaire order; sections are shuffled as wholes.
     groups: list[list[str]]
     note: str = ""
+    # A derived variable whose value k puts section k first (least fill, from the quota
+    # file); the other sections follow in questionnaire order. None shuffles at random.
+    order_by: str | None = None
 
 
 class LookupTable(BaseModel):
@@ -399,6 +413,12 @@ class DerivedVariable(BaseModel):
     # to some respondents ("IF hTYPE = 3, LEASTFILL INTO ONE OF 20 CREATIVES").
     assign: Literal["least_fill", "random"] | None = None
     assign_when: Expr | None = None
+    # With multiple, how many values each respondent is given ("assign two categories");
+    # each value's ``when`` then says who may get it.
+    pick: int | None = Field(default=None, ge=1)
+    # Set from the respondent's device (Decipher's device.smartphone / device.tablet);
+    # each value's label says which device it is.
+    device: SkipJsonSchema[bool] = False
     unresolved: list[str] = Field(default_factory=list)
     done_todos: list[str] = Field(default_factory=list)
     # Computed for reports only (a Decipher virtual question) when nothing in the survey
@@ -486,8 +506,10 @@ class QuestionMedia(BaseModel):
     url: str | None = None
     kind: Literal["image", "video", "audio"]
     # question: under the wording; instruction: in the instruction line; answer / column:
-    # beside one answer row or column, chosen by its code.
-    place: Literal["question", "instruction", "answer", "column"] = "question"
+    # beside one answer row or column, chosen by its code; loop_item: the creative of one
+    # item of the loop this question starts (``code`` is the item's code), kept on screen
+    # in every question asked for that item.
+    place: Literal["question", "instruction", "answer", "column", "loop_item"] = "question"
     code: str | None = None
     position: Literal["after", "before"] = "after"
     alt: str = ""
@@ -557,6 +579,12 @@ class Questionnaire(BaseModel):
     translations: SkipJsonSchema[dict[str, dict[str, Translation]]] = Field(default_factory=dict)
     # Lookup tables (ZIP to region and the like), each compiled to a hidden variable.
     lookups: SkipJsonSchema[list[LookupTable]] = Field(default_factory=list)
+    # The uploaded quota file, matched to the questions; programs instead of planned quotas.
+    quota_file: SkipJsonSchema[QuotaFile | None] = None
+    # Rows of the uploaded clarification log, each a change the researcher accepts or rejects.
+    clarifications: SkipJsonSchema[list[Clarification]] = Field(default_factory=list)
+    # What the survey still needs from the client (a video link, an ad), in plain words.
+    missing_inputs: SkipJsonSchema[list[str]] = Field(default_factory=list)
     schema_version: str = "questionnaire/1"
 
 

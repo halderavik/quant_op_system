@@ -148,7 +148,14 @@ def recheck(document: Questionnaire, program: DecipherProgram) -> list[Programmi
         if request.status in {"needs_input", "building"} or not request.checks:
             updated.append(request)
             continue
-        results = run_checks(program.xml, request.checks, labels, custom, files=program.data_files)
+        results = run_checks(
+            program.xml,
+            request.checks,
+            labels,
+            custom,
+            files=program.data_files,
+            quotas=program.quota_sheets,
+        )
         updated.append(
             request.model_copy(update={"results": results, "status": _status(request, results)})
         )
@@ -250,7 +257,7 @@ async def run_request(
     request = ProgrammingRequest(
         id=f"R{uuid.uuid4().hex[:6]}",
         text=text,
-        source=source if source in {"panel", "chat", "todo", "note"} else "panel",
+        source=source if source in {"panel", "chat", "todo", "note", "clarification"} else "panel",
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
     )
     session_id = f"request-{request.id}"
@@ -431,6 +438,7 @@ def _results(
         labels_for(everything, program),
         _custom_codes(everything.requests),
         files=program.data_files,
+        quotas=program.quota_sheets,
     )
 
 

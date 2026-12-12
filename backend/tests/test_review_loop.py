@@ -164,3 +164,26 @@ def test_the_loop_stops_when_nothing_changes_and_keeps_findings_as_todos(monkeyp
     (document, _, fixed), calls = _run_loop(monkeypatch, [{"Q9": ["Loop over each route."]}], plans)
     assert fixed == 0 and calls["plan"] == 1 and len(calls["review"]) == 1
     assert "Review: Loop over each route." in document.questions[1].programming.unresolved
+
+
+def test_a_round_that_leaves_more_open_keeps_the_earlier_plan(monkeypatch) -> None:
+    """Findings went 59, 43, 42, 77 on P#16126: the worse round is not kept."""
+    limits = iter([1, 2, 3, 4])
+
+    def plans(document, group):
+        # Each fix changes Q9, so the loop goes on.
+        spec = ProgrammingSpec(min_value=next(limits))
+        return PlanBatch(questions=[QuestionPlan(question_id="Q9", programming=spec)])
+
+    reviews = [
+        {"Q9": ["one", "two"]},
+        {"Q9": ["three"]},
+        {"Q9": ["four", "five", "six"], "S5": ["seven"]},
+    ]
+    (document, program, fixed), calls = _run_loop(monkeypatch, reviews, plans)
+    assert len(calls["review"]) == 3
+    unresolved = document.questions[1].programming.unresolved
+    assert "Review: three" in unresolved
+    assert not any(item in unresolved for item in ["Review: four", "Review: seven"])
+    assert document.questions[1].programming.min_value == 1
+    assert fixed == 2

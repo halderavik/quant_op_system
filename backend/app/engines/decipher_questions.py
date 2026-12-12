@@ -67,12 +67,23 @@ def emit_question(parent: ET.Element, question: Question, build: SurveyBuild) ->
     if question.type in _CHOICE or question.type == "multi_select":
         return _choice(parent, question, build)
     if question.type in {"grid", "matrix"}:
+        if spec_of(question).bipolar:
+            from app.engines.decipher_layouts import bipolar_problem, emit_bipolar
+
+            problem = bipolar_problem(question)
+            if problem is None:
+                return emit_bipolar(parent, question, build)
+            _warn(build, f"{problem} It is programmed as a plain grid.")
         return _grid(parent, question, build)
     if question.type == "numeric":
         if _is_zip(question):
             return _textarea(parent, _as_zip_text(question), build)
         return _numeric(parent, question, build)
     if question.type == "text":
+        from app.engines.decipher_layouts import emit_item_text, text_items
+
+        if text_items(question):
+            return emit_item_text(parent, question, build)
         return _textarea(parent, question, build)
     if question.type == "date":
         return _date(parent, question, build)
@@ -711,8 +722,25 @@ def emit_loop(
     warnings: list[str] = []
     source = build.questions.get(loop.source or "")
     source_label = build.labels.get(loop.source or "")
+    variable = build.variables.get(loop.source or "")
     punches: list[Punch] = []
-    if loop.source and (source is None or source_label is None):
+    if variable is not None and source is None and source_label:
+        # Reason: a loop over a hidden variable's values ("each activation assigned"):
+        # each value is an item, shown when the respondent has that value.
+        rows = build.rows.get(variable.id, {})
+        for value in variable.values:
+            row = rows.get(str(value.code))
+            looprow = add_element(
+                node,
+                "looprow",
+                label=_loop_label(value.code),
+                cond=f"{source_label}.{row}" if row else None,
+            )
+            add_element(looprow, "loopvar", value.label, name=LOOP_VAR)
+            punches.append(
+                Punch(code=str(value.code), label=value.label, row_label=_loop_label(value.code))
+            )
+    elif loop.source and (source is None or source_label is None):
         warnings.append(
             f"{owner.id}: the loop's items come from {loop.source}, which is not a question in this survey"
         )

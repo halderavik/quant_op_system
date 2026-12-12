@@ -1,0 +1,209 @@
+- Quota to-do: Q26: SHOW IF YOU CARE (IF AWARE AT Q7) + UP TO 3 CATEGORY COMPETITORS (FROM CATEGORY BRAND TABLE) AWARE OF AT Q7, SELECTED ON LEAST FILL.
+- Quota to-do: Q27: PRIORITIZE COMPETITORS IN ASSIGNED CATEGORIES, THEN LEAST FILL.
+- Q1: “DO NOT SHOW”: the supplied notes do not identify what should be hidden.
+- Q2: “3 OPEN-END BOXES PER CATEGORY”: render three separately stored brand-entry boxes within each purchased-category iteration, using that category’s original Q2 label.
+- Q2: “Name up to 3 brands for each category”: allow up to three mentions independently per category; do not require all three boxes or enforce sequential completion across boxes or categories.
+- Q2: Review: The loop never inserts [loopvar: item] into the question, so respondents are not told which purchased category each set of three brand-entry boxes concerns.
+- Q2: Review: The three text rows are all required by optional="0", whereas the instruction allows respondents to name up to three brands per category.
+- Q2: Decipher stores each looped question once per item (for example Q2_1); conditions after the loop that use these answers need the per-item names
+- Q3: upload If_You_Care.png to the survey's static files (If You Care)
+- Q3: upload Seventh_Generation.png to the survey's static files (Seventh Generation)
+- Q3: upload Reynolds_Wrap.png to the survey's static files (Reynolds Wrap)
+- Q3: upload Melitta.png to the survey's static files (Melitta)
+- Q3: “TAG PRODUCT NAME IN BACK-END CODING FOR DATA FILES – DO NOT SHOW TO RESPONDENTS”: retain brand names only as back-end labels. Each respondent-facing row must display its corresponding brand-scrubbed product image instead of the brand-name label, with the image and Yes/No response controls moving together.
+- Q3: Review: Product names are displayed as respondent-facing row labels, although the instructions require them to appear only in back-end coding.
+- Q4: upload If_You_Care.png to the survey's static files (If You Care)
+- Q4: upload Seventh_Generation.png to the survey's static files (Seventh Generation)
+- Q4: upload Reynolds_Wrap.png to the survey's static files (Reynolds Wrap)
+- Q4: upload Melitta.png to the survey's static files (Melitta)
+- Q5: upload If_You_Care.png to the survey's static files (If You Care)
+- Q5: upload Seventh_Generation.png to the survey's static files (Seventh Generation)
+- Q5: upload Reynolds_Wrap.png to the survey's static files (Reynolds Wrap)
+- Q5: upload Melitta.png to the survey's static files (Melitta)
+- Q5: “SHOW FOR EACH IMAGE” / “ENTER OPEN END RESPONSE”: construct actual text-entry product rows 1–4, each storing its own response, before applying the Q3 row filter. Do not implement the products as ordinary answer choices or use one shared text box.
+- Q5: “I don’t know” (99): provide a separate no-answer control for each displayed product, mutually exclusive with that product’s text entry.
+- Q5: “TAG PRODUCT NAME IN BACK-END CODING FOR DATA FILES – DO NOT SHOW TO RESPONDENTS”: display the corresponding scrubbed image in each eligible product row; retain the brand name only in back-end coding.
+- Q5: Review: The question has no product response rows, so rowCond cannot provide a separate open-ended brand response for each product answered Yes at Q3.
+- Q6: upload If_You_Care_unbranded_image.png to the survey's static files (If You Care unbranded image)
+- Q6: Q6 has the base "SHOW IF YOU CARE UNBRANDED IMAGE ONLY" but no show-if.
+- Q8 shows rows picked at Q7, but Q7 has no row worded like "Reynolds (e.g., Reynolds Wrap)"; "None of these – I have not purchased fro". Check the wording or the rowCond for these rows.
+- Q8: “ALWAYS SHOW”: exempt rows 15 Other Private Label/Store Brand, 16 Other (Specify), and 17 None of these from the Q7 awareness filter.
+- Q8: “✓ INDICATES SHOW THAT BRAND IN THAT CATEGORY”: allow only these row:column combinations: 1:1,2,3; 2:1,3; 3:3; 4:2; 5:2; 6:2; 7:3; 8:1; 9:1,2; 10:2; 11:2; 12:1,2; 13:1,2; 14:2; 15:1,2,3; 16:1,2,3; 17:1,2,3. Hide or disable all other cells.
+- Q8: “Select all that apply in each column”: use column-based grouping for the minimum-selection check, requiring at least one answer independently in each displayed category column. Apply row 17 exclusivity within each column only.
+- Q8: “Other (Specify)”: add a write-in field to row 16.
+- Q8: “FROM Q8 ON, SHOW ONLY THE CORE BRANDS LISTED HERE”: retain the downstream core-brand restriction, with the stated Q18 tracking exception.
+- Q8: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q8: Review: The category columns have no Q1a conditions, although only categories purchased at Q1a should be shown.
+- Q8: Review: There are no brand-by-category eligibility restrictions, although the instructions require brands to appear only in their designated categories.
+- Q8: Review: The None of these row is subject to the Q7 awareness filter instead of always being available as instructed.
+- Q8: Review: None of these is not exclusive within each category, allowing respondents to select it alongside purchased brands.
+- Q8: Review: Other (Specify) has no write-in field for respondents to specify the other brand.
+- Q9: “ALWAYS SHOW PRIVATE LABEL”: exempt Other Private Label/Store Brand (7), Other (Specify) (98), and Not sure (99) from the Q7 awareness filter.
+- Q9: Review: Q9 adds Q7.any to its base, although it must be asked of all parchment shoppers at Q1b=1 with private label always available.
+- Q9: Review: Q9 uses Q7.r5 to filter Field Day, whereas the supplied brand mapping identifies r5 as Chemex and r7 as Field Day.
+- Q9: Review: Q9 anchors Other (Specify) with randomize="0", although this option should participate in randomization and only Not sure is designated as anchored.
+- Q10: “ALWAYS SHOW PRIVATE LABEL”: exempt Other Private Label/Store Brand (10), Other (Specify) (98), and Not sure (99) from the Q7 awareness filter.
+- Q10: Review: Q10 adds Q7.any to its base, although it must be asked of all sandwich/snack bag shoppers at Q1b=2 with private label always available.
+- Q10: Review: Q10 anchors Other (Specify) with randomize="0", although this option should participate in randomization and only Not sure is designated as anchored.
+- Q12a shows rows picked at Q12, but Q12 has no row worded like "PaperChef"; "Beyond Gourmet"; "Glad"; "Field Day". Check the wording or the rowCond for these rows.
+- Q12a: “SHOW AS GRID WITH BRANDS AS COLUMNS”: visually transpose the supplied brand-row/source-column structure. Keep the Q12 filter on the brand dimension; randomize the source dimension, keeping Other (Specify) (98) and Don’t remember (99) at the end in that order.
+- Q12a: “Other (Specify)” (98): provide a separate write-in field for each applicable brand.
+- Q12a: “Select all that apply”: allow multiple sources independently for each brand. Don’t remember (99) must exclude all other sources only for that same brand.
+- Q12a: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q12a: Review: Other and Don’t remember are included in the column shuffle without anchoring, although both options must remain anchored.
+- Q12a: Review: Don’t remember is not exclusive for each brand, although the instructions explicitly require exclusivity.
+- Q12a: Review: Other (Specify) has no open-entry field, although a write-in response is required.
+- Q14: Q1a can contain several purchased categories. The notes do not specify whether Q14–Q16 repeat for each category or use one assigned category; confirm the applicable-category selection rule.
+- Q15: Use the same applicable category as Q14; the rule selecting one category or repeating Q14–Q16 for several Q1a categories requires confirmation.
+- Q16: “FOR HALF SAMPLE SHOW OPTIONS AS 1-2-3-4-5 AND FOR THE OTHER HALF SHOW AS 5-4-3-2-1”: display the full ascending sequence when Q16_ORDER=1 and the full descending sequence when Q16_ORDER=2. Keep the assigned sequence across category iterations without changing response codes.
+- Q16: Review: All respondents see options in ascending order, whereas half the sample must see 1–2–3–4–5 and the other half 5–4–3–2–1.
+- Q16: Decipher stores each looped question once per item (for example Q16_1); conditions after the loop that use these answers need the per-item names
+- Q17: Review: Code 12 has randomize="0", preventing it from being randomized within the Natural/Specialty category as instructed.
+- Q18: Apply the zero_unselected autofill after accepting ranks 1, 2 and 3: store numeric 0 for every unranked brand, including an unranked Other. Do not leave unranked brands missing.
+- Q18: Review: The rank choices lack explicit values of 1, 2, and 3, so their default zero-based values do not implement the required rank coding.
+- Q18: Review: Unranked brands remain unanswered rather than being coded as 0 as instructed.
+- Q19: BLOCKING: Q19 has no brand answer list, and its instructions identify no source list. Supply the original brand codes and labels for each category before programming the checkbox. Do not invent brands or infer that Q7, Q8 or Q18 is the source. Randomize the supplied brand rows independently within each category screen.
+- Q19: Review: Each category question contains no brand answer rows, making the required selection of exactly two brands impossible.
+- Q19: Review: The category questions have no row shuffle, although brand rows must be randomized.
+- Q19: Decipher stores each looped question once per item (for example Q19_1); conditions after the loop that use these answers need the per-item names
+- Q20: Implement a conditional answer-list switch within the loop, which a single list_from cannot express: product 1 uses the complete Q9 list, codes 1–7 and 98; product 2 uses the complete Q10 list, codes 1–10 and 98. Exclude code 99 from both. Preserve each source's codes, labels and Other specify field; do not restrict to previously selected brands. Do not reuse the parchment list for product 2.
+- Q20: Randomize every answer in each product list, including Other (Specify) code 98; do not apply a source question's anchoring or randomize="0" to Other.
+- Q20: Review: The same hard-coded parchment brand list is shown for both products, instead of using the Q9 list for parchment and the Q10 list for sandwich/snack bags, excluding Not sure.
+- Q20: Review: Other (Specify) is anchored with randomize="0", although the instructions require randomizing the brand list without an anchored option.
+- Q20: Decipher stores each looped question once per item (for example Q20_1); conditions after the loop that use these answers need the per-item names
+- Q21: SHOW THE NEXT THREE QUESTIONS ON THE SAME SCREEN: Q21–Q23.
+- Q21: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q22: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q23: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q24: Decipher stores each looped question once per item (for example Q24_1); conditions after the loop that use these answers need the per-item names
+- Q25: Complete the grid's brand rows from Q25_BRANDS, including code 22 Other Private Label/Store Brand, which is missing from the supplied Q25 rows.
+- Q25: Set explicit scale column values 0,1,2,3,4,5,6,7,8,9,10 using the supplied Q25 labels. Do not allow default values 1–11.
+- Q25: BLOCKING: The category brand table is not supplied. Q25_BRANDS must be recalculated for the current Q11 category using that table; its exact competitor membership cannot be inferred from the catalog.
+- Q25: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q25: Review: The same Q25_BRANDS mask is used in every category iteration without category-specific filtering, rather than showing the assigned category’s competitors that the respondent knows at Q7.
+- Q25: Review: The grid has no private-label row, although private label must be included for each category.
+- Q25: Decipher stores each looped question once per item (for example Q25_1); conditions after the loop that use these answers need the per-item names
+- Q25a: Set explicit scale column values 0,1,2,3,4,5,6,7,8,9,10 using the supplied Q25a labels. Do not allow default values 1–11.
+- Q25a: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q25a: Review: The same Q25a_BRANDS mask is used for both products without product-specific filtering, rather than restricting each iteration to that product’s listed competitors known at Q7.
+- Q25a: Decipher stores each looped question once per item (for example Q25a_1); conditions after the loop that use these answers need the per-item names
+- Q26: Materialize the Q26_BRANDS answer list as grid columns before applying option_conditions; retain the supplied 15 statements as rows. Include column 99 NONE OF THESE BRANDS and enforce its exclusivity separately within each statement row.
+- Q26: Q26 has an option condition for code 1, which it does not have.
+- Q26: Q26 has an option condition for code 2, which it does not have.
+- Q26: Q26 has an option condition for code 3, which it does not have.
+- Q26: Q26 has an option condition for code 4, which it does not have.
+- Q26: Q26 has an option condition for code 5, which it does not have.
+- Q26: Q26 has an option condition for code 6, which it does not have.
+- Q26: Q26 has an option condition for code 7, which it does not have.
+- Q26: Q26 has an option condition for code 8, which it does not have.
+- Q26: Q26 has an option condition for code 9, which it does not have.
+- Q26: Q26 has an option condition for code 10, which it does not have.
+- Q26: Q26 has an option condition for code 11, which it does not have.
+- Q26: Q26 has an option condition for code 12, which it does not have.
+- Q26: Q26 has an option condition for code 13, which it does not have.
+- Q26: Q26 has an option condition for code 14, which it does not have.
+- Q26: Q26 has an option condition for code 15, which it does not have.
+- Q26: Q26 has an option condition for code 16, which it does not have.
+- Q26: Q26 has an option condition for code 17, which it does not have.
+- Q26: Q26 has an option condition for code 18, which it does not have.
+- Q26: Q26 has an option condition for code 19, which it does not have.
+- Q26: Q26 has an option condition for code 20, which it does not have.
+- Q26: Q26 has an option condition for code 21, which it does not have.
+- Q26: Q26 has the base "SHOW IF YOU CARE (IF AWARE AT Q7) + UP TO 3 CATEGORY COMPETITORS (FROM CATEGORY BRAND TABLE) AWARE OF AT Q7, SELECTED ON" but no show-if.
+- Q26: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q26: Review: No brand columns or selection logic are provided, although the grid must show If You Care when known at Q7 plus up to three known category competitors selected on least fill.
+- Q26: Review: The required None of these brands column, exclusive within each row, is missing.
+- Q26 has no rows or scale points, so no grid cells were invented.
+- Q26: Decipher stores each looped question once per item (for example Q26_1); conditions after the loop that use these answers need the per-item names
+- Q27: Materialize the Q27_BRANDS answer list as grid columns before applying option_conditions; retain the supplied 21 traits as rows. Include column 99 NONE OF THESE BRANDS and enforce its exclusivity separately within each trait row.
+- Q27: Q27 has an option condition for code 1, which it does not have.
+- Q27: Q27 has an option condition for code 14, which it does not have.
+- Q27: Q27 has an option condition for code 12, which it does not have.
+- Q27: Q27 has an option condition for code 2, which it does not have.
+- Q27: Q27 has an option condition for code 18, which it does not have.
+- Q27: Q27 has an option condition for code 8, which it does not have.
+- Q27: Q27 has an option condition for code 19, which it does not have.
+- Q27: Q27 has an option condition for code 10, which it does not have.
+- Q27: Q27 has an option condition for code 5, which it does not have.
+- Q27: Q27 has an option condition for code 9, which it does not have.
+- Q27: Q27 has an option condition for code 7, which it does not have.
+- Q27: Q27 has an option condition for code 17, which it does not have.
+- Q27: Q27 has the base "SHOW IF YOU CARE (IF AWARE AT Q7) + UP TO 3 CORE COMPETITORS AWARE OF AT Q7 (UP TO 2 IF IF YOU CARE SHOWN)." but no show-if.
+- Q27: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q27: Review: No brand columns or selection logic are provided, although the grid must show If You Care when known at Q7 and up to three known core competitors, reduced to two when If You Care is shown, prioritizing assigned categories and then least fill.
+- Q27: Review: The required None of these brands column, exclusive within each row, is missing.
+- Q27 has no rows or scale points, so no grid cells were invented.
+- Q29: Place Q29 after Q28 and before any campaign images, regardless of HV_BlockOrder.
+- Q29: Bind block presentation to the stored HV_BlockOrder assignment, not to an independent shuffle: value 1 runs all of Block A then all of Block B; value 2 runs all of Block B then all of Block A. Keep each block's internal question sequence and keep all Block B activation iterations together. Q32 follows both blocks.
+- Q29: IYC to confirm which outlets carried editorial coverage versus paid ads; paid placements are shown as creative in Block B instead.
+- Q29: Confirm with Praytell the control outlet with no If You Care coverage; its identity and code are not supplied.
+- Q29: Review: The supplied XML does not implement or store the required random 50/50 assignment to Block A-first versus Block B-first or route respondents through the blocks in their assigned order.
+- Q30: upload IYC_approved_photo_of_Busy_Philipps_wear.png to the survey's static files (IYC-approved photo of Busy Philipps wearing the If You Care parchment paper dress during New York Fashion Week)
+- Q30: Show Q30–Q30f on one screen with the approved image kept visible throughout.
+- Q30a: upload IYC_approved_photo_of_Busy_Philipps_wear.png to the survey's static files (IYC-approved photo of Busy Philipps wearing the If You Care parchment paper dress during New York Fashion Week)
+- Q30b: upload IYC_approved_photo_of_Busy_Philipps_wear.png to the survey's static files (IYC-approved photo of Busy Philipps wearing the If You Care parchment paper dress during New York Fashion Week)
+- Q30c: upload IYC_approved_photo_of_Busy_Philipps_wear.png to the survey's static files (IYC-approved photo of Busy Philipps wearing the If You Care parchment paper dress during New York Fashion Week)
+- Q31: upload Paid_social_ad_Meta_Instagram_Facebook_T.png to the survey's static files (Paid social ad (Meta – Instagram/Facebook): “The dress is unexpected. The performance isn’t.” — 1x1 version)
+- Q31: upload Social_ad_70_square_ft_of_non_stick_That.png to the survey's static files (Social ad: “70 square ft of non-stick. That’s how we roll.” (parchment))
+- Q31: upload Social_ad_Just_as_strong_as_your_coffee_.png to the survey's static files (Social ad: “Just as strong as your coffee” (coffee filters))
+- Q31: upload Creator_video_A_51_sec.png to the survey's static files (Creator video A (51 sec))
+- Q31: upload Creator_video_B_31_sec.png to the survey's static files (Creator video B (31 sec))
+- Q31: Show only the current activation's creative on its own screen, branded as it ran: item 1 uses the paid social ad's 1x1 version; item 2 uses “70 square ft of non-stick. That’s how we roll.”; item 3 uses “Just as strong as your coffee”; item 4a uses Creator video A; item 4b uses Creator video B. High-resolution files are needed for activations 2 and 3.
+- Q31: For video iterations, implement a media player with sound on by default and a replay control. Hide and disable Next until the assigned video has played in full. Release Next on verified playback completion, not a fixed page timer; seeking over unwatched content must not satisfy completion. This playback and navigation gating requires custom programming.
+- Q31: Q31 has the base "|  | Activation | Creative |
+| 1 | Paid social ad (Meta – Instagram/Facebook): “The dress is unexpected. The performance" but no show-if.
+- Q31: Review: Every loop iteration presents all five activations rather than presenting only the current activation, exposing respondents to both creator-video alternatives instead of only their assigned video.
+- Q31: Review: The creator-video iterations have no video playback, default sound, replay option, or Next-button lock until completion, although all of these are required.
+- Q31: Review: The supplied XML references HV_CreatorVideo but does not implement the required random 50/50 creator-video assignment and storage.
+- Q31: Decipher stores each looped question once per item (for example Q31_1); conditions after the loop that use these answers need the per-item names
+- Q32: ASK ALL AFTER BOTH BLOCKS.
+- Q33: upload Website_product_image_Parchment_Baking_P.png to the survey's static files (Website product image: Parchment Baking Paper)
+- Q33: upload Website_product_image_Parchment_Baking_S.png to the survey's static files (Website product image: Parchment Baking Sheets)
+- Q33: upload Website_product_image_Baking_Cups.png to the survey's static files (Website product image: Baking Cups)
+- Q33: upload Website_product_image_Paper_Loaf_Pans.png to the survey's static files (Website product image: Paper Loaf Pans)
+- Q33: upload Website_product_image_Parchment_Baking_R.png to the survey's static files (Website product image: Parchment Baking Rounds)
+- Q33: upload Website_product_image_Paper_Cake_Pie_Pan.png to the survey's static files (Website product image: Paper Cake & Pie Pans)
+- Q33: upload Website_product_image_Kitchen_Twine.png to the survey's static files (Website product image: Kitchen Twine)
+- Q33: upload Website_product_image_Non_Stick_Parchmen.png to the survey's static files (Website product image: Non-Stick Parchment Roasting Bags)
+- Q33: upload Website_product_image_Cheesecloth.png to the survey's static files (Website product image: Cheesecloth)
+- Q33: upload Website_product_image_Paper_Snack_and_Sa.png to the survey's static files (Website product image: Paper Snack and Sandwich Bags)
+- Q33: upload Website_product_image_Unbleached_Wax_Pap.png to the survey's static files (Website product image: Unbleached Wax Paper)
+- Q33: upload Website_product_image_Aluminum_Foil.png to the survey's static files (Website product image: Aluminum Foil)
+- Q33: upload Website_product_image_Heavy_Duty_Aluminu.png to the survey's static files (Website product image: Heavy Duty Aluminum Foil)
+- Q33: upload Website_product_image_Coffee_Filters.png to the survey's static files (Website product image: Coffee Filters)
+- Q33: upload Website_product_image_Basket_Coffee_Filt.png to the survey's static files (Website product image: Basket Coffee Filters)
+- Q33: upload Website_product_image_Multi_Use_Coffee_F.png to the survey's static files (Website product image: Multi-Use Coffee Filters)
+- Q33: upload Website_product_image_Tea_Filters.png to the survey's static files (Website product image: Tea Filters)
+- Q33: upload Website_product_image_Sponge_Cloths.png to the survey's static files (Website product image: Sponge Cloths)
+- Q33: upload Website_product_image_Reusable_Paper_Tow.png to the survey's static files (Website product image: Reusable Paper Towels)
+- Q33: upload Website_product_image_Household_Gloves.png to the survey's static files (Website product image: Household Gloves)
+- Q33: upload Website_product_image_Automatic_Dishwash.png to the survey's static files (Website product image: Automatic Dishwasher Tablets)
+- Q33: upload Website_product_image_Large_Trash_Bags.png to the survey's static files (Website product image: Large Trash Bags)
+- Q33: upload Website_product_image_Tall_Kitchen_Bags.png to the survey's static files (Website product image: Tall Kitchen Bags)
+- Q33: Ask after the campaign section.
+- Q33: Preserve the complete supplied answer list, codes 1–23 and 98 Other (Specify), including its write-in field. In particular, do not omit 16 Multi-Use Coffee Filters, 17 Tea Filters, 18 Sponge Cloths, 19 Reusable Paper Towels, 20 Household Gloves, 21 Automatic Dishwasher Tablets, 22 Large Trash Bags, or 23 Tall Kitchen Bags.
+- Q34: Show Q34, Q34a, and Q34b together on the same screen for each eligible category/product. Update dependent wording and Q34b visibility as answers change on that screen.
+- Q34: Build the competitor answer list conditionally by HID_Q34_CURRENT: values 1–3 use the corresponding category brand table referenced at Q11; value 4 uses the Q9 answer list; value 5 uses the Q10 answer list. Exclude If You Care from every list, retain the source codes, wording, and specify options, and append anchored code 96, I ONLY BUY IF YOU CARE. Do not restrict competitor lists to previously selected brands. A conditional answer-list source cannot be represented by one list_from.
+- Q34: The category brand table referenced at Q11 is not supplied. Obtain its category-specific competitor lists, codes, and wording before programming iterations 1–3; Q11's category-assignment labels are not competitor answer lists.
+- Q34: Review: The only answer offered is I ONLY BUY IF YOU CARE, whereas each iteration must also include its category or product brand list with If You Care excluded.
+- Q34a: wording that changes by market is kept as one version, because it also pipes an answer.
+- Q34a: Review: When Q34=96, the XML pipes the selected option text instead of inserting “other brands you have used” as instructed.
+- Q34b: wording that changes by market is kept as one version, because it also pipes an answer.
+- Q34b: Review: The XML leaves “[INSERT: better / worse]” unresolved instead of inserting “better” when Q34a=4–5 and “worse” when Q34a=1–2.
+- Q34: Decipher stores each looped question once per item (for example Q34_1); conditions after the loop that use these answers need the per-item names
+- Q35: upload Current_If_You_Care_branded_pack_family_.png to the survey's static files (Current If You Care branded pack family image: parchment, sandwich/snack bags, coffee filters)
+- Q36: Display the category headings with their groups: In-store / Shopping (1–4); Online Shopping & Search (5–11); Media & Content (12–16); Advertising & Influencers (17–23); Personal Sources (24–25).
+- Q36: Review: The XML anchors Other (code 98) with randomize="0", although the instructions require randomizing choices and designate only None of these (code 99) as anchored.
+- Q37: Preserve explicit scale column values 0–10 from the supplied options; do not use implicit values 1–11.
+- Q37: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q37a: Render one bipolar slider per original row, not a radio grid. Use the first supplied statement in each pair as Statement A and the second as Statement B, preserving their complete wording as the opposing endpoint labels. Display 5 = NEUTRAL at the midpoint.
+- Q37a: Use Q37a_ORIENTATION_r1, Q37a_ORIENTATION_r2, and Q37a_ORIENTATION_r3 for their respective original rows, regardless of randomized row order. Orientation 1 places Statement A left and Statement B right; orientation 2 places Statement B left and Statement A right.
+- Q37a: Implement orientation-aware scoring with explicit stored integer values 0–10. For physical slider position x measured 0–10 from left to right, save 10-x for orientation 1 and x for orientation 2. Statement A's endpoint must mean 10 and Statement B's endpoint 0. Restore saved answers with the inverse transformation, without recoding twice. Per-row endpoint placement and scoring require custom programming beyond the slider style field.
+- Q37a: Q37a: a slider fits a single choice or rating question. (style)
+- Q37a: Wide grid for phones: consider showing it as a card sort (one row at a time). Ask for it as a request or set the style to card sort; nothing changes until then.
+- Q37a: Review: The XML uses a radio grid rather than the required 0–10 sliders with the opposing statements at opposite endpoints.
+- Q37a: Review: The XML does not randomize which statement in each pair appears on the left versus the right, as required.
+- Q37a: Review: The XML provides no explicit numeric coding or recoding to store each pair with 10 meaning full agreement with Statement A and 0 meaning full agreement with Statement B, regardless of presentation side.
+- D6: THANK AND CLOSE: immediately after D6 is submitted and saved, execute the survey's successful-completion action and display its thank-you/close page. This is a normal completion, not a screen-out.
+- Question text longer than SPSS's 256-character variable label at Q37a: give each a short reporting label.
+- Answer labels longer than SPSS's 120-character value label at Q8: they are cut short in the SPSS file.
