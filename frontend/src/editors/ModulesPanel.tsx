@@ -1,10 +1,28 @@
 import { useEffect, useState } from "react";
-import { addLookup, getModules, removeLookup, setAutosuggest, type ModulesState } from "../studyApi";
+import {
+  addLookup,
+  addTypingFromWeights,
+  getModules,
+  removeLookup,
+  removeTyping,
+  setAutosuggest,
+  type ModulesState,
+} from "../studyApi";
 
 /** A lookup name from a label: letters, digits and _, starting with h ("Region" -> hREGION). */
 export function lookupName(label: string): string {
   const core = label.toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
   return core ? `h${core}`.slice(0, 31) : "";
+}
+
+/** "TRIPS = Q8" and "ATT2 = Q5:2" lines as a name -> question (and row) mapping. */
+export function parseMapping(text: string): Record<string, string> {
+  const mapping: Record<string, string> = {};
+  for (const line of text.split(/[\n;]+/)) {
+    const [name, target] = line.split("=").map((part) => part?.trim() ?? "");
+    if (name && target) mapping[name] = target.replace(/\s+/g, "");
+  }
+  return mapping;
 }
 
 /** Autosuggest boxes for long lists, and lookup tables such as ZIP code to region. */
@@ -23,6 +41,10 @@ export function ModulesPanel({
   const [question, setQuestion] = useState("");
   const [digits, setDigits] = useState("5");
   const [file, setFile] = useState<File | null>(null);
+  const [typingName, setTypingName] = useState("hSEG");
+  const [typingLabel, setTypingLabel] = useState("Segment");
+  const [weights, setWeights] = useState<File | null>(null);
+  const [mapping, setMapping] = useState("");
 
   useEffect(() => {
     let current = true;
@@ -159,6 +181,75 @@ export function ModulesPanel({
         ) : (
           <p className="text-xs text-muted">A lookup reads a typed answer; the questionnaire has no text questions.</p>
         )}
+      </section>
+
+      <section aria-label="Typing tools" className="space-y-2 rounded-lg border border-line bg-surface p-3">
+        <h3 className="font-medium text-ink">Segment typing tools</h3>
+        <p className="text-xs text-muted">
+          The survey puts each respondent in a segment from a few answers, as they take it, so quotas and routing can use
+          the segment. Add one from the Segments panel (Program in survey), or upload the client's weights: one column per
+          segment, one row per question (Q5r1, Q6) and a Constant row.
+        </p>
+        <ul className="space-y-2">
+          {(state.typing_tools ?? []).map((tool) => (
+            <li className="space-y-1 text-xs" key={tool.id}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-ink">{tool.id}</span>
+                <span className="text-muted">
+                  {tool.segments.join(", ")}; set after {tool.after ?? "?"} from{" "}
+                  {tool.inputs.map((item) => (item.row ? `${item.question} row ${item.row}` : item.question)).join(", ")}
+                  {" "}({tool.source}
+                  {tool.accuracy != null && `, ${Math.round(100 * tool.accuracy)}% held-out accuracy`})
+                </span>
+                <button className={button} disabled={busy} onClick={() => void apply(() => removeTyping(projectId, tool.id))} type="button">
+                  Remove
+                </button>
+              </div>
+              {tool.warnings.map((warning) => (
+                <p className="text-warn" key={warning}>
+                  {warning}
+                </p>
+              ))}
+            </li>
+          ))}
+        </ul>
+        <div className="grid gap-2 border-t border-line pt-2 text-xs sm:grid-cols-2">
+          <label className="flex flex-col gap-1">
+            Variable name
+            <input className="rounded border border-line-strong bg-surface p-1" onChange={(e) => setTypingName(e.target.value)} value={typingName} />
+          </label>
+          <label className="flex flex-col gap-1">
+            Title
+            <input className="rounded border border-line-strong bg-surface p-1" onChange={(e) => setTypingLabel(e.target.value)} value={typingLabel} />
+          </label>
+          <label className="flex flex-col gap-1">
+            Weights (Excel or CSV)
+            <input accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => setWeights(e.target.files?.[0] ?? null)} type="file" />
+          </label>
+          <label className="flex flex-col gap-1">
+            Names no question matches (one per line: TRIPS = Q8, ATT2 = Q5:2)
+            <textarea className="rounded border border-line-strong bg-surface p-1" onChange={(e) => setMapping(e.target.value)} rows={2} value={mapping} />
+          </label>
+          <div className="sm:col-span-2">
+            <button
+              className={button}
+              disabled={busy || !typingName.trim() || !weights}
+              onClick={() =>
+                weights &&
+                void apply(() =>
+                  addTypingFromWeights(
+                    projectId,
+                    { name: typingName.trim(), label: typingLabel.trim(), mapping: parseMapping(mapping) },
+                    weights,
+                  ),
+                )
+              }
+              type="button"
+            >
+              Add typing tool
+            </button>
+          </div>
+        </div>
       </section>
     </div>
   );

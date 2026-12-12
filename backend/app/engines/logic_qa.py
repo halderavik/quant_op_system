@@ -105,9 +105,11 @@ def run_logic_qa(
         Agreement, per-question counts, issues with example answers, and warnings.
     """
     from app.engines.decipher_modules import with_lookups
+    from app.engines.typing_tool import with_typing_tools
 
-    # Reason: lookup tables are derived variables only once built; the test reads them too.
-    document = with_lookups(document)
+    # Reason: lookup tables and typing tools are derived variables only once built; the
+    # test reads them too.
+    document = with_typing_tools(with_lookups(document))
     specs = parse_survey(xml, items, [q.model_dump(mode="json") for q in document.questions])
     for spec in specs:
         # Reason: synthetic data makes screen-out answers rare; a logic test wants
@@ -498,6 +500,12 @@ def derived_value(
     """
     if variable.lookup is not None:
         return _looked_up(variable, answers)
+    if variable.typing is not None:
+        from app.engines.typing_tool import typed_segment
+
+        return typed_segment(
+            variable.typing, answers, {question.id: question for question in document.questions}
+        )
     if variable.id in answers and variable.values and all(v.when is None for v in variable.values):
         return answers[variable.id]  # an assigned value stays the same for the respondent
     questions = {question.id: question for question in document.questions}

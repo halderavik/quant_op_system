@@ -402,7 +402,19 @@ export type ModulesState = {
   lists: ModuleList[];
   typed: { id: string; text: string }[];
   lookups: Lookup[];
+  typing_tools?: TypingToolInSurvey[];
+  typing_questions?: { id: string; text: string; type: string }[];
   summary?: string;
+};
+export type TypingToolInSurvey = {
+  id: string;
+  label: string;
+  source: string;
+  accuracy: number | null;
+  after: string | null;
+  segments: string[];
+  inputs: { name: string; question: string; row: string | null }[];
+  warnings: string[];
 };
 
 function modulesUrl(projectId: string): string {
@@ -437,6 +449,33 @@ export async function addLookup(
 /** Remove a lookup table; the XML is rebuilt. */
 export async function removeLookup(projectId: string, name: string): Promise<ModulesState> {
   return parse(await fetch(`${modulesUrl(projectId)}/lookups/${encodeURIComponent(name)}`, { method: "DELETE" }));
+}
+
+/** Program a segmentation's typing tool into the survey; the XML is rebuilt. */
+export async function addTypingFromSegmentation(
+  projectId: string,
+  body: { artifact_id: string; name: string; label: string; k?: number | null; mapping?: Record<string, string> },
+): Promise<ModulesState> {
+  return parse(await send(`${modulesUrl(projectId)}/typing-tools/from-segmentation`, body));
+}
+
+/** Program a client's typing tool from a sheet of weights (Excel or CSV); the XML is rebuilt. */
+export async function addTypingFromWeights(
+  projectId: string,
+  tool: { name: string; label: string; mapping: Record<string, string> },
+  file: File,
+): Promise<ModulesState> {
+  const data = new FormData();
+  data.append("name", tool.name);
+  data.append("label", tool.label);
+  data.append("mapping", JSON.stringify(tool.mapping));
+  data.append("file", file);
+  return parse(await fetch(`${modulesUrl(projectId)}/typing-tools/from-weights`, { method: "POST", body: data }));
+}
+
+/** Remove a typing tool; the XML is rebuilt. */
+export async function removeTyping(projectId: string, name: string): Promise<ModulesState> {
+  return parse(await fetch(`${modulesUrl(projectId)}/typing-tools/${encodeURIComponent(name)}`, { method: "DELETE" }));
 }
 
 // ---------------------------------------------------------------- questionnaire package

@@ -250,7 +250,7 @@ Open the **Fieldwork** tab (beside Live quality). It pulls the project's Deciphe
 Open the **Study tools** tab.
 - **Tracking:** **Next wave** makes a new project with the questionnaire (and its planned logic), tab spec, weighting setup and report plan, but no data. **Wave changes** marks the questionnaire changes that break trend comparability: type, wording, answers, grid rows and base. **Trend tables** test each wave against the one before at 95%, weighted when a wave has a project weight.
 - **Languages:** translates what respondents see, keeping brand names, codes and piping as written. A reviewer edits and signs off each language; when the questionnaire changes, only the changed text is translated again and the language needs review. Each language exports to Word or PDF, or builds as its own survey XML.
-- **Segments:** compares K-means solutions on separation, stability and smallest segment, recommends one, names the segments from what sets them apart, adds `SEG_<k>` to the data as a new dataset version, and gives an Excel typing tool that classifies new respondents from a few questions.
+- **Segments:** compares K-means solutions on separation, stability and smallest segment, recommends one, names the segments from what sets them apart, adds `SEG_<k>` to the data as a new dataset version, and gives an Excel typing tool that classifies new respondents from a few questions. **Program in survey** puts the same typing tool into the Decipher survey as a hidden segment question (`hSEG`), so quotas and routing can use each respondent's segment while they take it; a client's own weights sheet (one column per segment and a Constant row) can be added in the Modules tab instead.
 
 ### Project tab: proposal, client sign-off, data delivery
 

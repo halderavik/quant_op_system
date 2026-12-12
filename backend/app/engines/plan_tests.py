@@ -43,7 +43,7 @@ RESET_REMINDER = (
 
 
 def plan_checks(document: Questionnaire) -> list[RequestCheck]:
-    """Scripted respondents written from the plan, the quotas and the lookups.
+    """Scripted respondents written from the plan, the quotas, the lookups and the typing tools.
 
     Args:
         document: Questionnaire with programming and quotas.
@@ -55,7 +55,14 @@ def plan_checks(document: Questionnaire) -> list[RequestCheck]:
     checks.extend(_assignment_checks(document))
     checks.extend(_screen_out_checks(document))
     checks.extend(_lookup_checks(document))
+    checks.extend(_typing_checks(document))
     return checks
+
+
+def _typing_checks(document: Questionnaire) -> list[RequestCheck]:
+    from app.engines.typing_tool import typing_checks
+
+    return typing_checks(document)[0]
 
 
 def _assignment_checks(document: Questionnaire) -> list[RequestCheck]:

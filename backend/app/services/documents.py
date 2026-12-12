@@ -418,6 +418,7 @@ _PROGRAMMER_FIELDS = (
     "languages",
     "translations",
     "lookups",
+    "typing_tools",
     "quota_file",
     "clarifications",
     "missing_inputs",

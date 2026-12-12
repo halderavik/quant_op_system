@@ -42,8 +42,9 @@ def compile_decipher(
         Survey XML and a coverage report. A failed report is not ready to import.
     """
     from app.engines.decipher_modules import with_lookups
+    from app.engines.typing_tool import with_typing_tools
 
-    document = with_lookups(document)
+    document = with_typing_tools(with_lookups(document))
     issues = _structure_issues(document)
     if issues:
         return DecipherProgram(
@@ -557,6 +558,8 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
             lines.append(f"{keyword} {condition}:\n    {name}.val = {name}.{row}.index")
     if variable.lookup is not None:
         lines = _lookup_lines(parent, variable, name, build)
+    if variable.typing is not None:
+        lines = _typing_lines(variable, name, build)
     if variable.device:
         lines = device_lines(variable, name, rows)
     parent.append(ET.Comment(f" {variable.id}: {_comment(variable.definition)} "))
@@ -646,6 +649,26 @@ def _lookup_lines(
     add_element(parent, "exec", init, when="init")
     build.data_files[lookup_file_name(name)] = lookup_data(table)
     return [lines]
+
+
+def _typing_lines(variable: DerivedVariable, name: str, build: SurveyBuild) -> list[str]:
+    """Score every segment from the answers the typing tool reads and keep the highest.
+
+    Returns:
+        The exec lines, or none (with a warning) when the tool cannot be built.
+    """
+    from app.engines.typing_tool import respondent_for, typing_code, typing_problem
+
+    tool = variable.typing
+    assert tool is not None
+    problem = typing_problem(tool, list(build.questions.values()))
+    if problem:
+        _note_warning(build, problem)
+        return []
+    for value in tool.values:
+        if respondent_for(tool, value.code, build.questions) is None:
+            _note_warning(build, f"{tool.id}: no answers put a respondent in {value.label}.")
+    return [typing_code(tool, name, build.questions, build.labels, build.rows, build.cols)]
 
 
 def device_kind(label: str) -> str | None:

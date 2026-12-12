@@ -390,6 +390,44 @@ class LookupTable(BaseModel):
         return self
 
 
+class TypingInput(BaseModel):
+    """One answer a typing tool scores, as a number.
+
+    A choice question gives the chosen answer's code; a grid row (``row`` set, a matrix
+    item's number) the code of the column chosen in it; a multiple choice answer (``row``
+    set, an answer code) 1 when ticked and 0 when not; a number question the number.
+    """
+
+    # The name the weights use: a data column (Q5r1) or the client sheet's row name.
+    name: str
+    question: str
+    row: str | None = None
+
+
+class TypingTool(BaseModel):
+    """Puts each respondent in a segment from a few answers while they take the survey.
+
+    Every segment scores ``intercepts[code] + sum(weights[code][input] * answer)`` and the
+    highest score wins (the first segment listed on a tie). That is a multinomial logistic
+    regression, or a discriminant analysis's classification functions, on raw answers.
+    """
+
+    id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
+    label: str = ""
+    inputs: list[TypingInput] = Field(default_factory=list)
+    # The segments, in tie order: code and name.
+    values: list[DerivedValue] = Field(default_factory=list)
+    intercepts: dict[str, float] = Field(default_factory=dict)
+    # Segment code -> input name -> weight.
+    weights: dict[str, dict[str, float]] = Field(default_factory=dict)
+    # Set after this question; the last input question in survey order when None.
+    after: str | None = None
+    # Where the weights came from, in plain words ("Segments: 4-segment solution").
+    source: str = ""
+    # Share of held-out respondents the weights classify correctly, when known.
+    accuracy: float | None = None
+
+
 class DerivedVariable(BaseModel):
     """A hidden or classification variable the questionnaire defines, such as a reader segment.
 
@@ -427,6 +465,9 @@ class DerivedVariable(BaseModel):
     # Set when the value is looked up from an answer in a table (the build adds these
     # from Questionnaire.lookups).
     lookup: SkipJsonSchema[LookupTable | None] = None
+    # Set when the value is a segment scored from answers (the build adds these from
+    # Questionnaire.typing_tools).
+    typing: SkipJsonSchema[TypingTool | None] = None
 
 
 class QuotaMarker(BaseModel):
@@ -579,6 +620,8 @@ class Questionnaire(BaseModel):
     translations: SkipJsonSchema[dict[str, dict[str, Translation]]] = Field(default_factory=dict)
     # Lookup tables (ZIP to region and the like), each compiled to a hidden variable.
     lookups: SkipJsonSchema[list[LookupTable]] = Field(default_factory=list)
+    # Segment typing tools, each compiled to a hidden segment variable.
+    typing_tools: SkipJsonSchema[list[TypingTool]] = Field(default_factory=list)
     # The uploaded quota file, matched to the questions; programs instead of planned quotas.
     quota_file: SkipJsonSchema[QuotaFile | None] = None
     # Rows of the uploaded clarification log, each a change the researcher accepts or rejects.

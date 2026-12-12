@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { downloadUrl } from "../api";
+import { parseMapping } from "../editors/ModulesPanel";
 import {
+  addTypingFromSegmentation,
   getSegmentation,
   getSegmentationVariables,
   type NamedVariable,
@@ -24,6 +26,7 @@ export function SegmentsPanel({ projectId, onChanged }: { projectId: string; onC
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [mapping, setMapping] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -242,6 +245,24 @@ export function SegmentsPanel({ projectId, onChanged }: { projectId: string; onC
                 <Button
                   disabled={!!busy}
                   onClick={() =>
+                    void act("program", async () => {
+                      const saved = await addTypingFromSegmentation(projectId, {
+                        artifact_id: result.artifact_id,
+                        name: "hSEG",
+                        label: "Segment",
+                        k: result.chosen,
+                        mapping: parseMapping(mapping),
+                      });
+                      setMessage(saved.summary ?? "The typing tool is in the survey.");
+                    })
+                  }
+                  size="sm"
+                >
+                  Program in survey
+                </Button>
+                <Button
+                  disabled={!!busy}
+                  onClick={() =>
                     void act("save", async () => {
                       const saved = await saveSegmentsToData(projectId, result.artifact_id);
                       setMessage(saved.summary);
@@ -254,6 +275,17 @@ export function SegmentsPanel({ projectId, onChanged }: { projectId: string; onC
                   Add segments to the data
                 </Button>
               </div>
+              {error.startsWith("No question matches") && (
+                <label className="flex flex-col gap-1 text-xs">
+                  Say which question each variable is (one per line: TRIPS = Q8, ATT2 = Q5:2), then program it again
+                  <textarea
+                    className="rounded border border-line-strong bg-surface p-1"
+                    onChange={(e) => setMapping(e.target.value)}
+                    rows={2}
+                    value={mapping}
+                  />
+                </label>
+              )}
               <p className="text-xs text-muted">
                 The typing tool uses {solution.typing.variables.map((v) => labels[v] ?? v).join(", ")} and classified{" "}
                 {Math.round(100 * solution.typing.accuracy)}% of a held-out quarter correctly (

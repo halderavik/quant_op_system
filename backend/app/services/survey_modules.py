@@ -1,4 +1,4 @@
-"""Autosuggest boxes and lookup tables for the Decipher survey, set from the Reporting tab."""
+"""Autosuggest boxes, lookup tables and typing tools for the Decipher survey, set from the Reporting tab."""
 
 from __future__ import annotations
 
@@ -58,6 +58,34 @@ def modules_state(db: Session, project_id: str, artifact_id: str | None = None) 
                 "rows": len(table.table),
             }
             for table in document.lookups
+        ],
+        "typing_tools": [_typing_view(tool, document, warnings) for tool in document.typing_tools],
+        "typing_questions": [
+            {"id": question.id, "text": question.text[:120], "type": question.type}
+            for question in document.questions
+            if question.type
+            in {"single_select", "screener", "rating", "grid", "matrix", "multi_select", "numeric"}
+        ],
+    }
+
+
+def _typing_view(tool: Any, document: Questionnaire, warnings: list[str]) -> dict[str, Any]:
+    from app.engines.typing_tool import placed_after
+
+    return {
+        "id": tool.id,
+        "label": tool.label,
+        "source": tool.source,
+        "accuracy": tool.accuracy,
+        "after": placed_after(tool, document.questions),
+        "segments": [value.label for value in tool.values],
+        "inputs": [
+            {"name": item.name, "question": item.question, "row": item.row} for item in tool.inputs
+        ],
+        "warnings": [
+            w
+            for w in warnings
+            if w.startswith(f"Typing tool {tool.id}") or w.startswith(f"{tool.id}: ")
         ],
     }
 
@@ -218,6 +246,118 @@ def remove_lookup(
     )
 
 
+def _check_typing_name(document: Questionnaire, name: str) -> None:
+    if not _NAME.match(name):
+        raise AppError(
+            "A segment variable name starts with a letter and has only letters, digits and _.",
+            "bad_request",
+            400,
+        )
+    taken = (
+        {item.id for item in document.questions}
+        | {item.id for item in document.derived_variables}
+        | {item.id for item in document.lookups}
+    )
+    if name in taken:
+        raise AppError(f"{name} is already a question or variable.", "bad_request", 400)
+
+
+def _save_typing(
+    db: Session,
+    storage: Any,
+    settings: Settings,
+    project_id: str,
+    document: Questionnaire,
+    tool: Any,
+) -> dict[str, Any]:
+    from app.engines.typing_tool import typing_problem
+
+    problem = typing_problem(tool, document.questions)
+    if problem:
+        raise AppError(problem, "bad_request", 400)
+    tools = [item for item in document.typing_tools if item.id != tool.id] + [tool]
+    reads = ", ".join(dict.fromkeys(item.question for item in tool.inputs))
+    return _rebuild(
+        db,
+        storage,
+        settings,
+        project_id,
+        document.model_copy(update={"typing_tools": tools}),
+        f"Typing tool {tool.id}: {len(tool.values)} segments from {reads} ({tool.source}).",
+    )
+
+
+def add_typing_from_segmentation(
+    db: Session,
+    storage: Any,
+    settings: Settings,
+    project_id: str,
+    *,
+    artifact_id: str,
+    name: str,
+    label: str,
+    k: int | None,
+    mapping: dict[str, str],
+) -> dict[str, Any]:
+    """Program the segmentation's typing tool into the survey, then rebuild the XML."""
+    from app.engines.typing_tool import from_segmentation
+    from app.services.segmentation_run import _latest
+
+    document = _document(db, project_id)
+    _check_typing_name(document, name)
+    content = _latest(db, project_id, artifact_id).content
+    tool = from_segmentation(content, document, name=name, label=label, k=k, mapping=mapping)
+    return _save_typing(db, storage, settings, project_id, document, tool)
+
+
+def add_typing_from_weights(
+    db: Session,
+    storage: Any,
+    settings: Settings,
+    project_id: str,
+    *,
+    name: str,
+    label: str,
+    filename: str,
+    content: bytes,
+    mapping: dict[str, str],
+) -> dict[str, Any]:
+    """Program a client's typing tool from its sheet of weights, then rebuild the XML."""
+    from app.engines.quota_file import read_workbook
+    from app.engines.typing_tool import from_weights
+
+    document = _document(db, project_id)
+    _check_typing_name(document, name)
+    sheets = read_workbook(content, filename)
+    tool = from_weights(
+        sheets,
+        document,
+        name=name,
+        label=label,
+        mapping=mapping,
+        source=f"client weights ({filename})",
+    )
+    return _save_typing(db, storage, settings, project_id, document, tool)
+
+
+def remove_typing(
+    db: Session, storage: Any, settings: Settings, project_id: str, name: str
+) -> dict[str, Any]:
+    """Remove a typing tool, then rebuild the XML."""
+    document = _document(db, project_id)
+    if name not in {item.id for item in document.typing_tools}:
+        raise AppError(f"There is no typing tool {name}.", "not_found", 404)
+    tools = [item for item in document.typing_tools if item.id != name]
+    return _rebuild(
+        db,
+        storage,
+        settings,
+        project_id,
+        document.model_copy(update={"typing_tools": tools}),
+        f"Removed typing tool {name}.",
+    )
+
+
 def _empty_spec() -> Any:
     from app.schemas.questionnaire import ProgrammingSpec
 
@@ -240,6 +380,9 @@ def _rebuild(
 
 __all__ = [
     "add_lookup",
+    "add_typing_from_segmentation",
+    "add_typing_from_weights",
+    "remove_typing",
     "lookup_from_pairs",
     "modules_state",
     "read_lookup",
