@@ -54,7 +54,7 @@ async def check_live(
     Returns:
         The request with its live results, and the screenshot file ids.
     """
-    from app.services.live_respondent import labels_from_content, run_live_checks
+    from app.services.live_respondent import data_reader, labels_from_content, run_live_checks
     from app.services.programming_requests import _latest, save_live_results
 
     document = _latest(db, project_id)
@@ -89,6 +89,7 @@ async def check_live(
             request.checks,
             labels_from_content(document, content),
             files=content.get("data_files") or {},
+            read_rows=data_reader(settings, url),
         )
         shots.extend(more)
     from app.services.stored_files import _write_export

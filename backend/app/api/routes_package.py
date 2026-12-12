@@ -87,13 +87,13 @@ def plan_tests_route(
 
 @router.post("/projects/{project_id}/decipher/plan-tests/live")
 async def live_plan_tests_route(
-    project_id: str, limit: int = 12, db: Session = Depends(get_db)
+    project_id: str, request: Request, limit: int = 12, db: Session = Depends(get_db)
 ) -> dict:
     """Take the generated checks' respondents through the uploaded test survey."""
     from app.services.plan_testing import live_plan_tests
 
     ProjectRepository(db).get(project_id)
-    return await live_plan_tests(db, project_id, limit)
+    return await live_plan_tests(db, project_id, limit, request.app.state.settings)
 
 
 @router.post("/projects/{project_id}/package/outputs")

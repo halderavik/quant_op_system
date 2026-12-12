@@ -130,23 +130,51 @@ def apply_style(node: ET.Element, question: Question) -> str | None:
     return None
 
 
+# Rows a grid shows on one screen before it gets long on a phone.
+LONG_GRID_ROWS = 10
+
+
 def wide_grid(question: Question) -> bool:
-    """A grid too wide or long for a phone screen as a table."""
-    return question.type in _GRID and (len(question.options) > 7 or len(question.matrix_items) > 10)
+    """A grid with so many rows that it makes a long page on a phone.
+
+    Decipher already shows a plain grid on a phone as stacked cards, one row with its
+    scale under it, with no sideways scrolling (checked live on selfserve/563/261207 at
+    375 px), so a wide scale needs nothing; only the number of rows matters.
+    """
+    return question.type in _GRID and len(question.matrix_items) > LONG_GRID_ROWS
 
 
 CARD_SORT_TODO = (
-    "Wide grid for phones: consider showing it as a card sort (one row at a time). "
-    "Ask for it as a request or set the style to card sort; nothing changes until then."
+    "Long grid for phones: Decipher stacks each row as a card on phones, but this many rows "
+    "make a long page; consider a card sort (one row at a time). Set the style to card sort "
+    "or ask for it as a request; nothing changes until then."
 )
+
+
+def too_many_rows(question: Question) -> str | None:
+    """A warning when a grid has more rows than the plan allows on one screen."""
+    spec = question.programming
+    cap = spec.max_rows if spec is not None else None
+    style = spec.style.kind if spec is not None and spec.style is not None else None
+    rows = len(question.matrix_items) if question.type in _GRID else len(question.options)
+    if cap is None or rows <= cap or style == "card_sort":
+        return None
+    return (
+        f"{question.id} has {rows} rows; the notes allow {cap} per screen. Show it as a card "
+        "sort (one row at a time), or split it into questions of at most "
+        f"{cap} rows (a virtual question can join them for reporting)."
+    )
+
 
 __all__ = [
     "CARD_SORT_TODO",
     "KIND_LABELS",
+    "LONG_GRID_ROWS",
     "STYLE_NAMESPACES",
     "STYLE_VERSIONS",
     "apply_style",
     "style_problem",
+    "too_many_rows",
     "uses_select",
     "wide_grid",
 ]

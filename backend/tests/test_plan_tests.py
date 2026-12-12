@@ -84,7 +84,7 @@ def test_plan_tests_route(tmp_path) -> None:
 
 
 def test_the_walker_reads_a_ranking_row_by_row() -> None:
-    """A drop-down per row holds each row's rank; unranked rows stay empty."""
+    """A drop-down per row holds each row's rank; an unranked row's val is -1, as in Decipher."""
     from app.engines.request_check import Labels, Survey, walk
     from app.schemas.programming_request import Cell, ScriptedAnswer
 
@@ -93,7 +93,7 @@ def test_the_walker_reads_a_ranking_row_by_row() -> None:
     <title>Rank two</title>
     <row label="r1">A</row><row label="r2">B</row><row label="r3">C</row>
     <choice label="ch1">1</choice><choice label="ch2">2</choice>
-    <validate>ranked = len([row for row in R.rows if row.val is not None])
+    <validate>ranked = len([row for row in R.rows if row.any])
 if ranked != 2:
     error("Please rank exactly 2 items")
 if R.r3.val != 0:
@@ -108,6 +108,10 @@ if R.r3.val != 0:
     assert walk(survey, {"R": good}, labels, 1, set()).completed
     bad = ScriptedAnswer(question="R", cells=[Cell(row="r3", value="ch1")])
     assert walk(survey, {"R": bad}, labels, 1, set()).errors == {"R": "Please rank exactly 2 items"}
+    # The old check counted rows whose val is not None; live, unranked rows are -1, so it
+    # rejected every respondent (checked on selfserve/563/261207). The walker agrees now.
+    old = Survey(xml.replace("if row.any", "if row.val is not None"))
+    assert walk(old, {"R": good}, labels, 1, set()).errors == {"R": "Please rank exactly 2 items"}
 
 
 def test_the_walker_takes_the_device_it_is_given() -> None:
@@ -138,7 +142,21 @@ def test_coding_unranked_rows_zero_does_not_prefill_the_ranking() -> None:
     document = _survey(_CATEGORY).model_copy(update={"questions": [ranking]})
     program = compile_decipher(document)
     assert ".val = 0" not in program.xml
-    assert any("code them 0 when the data is processed" in line for line in program.warnings)
+    # Unranked items get 0 in a hidden list after the ranking, which keeps its own data.
+    from app.engines.request_check import Labels, Survey, walk
+    from app.schemas.programming_request import Cell, ScriptedAnswer
+
+    assert not any("code them 0" in line for line in program.warnings)
+    survey = Survey(program.xml)
+    assert survey.questions["Q18_RANK"].hidden
+    labels = Labels({label: label for label in survey.questions}, {}, {})
+    ranked = ScriptedAnswer(
+        question="Q18", cells=[Cell(row="r1", value="ch1"), Cell(row="r3", value="ch2")]
+    )
+    run = walk(survey, {"Q18": ranked}, labels, 1, set())
+    # (The fixture keeps a quota on a question this test removed; that is all it can't run.)
+    assert run.completed and "Q18_RANK" not in run.unsimulated, run.errors
+    assert run.state["Q18_RANK"].cells == {"r1": 1, "r2": 0, "r3": 2}
 
 
 def test_both_documents_are_built_from_the_plan_and_the_tests() -> None:

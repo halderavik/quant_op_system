@@ -69,7 +69,14 @@ class QuestionDef:
     cols: list[Part]
     choices: list[Part]
     hidden: bool
+    # A loop's template (label with ``[loopvar: ...]``); the walk asks its copies instead.
     in_loop: bool = False
+    # ``<noanswer>`` boxes ("Prefer not to answer" beside a number or text box).
+    noanswers: list[Part] = field(default_factory=list)
+    # A loop copy (``Q6_2``): the template's label, whose scripted answer applies to every pass.
+    loop_base: str | None = None
+    # The copy's loop shows its items in random order, so passes may differ from a live run.
+    loop_shuffled: bool = False
 
 
 @dataclass
@@ -91,6 +98,8 @@ class Answer:
     value: Any = None
     cells: dict[str, Any] = field(default_factory=dict)
     open: dict[str, str] = field(default_factory=dict)
+    # The ``<noanswer>`` box ticked instead of an answer.
+    noanswer: str | None = None
 
 
 @dataclass
@@ -145,7 +154,77 @@ class Survey:
             for node in self.root.iter()
             if node.tag in _QUESTION_TAGS and node.get("label") and is_virtual(node)
         }
+        # Values the survey link carries: Decipher's ``list`` (one per sample source) and the
+        # variables each sample source declares with ``<var>``.
+        self.list_values: list[str] = [
+            node.get("list") or "" for node in self.root.iter("samplesource") if node.get("list")
+        ]
+        self.link_names: set[str] = {"list"} | {
+            node.get("name") or "" for node in self.root.iter("var") if node.get("name")
+        }
+        # Randomized loops: each pass's span of steps, shuffled per respondent.
+        self.shuffled_loops: list[list[tuple[int, int]]] = []
         self._flatten(self.root, [], False)
+
+    def steps_for(self, rng: random.Random) -> list[Step]:
+        """The steps one respondent passes: a randomized loop's passes in a random order."""
+        if not self.shuffled_loops:
+            return self.steps
+        steps = list(self.steps)
+        for spans in self.shuffled_loops:
+            start, end = spans[0][0], spans[-1][1]
+            passes = [self.steps[a:b] for a, b in spans]
+            rng.shuffle(passes)
+            steps[start:end] = [step for one in passes for step in one]
+        return steps
+
+    def _loop(self, loop: ET.Element, blocks: list[str]) -> None:
+        """One copy of the loop body per ``looprow``, as Decipher runs it.
+
+        ``[loopvar: name]`` is filled in everywhere (labels, conditions, code, wording);
+        ``[loopvar: label]`` is the looprow's label, so ``Q6_[loopvar: label]`` is ``Q6_1``.
+        A label without a placeholder gets ``_`` and the looprow label, as Decipher stores it.
+        The loop's ``cond`` and each looprow's ``cond`` decide whether a pass is asked.
+        """
+        body = [child for child in loop if child.tag not in {"looprow", "title", "comment"}]
+        templates = {
+            node.get("label") or "": node
+            for child in body
+            for node in child.iter()
+            if node.tag in _QUESTION_TAGS and node.get("label")
+        }
+        for name, node in templates.items():
+            question = _question(node, True)
+            self.questions[name] = question
+        outer = [*blocks, loop.get("cond")] if loop.get("cond") else blocks
+        spans: list[tuple[int, int]] = []
+        for looprow in loop.findall("looprow"):
+            values = {
+                node.get("name") or "": "".join(node.itertext()).strip()
+                for node in looprow.findall("loopvar")
+            }
+            values["label"] = looprow.get("label") or ""
+            holder = ET.Element("block")
+            for child in body:
+                text = ET.tostring(child, encoding="unicode")
+                filled = _LOOPVAR.sub(
+                    lambda m: _xml_escape(values.get(m.group(1).strip(), m.group(0))), text
+                )
+                holder.append(ET.fromstring(filled))
+            for node in holder.iter():
+                if node.tag in _QUESTION_TAGS and node.get("label") in templates:
+                    node.set("label", f"{node.get('label')}_{values['label']}")
+            start = len(self.steps)
+            before = set(self.questions)
+            condition = looprow.get("cond")
+            self._flatten(holder, [*outer, condition] if condition else outer, False)
+            for label in set(self.questions) - before:
+                base = next((name for name in templates if _template_matches(name, label)), None)
+                self.questions[label].loop_base = base
+                self.questions[label].loop_shuffled = loop.get("randomizeChildren") == "1"
+            spans.append((start, len(self.steps)))
+        if loop.get("randomizeChildren") == "1" and len(spans) > 1:
+            self.shuffled_loops.append(spans)
 
     def _flatten(self, element: ET.Element, blocks: list[str], in_loop: bool) -> None:
         for child in list(element):
@@ -167,7 +246,7 @@ class Survey:
                 if not in_loop:
                     self.steps.append(Step(tag, child, blocks))
             elif tag == "loop":
-                self._flatten(child, blocks, True)
+                self._loop(child, blocks)
             elif tag == "block":
                 # Reason: goto may target a block; it starts at the block's first step.
                 if child.get("label"):
@@ -182,6 +261,46 @@ class Survey:
         if label in self.block_starts:
             return self.block_starts[label]
         return None
+
+
+# Characters Decipher turns into HTML entities in what a respondent types, before survey
+# code reads it (checked live on selfserve/563/261207): "05/2020" is "05&#47;2020".
+_TYPED_ESCAPES = {
+    "&": "&amp;",
+    "/": "&#47;",
+    "'": "&#39;",
+    '"': "&quot;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "(": "&#40;",
+    ")": "&#41;",
+}
+
+
+def typed_text(value: Any, question: QuestionDef) -> Any:
+    """A typed answer as survey code sees it; a hidden question's value is code-set, not typed."""
+    if not isinstance(value, str) or question.hidden:
+        return value
+    return "".join(_TYPED_ESCAPES.get(char, char) for char in value)
+
+
+def _xml_escape(text: str) -> str:
+    """Text safe inside serialized XML, in an attribute or between tags."""
+    return (
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    )
+
+
+_LOOPVAR = re.compile(r"\[loopvar:\s*([^\]]+)\]")
+
+
+def _template_matches(template: str, label: str) -> bool:
+    """Whether ``label`` is a copy of the looped question ``template`` (``Q6_[loopvar: label]``)."""
+    parts = _LOOPVAR.split(template)
+    pattern = "(.+?)".join(re.escape(part) for part in parts[::2])
+    if len(parts) == 1:
+        pattern = re.escape(template) + "_(.+?)"
+    return re.fullmatch(pattern, label) is not None
 
 
 def _question(element: ET.Element, in_loop: bool) -> QuestionDef:
@@ -208,6 +327,7 @@ def _question(element: ET.Element, in_loop: bool) -> QuestionDef:
         choices=parts("choice"),
         hidden="execute" in (element.get("where") or "") or is_virtual(element),
         in_loop=in_loop,
+        noanswers=parts("noanswer"),
     )
 
 
@@ -224,9 +344,21 @@ class _Device:
 class Respondent:
     """The answers and per-respondent state the interpreter's objects read and change."""
 
-    def __init__(self, survey: Survey, seed: int, device: str = "desktop") -> None:
+    def __init__(
+        self,
+        survey: Survey,
+        seed: int,
+        device: str = "desktop",
+        link: dict[str, str] | None = None,
+    ) -> None:
         self.survey = survey
         self.device = device
+        # Link values; ``list`` is the default sample source's when the link leaves it out.
+        default_list = survey.root.find("samplesources")
+        self.link = {
+            "list": (default_list.get("default") if default_list is not None else None) or "0",
+            **(link or {}),
+        }
         self.answers: dict[str, Answer] = {}
         self.disabled: dict[str, set[str]] = {}
         self.orders: dict[str, list[int]] = {}
@@ -250,6 +382,9 @@ class Respondent:
         question = self.survey.questions.get(name)
         if question is None and name == "device":
             return _Device(self.device)
+        if question is None and (name in self.survey.link_names or name in self.link):
+            # Reason: a variable the link leaves out reads as an empty string in Decipher.
+            return self.link.get(name, "")
         return QuestionView(self, question) if question is not None else None
 
     def answer(self, label: str) -> Answer:
@@ -298,7 +433,7 @@ class QuestionView:
 
     def part(self, label: str) -> Part | None:
         question = self.question
-        for part in [*question.rows, *question.cols, *question.choices]:
+        for part in [*question.rows, *question.cols, *question.choices, *question.noanswers]:
             if part.label == label:
                 return part
         return None
@@ -322,6 +457,8 @@ class QuestionView:
                 chosen = self.part(state.single) if state.single else None
                 return chosen.index if chosen is not None else None
             if kind == "value":
+                if name == "val" and self.question.tag in {"text", "textarea"}:
+                    return typed_text(state.value, self.question)
                 return state.value
             if kind == "checkbox":
                 raise NotSimulated(f"{self.question.label}.val on a checkbox")
@@ -365,7 +502,8 @@ class QuestionView:
     def answered(self) -> bool:
         state = self.state
         return bool(
-            state.single
+            state.noanswer
+            or state.single
             or state.multi
             or state.value not in (None, "")
             or any(value not in (None, "", set()) for value in state.cells.values())
@@ -429,6 +567,8 @@ class PartView:
         owner, part = self.owner, self.part
         state = owner.state
         kind = owner._kind()
+        if part.kind == "noanswer":
+            return state.noanswer == part.label
         if self.row is not None:
             value = state.cells.get(self.row.label)
             return part.label in value if isinstance(value, set) else value == part.label
@@ -454,6 +594,10 @@ class PartView:
             return part.label
         if name == "text":
             return part.text
+        if name == "value":
+            # Reason: the row's value attribute; a row without one has its position.
+            number = _number(part.value) if part.value is not None else None
+            return number if number is not None else (part.value or part.index)
         if name == "disabled":
             return part.label in owner.respondent.disabled.get(owner.question.label, set())
         if name == "open":
@@ -461,6 +605,8 @@ class PartView:
         if name in {"val", "ival"}:
             kind = owner._kind()
             state = owner.state
+            if part.kind == "noanswer":
+                return 1 if self._selected() else 0
             if self.row is not None and kind == "text_grid":
                 typed = state.cells.get(self.row.label) or {}
                 return typed.get(part.label) if isinstance(typed, dict) else None
@@ -469,6 +615,10 @@ class PartView:
             value = state.cells.get(part.label)
             if kind in {"radio_grid", "select_grid"} and part.kind == "row":
                 chosen = owner.part(value) if value else None
+                if chosen is None and kind == "select_grid":
+                    # Reason: Decipher gives a drop-down row left blank -1, not None
+                    # (checked live on selfserve/563/261207 with a rank sort).
+                    return -1
                 return chosen.index if chosen is not None else None
             if kind == "checkbox_grid":
                 raise NotSimulated("a row's .val on a checkbox grid")
@@ -515,6 +665,9 @@ class PartView:
             raise NotSimulated(f"setting {owner.question.label}.{part.label}.{name}")
         kind = owner._kind()
         state = owner.state
+        if part.kind == "noanswer":
+            state.noanswer = part.label if value else None
+            return
         if kind == "checkbox" and self.row is None:
             if value:
                 state.multi.add(part.label)
@@ -667,6 +820,10 @@ def _apply_answer(
     def col_label(code: str) -> str:
         return cols.get(str(code)) or (str(code) if view.part(str(code)) else f"c{code}")
 
+    chosen = view.part(row_label(scripted.codes[0])) if scripted.codes else None
+    if chosen is not None and chosen.kind == "noanswer":
+        state.noanswer = chosen.label
+        return
     if kind in {"radio", "select"} and scripted.codes:
         state.single = row_label(scripted.codes[0])
     elif kind == "radio_cols" and scripted.codes:
@@ -811,6 +968,7 @@ def walk(
     *,
     virtuals: bool = False,
     device: str = "desktop",
+    link: dict[str, str] | None = None,
 ) -> Run:
     """Take one scripted respondent through the survey.
 
@@ -823,11 +981,12 @@ def walk(
         virtuals: Also run the virtual questions' code for a respondent who completes,
             as Decipher's report would; a failure is listed under the virtual's label.
         device: What Decipher's ``device`` says: desktop, smartphone or tablet.
+        link: Values the survey link carries (``list``, ``country``...).
 
     Returns:
         What happened.
     """
-    respondent = Respondent(survey, seed, device)
+    respondent = Respondent(survey, seed, device, link)
     interpreter = respondent.interpreter
     run = Run(state=respondent.answers)
     ids = {label: qid for qid, label in labels.questions.items()}
@@ -870,7 +1029,7 @@ def walk(
     index = 0
     jumps = 0
     last_question: str | None = None
-    steps = survey.steps
+    steps = survey.steps_for(respondent.rng)
     while index < len(steps):
         step = steps[index]
         element = step.element
@@ -936,8 +1095,12 @@ def walk(
             order=order,
         )
         scripted = answers.get(question.label)
+        qid = ids.get(question.label) or ids.get(question.loop_base or "", "")
+        if scripted is None and question.loop_base:
+            # Reason: an answer for the looped question applies to every pass.
+            scripted = answers.get(question.loop_base)
         if scripted is not None:
-            _apply_answer(respondent, question, scripted, labels, ids.get(question.label, ""))
+            _apply_answer(respondent, question, scripted, labels, qid)
         message = _builtin_error(question, view, shown_rows) if scripted is not None else None
         if message is None:
             for validate in element.findall("validate"):
@@ -1078,7 +1241,7 @@ def _one(
                 detail=f"{expectation.question} is inside a loop; check it on the live survey.",
             )
     for seed in range(seeds):
-        run = walk(survey, answers, labels, seed, custom)
+        run = walk(survey, answers, labels, seed, custom, link=check.link)
         if run.failures:
             return CheckResult(name=check.name, status="failed", detail=run.failures[0])
         if run.custom_unsimulated:

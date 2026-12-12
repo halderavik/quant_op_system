@@ -238,7 +238,7 @@ def test_broken_loops_and_autopunches_are_caught_and_set_aside() -> None:
     assert any("NOPE" in item for item in settled.unresolved)
 
 
-def test_logic_test_skips_looped_questions_with_a_note() -> None:
+def test_logic_test_checks_each_loop_pass() -> None:
     q3 = Question(id="Q3", type="multi_select", text="Brands?", options=_brands())
     q4 = Question(
         id="Q4",
@@ -253,7 +253,17 @@ def test_logic_test_skips_looped_questions_with_a_note() -> None:
         document, program.xml, [item.model_dump() for item in program.items], respondents=100
     )
     assert result["issues"] == []
-    assert any("loop" in warning for warning in result["warnings"])
+    # Each pass is checked now: Q4 is asked whenever a brand was chosen at Q3.
+    q4 = next(row for row in result["questions"] if row["question_id"] == "Q4")
+    assert q4["xml"] == q4["expected"] > 0
+    # A loop programmed over every brand, not only those chosen, is caught.
+    wrong = program.xml.replace(' cond="Q3.r', ' data-cond="Q3.r')
+    found = run_logic_qa(
+        document, wrong, [item.model_dump() for item in program.items], respondents=100
+    )
+    assert any(
+        issue["question_id"] == "Q4" and issue["kind"] == "xml_shows" for issue in found["issues"]
+    )
     assert all(
         element.tag != "radio" or element.get("label") != "Q4"
         for element in _flatten(

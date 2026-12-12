@@ -57,7 +57,9 @@ def current_program(
     return compile_decipher(document, designs_for(db, project_id)), False
 
 
-async def live_plan_tests(db: Session, project_id: str, limit: int = 12) -> dict[str, Any]:
+async def live_plan_tests(
+    db: Session, project_id: str, limit: int = 12, settings: Any = None
+) -> dict[str, Any]:
     """Take the generated checks' respondents through the uploaded test survey.
 
     Live answers are read back the way the live respondent runner reads them (the pages
@@ -67,6 +69,8 @@ async def live_plan_tests(db: Session, project_id: str, limit: int = 12) -> dict
         db: Session.
         project_id: Project id.
         limit: Most checks to run live (1 to 30), in order.
+        settings: Server settings; with a Decipher key, stored values (a segment, a
+            looked-up region) are checked in the respondent's data record.
 
     Returns:
         Results per check, the reset reminder and a summary.
@@ -74,7 +78,7 @@ async def live_plan_tests(db: Session, project_id: str, limit: int = 12) -> dict
     from urllib.parse import urlparse
 
     from app.engines.plan_tests import RESET_REMINDER, plan_checks
-    from app.services.live_respondent import labels_from_content, run_live_checks
+    from app.services.live_respondent import data_reader, labels_from_content, run_live_checks
 
     repo = ArtifactRepository(db)
     survey = repo.latest_of_type(project_id, "decipher_survey")
@@ -94,7 +98,12 @@ async def live_plan_tests(db: Session, project_id: str, limit: int = 12) -> dict
     labels = labels_from_content(document, content)
     db.commit()
     results, _ = await run_live_checks(
-        url, content["xml"], checks, labels, files=content.get("data_files") or {}
+        url,
+        content["xml"],
+        checks,
+        labels,
+        files=content.get("data_files") or {},
+        read_rows=data_reader(settings, url),
     )
     passed = sum(1 for result in results if result.status == "passed")
     return {

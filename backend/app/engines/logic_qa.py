@@ -23,7 +23,7 @@ from typing import Any
 
 from app.engines.decipher import range_midpoint
 from app.engines.decipher_preview import _apply
-from app.engines.decipher_questions import loop_plan
+from app.engines.decipher_questions import LOOP_ITEM, loop_items, loop_plan
 from app.engines.decipher_similarity import _parse, _questions
 from app.engines.flow import describe_comparison, reference_table
 from app.engines.synthetic_draw import draw
@@ -68,6 +68,21 @@ _ANSWERED = {
     "maxdiff",
     "conjoint",
 }
+
+
+@dataclass
+class _Loop:
+    """A loop as programmed: its first question, body, items and what picks them."""
+
+    owner: Question
+    body: list[str]
+    items: list[tuple[str, str]]  # (code, looprow label)
+    source: str | None
+
+
+def _copy_label(template: str, row: str) -> str:
+    """A looped question's label for one item: ``Q4_[loopvar: label]`` is ``Q4_2``."""
+    return template.replace(LOOP_ITEM, row) if LOOP_ITEM in template else f"{template}_{row}"
 
 
 @dataclass
@@ -138,14 +153,23 @@ def run_logic_qa(
             f"{qid} is a select-all grid; its answers are not simulated, so logic that uses it "
             "is not checked."
         )
-    loops, _inside = loop_plan(document.questions)
-    for owner, body in loops.items():
-        looped = {question.id for question in body} | {owner}
-        skipped |= looped
-        warned.add(
-            f"{', '.join(sorted(looped))}: asked once per item in a loop; looped questions are not "
-            "simulated, so their bases and screen-outs are not checked."
-        )
+    # Reason: the XML side expands each loop into one copy per item (Q4_1, Q4_2...), so
+    # each looped question is checked once per item. Questions after a loop that use a
+    # looped answer are not checked (they need the per-item names).
+    loops: dict[str, _Loop] = {}
+    for owner_id, body in loop_plan(document.questions)[0].items():
+        owner = questions[owner_id]
+        items, source = loop_items(owner, document)
+        loop = _Loop(owner, [q.id for q in body], items, source)
+        for question in body:
+            loops[question.id] = loop
+        skipped |= {owner_id, *loop.body}
+    copy_of = {
+        _copy_label(label_of[qid], row): qid
+        for qid, loop in loops.items()
+        if qid in label_of
+        for _, row in loop.items
+    }
 
     tables = _quota_tables(document, skipped)
     _, known_refs, _ = reference_table(document)
@@ -159,12 +183,12 @@ def run_logic_qa(
         run = _walk_xml(
             document, specs, index_of, id_of, label_of, punches, hidden_labels, rng, warned
         )
-        for qid in run.asked:
+        for qid in dict.fromkeys(copy_of.get(qid, qid) for qid in run.asked):
             xml_shown[qid] += 1
         if run.term is None:
             completes += 1
             _check_quotas(tables, run, outside, known_refs)
-        found, seen, ends = _check(document, questions, order, label_of, run, skipped)
+        found, seen, ends = _check(document, questions, order, label_of, run, skipped, loops)
         for qid in seen:
             expected_shown[qid] += 1
         expected_terms += ends
@@ -583,6 +607,7 @@ def _check(
     label_of: dict[str, str],
     run: _Run,
     skipped: set[str],
+    loops: dict[str, _Loop] | None = None,
 ) -> tuple[dict[str, Any] | None, list[str], bool]:
     """Walk the questionnaire with the respondent's answers and find the first disagreement.
 
@@ -593,6 +618,7 @@ def _check(
         label_of: Decipher label of each question id.
         run: The respondent's walk through the XML.
         skipped: Question ids whose answers are not simulated; logic using them is not checked.
+        loops: The loop each looped question is in; it is checked once per item.
 
     Returns:
         The first disagreement or None, the questions the questionnaire shows, and
@@ -610,6 +636,16 @@ def _check(
             if variable.id in run.answers:
                 known[variable.id] = run.answers[variable.id]
         spec = question.programming
+        loop = (loops or {}).get(question.id)
+        if loop is not None:
+            found, shown, ends = _check_loop(
+                question, loop, label_of, run, known, questions, skipped, order
+            )
+            if shown:
+                seen.append(question.id)
+            if found is not None or ends:
+                return found, seen, ends
+            continue
         actual = question.id in asked
         if question.id in skipped and not actual:
             continue  # inside a loop: the simulation does not go into loops
@@ -648,6 +684,71 @@ def _check(
     if run.term is not None:
         return _terminated_early(questions, run, known), seen, False
     return None, seen, False
+
+
+def _check_loop(
+    question: Question,
+    loop: _Loop,
+    label_of: dict[str, str],
+    run: _Run,
+    known: dict[str, Any],
+    questions: dict[str, Question],
+    skipped: set[str],
+    order: dict[str, int],
+) -> tuple[dict[str, Any] | None, bool, bool]:
+    """Check a looped question once per item, with that item's answers to the loop's questions.
+
+    A pass is expected when the item was chosen at the loop's source (any item for a fixed
+    list), the loop header's condition holds, and the question's own condition holds.
+
+    Returns:
+        The first disagreement or None, whether any pass was expected, and whether the
+        questionnaire screens the respondent out in the loop.
+    """
+    asked = set(run.asked)
+    spec = question.programming
+    owner = loop.owner
+    picked = known.get(loop.source) if loop.source else None
+    chosen = {
+        str(code) for code in (picked if isinstance(picked, list) else [picked]) if code is not None
+    }
+    unknown = _refs(question.display_if) & (skipped - set(loop.body) - {owner.id})
+    shown_any = False
+    for code, row in loop.items:
+        copy = _copy_label(label_of[question.id], row)
+        mine = dict(known)
+        for qid in loop.body:
+            if qid in label_of:
+                mine[qid] = run.answers.get(_copy_label(label_of[qid], row))
+        actual = copy in asked
+        if unknown:
+            expected = actual
+        else:
+            expected = (
+                (loop.source is None or code in chosen)
+                and (owner.type != "loop" or holds(owner.display_if, known, questions))
+                and not (spec and spec.hidden)
+                and holds(question.display_if, mine, questions)
+            )
+        if expected != actual:
+            later = [qid for qid in run.asked if order.get(qid, -1) > order[question.id]]
+            if expected and run.term is not None and not later:
+                return _terminated_early(questions, run, mine), shown_any, False
+            found = _found(question, "xml_hides" if expected else "xml_shows", run, mine)
+            found["example"][f"loop item {row}"] = code
+            return found, shown_any, False
+        if not expected:
+            continue
+        shown_any = True
+        fires, _immediately = _screens_out(question, mine, questions)
+        if fires:
+            # Reason: a screen-out in a loop ends the interview at that pass.
+            if run.term is None:
+                found = _found(question, "xml_continues", run, mine)
+                found["example"][f"loop item {row}"] = code
+                return found, shown_any, True
+            return None, shown_any, True
+    return None, shown_any, False
 
 
 def _terminated_early(
@@ -768,6 +869,34 @@ def holds(expr: Expr | None, answers: dict[str, Any], questions: dict[str, Quest
     return _compare(expr, answers, questions)
 
 
+def _date_compare(question: Question, current: Any, op: str, value: Any) -> bool | None:
+    """A condition on a date answer, read as dates as the survey does (None: not a date value)."""
+    import datetime
+
+    from app.engines.decipher_dates import answer_stamp, bound_stamp, parse_bound
+
+    bound = parse_bound(str(value))
+    symbol = {"eq": "==", "ne": "!=", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}.get(op)
+    if bound is None or symbol is None:
+        return None
+    spec = question.programming
+    fmt = spec.date_format if spec else None
+    stamp = answer_stamp(current, fmt)
+    if stamp is None:
+        return False
+    limit = bound_stamp(bound, datetime.date.today())
+    if fmt == "MM/YYYY":
+        stamp, limit = stamp // 100, limit // 100
+    return {
+        "==": stamp == limit,
+        "!=": stamp != limit,
+        ">": stamp > limit,
+        ">=": stamp >= limit,
+        "<": stamp < limit,
+        "<=": stamp <= limit,
+    }[symbol]
+
+
 def _compare(expr: Comparison, answers: dict[str, Any], questions: dict[str, Question]) -> bool:
     current = answers.get(expr.ref)
     present = _present(current)
@@ -778,6 +907,11 @@ def _compare(expr: Comparison, answers: dict[str, Any], questions: dict[str, Que
     if expr.aggregate == "count":
         count = len(current) if isinstance(current, list | dict) else (1 if present else 0)
         return present and _numeric(count, expr.op, expr.value)
+    question = questions.get(expr.ref)
+    if question is not None and question.type == "date" and expr.row is None:
+        found = _date_compare(question, current, expr.op, expr.value)
+        if found is not None:
+            return found
     if expr.value_ref:
         left = _cell_number(current, expr.row)
         right = _cell_number(answers.get(expr.value_ref), expr.value_row)

@@ -34,8 +34,8 @@ DECIPHER_RULES = [
     "the respondent out.",
     "Section order is set with goto elements to block labels; setting .order is ignored.",
     "Device comes from device.smartphone and device.tablet; everything else is desktop.",
-    "A ranking drop-down's .val is the choice index, so unranked rows are left blank and "
-    "coded 0 when the data is processed.",
+    "A ranking drop-down's .val is the choice index (-1 when unranked, so a ranked row is "
+    "one with .any); unranked items coded 0 go into a hidden LABEL_RANK number list.",
 ]
 
 

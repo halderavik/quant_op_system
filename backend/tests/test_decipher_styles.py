@@ -134,15 +134,15 @@ def test_styles_that_do_not_fit_are_reported_and_left_out() -> None:
 
 def test_wide_grids_get_a_card_sort_suggestion_once() -> None:
     document = Questionnaire(
-        id="s", title="S", questions=[_grid("W1", "", columns=9), _grid("N1", "")]
+        id="s",
+        title="S",
+        questions=[_grid("W1", "", rows=12), _grid("N1", "", columns=9)],
     )
     settled = settle(document)
     assert settled.questions[0].programming.unresolved == [CARD_SORT_TODO]
     assert settled.questions[1].programming is None
     assert settle(settled).questions[0].programming.unresolved == [CARD_SORT_TODO]
-    styled = settle(
-        Questionnaire(id="s", title="S", questions=[_grid("W1", "card_sort", columns=9)])
-    )
+    styled = settle(Questionnaire(id="s", title="S", questions=[_grid("W1", "card_sort", rows=12)]))
     assert CARD_SORT_TODO not in styled.questions[0].programming.unresolved
 
 
@@ -164,3 +164,21 @@ def test_a_refused_style_is_removed_with_its_settings() -> None:
     node = _node(root, "B1")
     assert fixes and "uses" not in node.attrib
     assert not [name for name in node.attrib if "atm1d" in name]
+
+
+def test_a_row_cap_warns_unless_the_grid_is_a_card_sort() -> None:
+    """Phones stack a grid's rows as cards already, so only a row cap needs action."""
+    capped = _grid("L1", "", rows=12).model_copy(
+        update={"programming": ProgrammingSpec(max_rows=10)}
+    )
+    program = compile_decipher(
+        Questionnaire(id="s", title="S", use_resources=False, questions=[capped])
+    )
+    assert any("12 rows; the notes allow 10" in warning for warning in program.warnings)
+    sorted_ = capped.model_copy(
+        update={"programming": ProgrammingSpec(max_rows=10, style=QuestionStyle(kind="card_sort"))}
+    )
+    program = compile_decipher(
+        Questionnaire(id="s", title="S", use_resources=False, questions=[sorted_])
+    )
+    assert not any("the notes allow" in warning for warning in program.warnings)

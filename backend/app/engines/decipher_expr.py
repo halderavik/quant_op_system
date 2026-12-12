@@ -11,6 +11,9 @@ _LABEL = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _COMPARE = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 
 
+_LOOP_ITEM = "[loopvar: label]"
+
+
 def safe_label(raw: str, used: set[str]) -> str:
     """Return a unique Decipher label.
 
@@ -21,6 +24,12 @@ def safe_label(raw: str, used: set[str]) -> str:
     Returns:
         A label that starts with a letter and is not in ``used``.
     """
+    if _LOOP_ITEM in raw:
+        # Reason: an element inside a loop is copied once per item, so its label keeps the
+        # item ("Term_Q5_r3_[loopvar: label]"); without it Decipher rejects the copies as
+        # duplicates (checked live on selfserve/563/261207).
+        base = safe_label(raw.replace(_LOOP_ITEM, "").strip("_") or "item", used)
+        return f"{base}_{_LOOP_ITEM}"
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", raw)
     # "_HID_FLAG" is HID_FLAG; only a leading digit needs the Q_ prefix.
     if not _LABEL.match(cleaned) and _LABEL.match(cleaned.lstrip("_")):
@@ -461,6 +470,13 @@ def _comparison(
         return _presence(name, question)
     if expr.op == "not_answered":
         return f"not {_presence(name, question)}"
+    if question is not None and question.type == "date":
+        from app.engines.decipher_dates import date_comparison
+
+        spec = question.programming
+        found = date_comparison(name, spec.date_format if spec else None, expr.op, expr.value)
+        if found is not None:
+            return found
     if expr.op in _COMPARE:
         return f"{name}.ival {_COMPARE[expr.op]} {_literal(expr.value)}"
     if expr.op in {"in", "not_in"}:

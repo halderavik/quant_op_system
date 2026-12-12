@@ -128,6 +128,8 @@ class RequestCheck(BaseModel):
     name: str
     answers: list[ScriptedAnswer] = Field(default_factory=list)
     expect: list[Expectation] = Field(default_factory=list)
+    # Values the survey link carries (``list`` for the sample source, ``country``...).
+    link: dict[str, str] = Field(default_factory=dict)
 
 
 class StyleCheck(BaseModel):

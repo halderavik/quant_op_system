@@ -166,7 +166,10 @@ def test_partial_types_warn_without_inventing_structure() -> None:
     assert rank.get("uses") == "ranksort.7"
     assert 'amount="100"' in result.xml
     assert any("loop body is empty" in warning for warning in result.warnings)
-    assert any("calendar" in warning for warning in result.warnings)
+    # A date is a real-date-checked text box (no picker exists); its coverage says so.
+    assert any(
+        "has no date picker" in warning for item in result.items for warning in item.warnings
+    )
     assert not any("Q3" in warning for warning in result.warnings)
     assert any("no grid cells were invented" in warning for warning in result.warnings)
     assert any("unsupported" in warning for warning in result.warnings)

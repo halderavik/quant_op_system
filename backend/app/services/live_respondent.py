@@ -22,12 +22,20 @@ How Decipher names its inputs (checked live on selfserve/563/261233, compat 153)
 
 Runs started from the survey's test link are Decipher test records. Nothing outside the
 survey is touched.
+
+Hidden values (a segment, a looked-up region, an assignment) are not on any page. A
+respondent whose check expects one is sent with ``qos_run=<id>`` added to the link;
+Decipher keeps the whole link in the record's ``url`` field (checked live on
+selfserve/563/261207, with nothing declared in the XML), so the record is found in the
+data afterwards and the value is judged from it.
 """
 
 from __future__ import annotations
 
 import random
 import re
+import time
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -131,6 +139,8 @@ class LiveRun:
     problem: str = ""
     pages: int = 0
     screenshot: bytes | None = None
+    # The ``qos_run`` value the respondent was sent with, to find their record in the data.
+    tag: str = ""
 
 
 class Templates:
@@ -151,6 +161,9 @@ class Templates:
 
     def find(self, page_label: str) -> QuestionDef | None:
         found = self.survey.questions.get(page_label)
+        if found is not None and found.loop_base in self.survey.questions:
+            # Reason: answers and labels are keyed by the looped question, not each copy.
+            return self.survey.questions[found.loop_base or ""]
         if found is not None:
             return found
         for pattern, label in self.patterns:
@@ -294,6 +307,24 @@ def plan_answer(  # noqa: C901 - one branch per question shape
     span = _RANGE.search(verify)
     low, high = (float(span.group(1)), float(span.group(2))) if span else (1.0, 9.0)
 
+    # Reason: Decipher draws a <noanswer> ("Prefer not to answer") as a checkbox named
+    # _v2_na_LABEL.ROW beside the question's boxes (checked live on selfserve/563/261207).
+    skipped = {part.label for part in question.noanswers}
+    if scripted is not None and scripted.codes and row_of(scripted.codes[0]) in skipped:
+        target = row_of(scripted.codes[0])
+        box = next(
+            (
+                item
+                for item in inputs
+                if str(item.get("id") or "").endswith(f"_na_{page_label}.{target}")
+            ),
+            None,
+        )
+        recorded.codes = [target]
+        if box is None:
+            return Plan([], recorded, f"{page_label}: the {target} box is not on the page.")
+        return Plan([Op(box["id"], "check", True)], recorded)
+
     if kind == "radio":
         if scripted is not None and scripted.codes:
             chosen = [row_index.get(row_of(scripted.codes[0]))]
@@ -409,6 +440,29 @@ def plan_answer(  # noqa: C901 - one branch per question shape
             ops.append(Op(selects[0]["id"], "fill", value))
             position = options.index(value)
             recorded.codes = [choices[position].label] if position < len(choices) else [value]
+        elif scripted is not None and scripted.cells:
+            # A ranking or a drop-down per row, as scripted: each row's choice by its label
+            # or rank number ("2" is ch2).
+            by_row = {
+                row: item
+                for (_, row), item in cells_of(selects).items()
+                if not str(item.get("id") or "").startswith("clone")
+            }
+            for cell in scripted.cells:
+                row = row_of(cell.row)
+                item = by_row.get(row_index.get(row, -1))
+                value = str(cell.value)
+                choice = value if any(part.label == value for part in choices) else f"ch{value}"
+                position = next((part.index for part in choices if part.label == choice), None)
+                options = [
+                    option
+                    for option in (item or {}).get("options") or []
+                    if option not in {"", "-1"}
+                ]
+                if item is None or position is None or position >= len(options):
+                    return Plan([], recorded, f"{page_label}: row {row} cannot take {value}.")
+                ops.append(Op(item["id"], "fill", options[position]))
+                recorded.cells.append(Cell(row=row, value=choice))
         else:
             # A ranking or a drop-down per row: give each row a different choice.
             needed = int(element.get("minRanks") or len(selects))
@@ -714,8 +768,78 @@ def _as_answer(recorded: ScriptedAnswer) -> Answer:
     return answer
 
 
-def judge(survey: Survey, check: RequestCheck, live: LiveRun, labels: Labels) -> CheckResult:
-    """A request check's result from one live run."""
+RUN_TAG = "qos_run"
+# Decipher can take a few seconds to show a finished record in the data.
+DATA_WAIT_SECONDS = 30.0
+
+
+def tagged(url: str, tag: str) -> str:
+    """The survey link with ``qos_run=tag`` added."""
+    joiner = "&" if "?" in url else "?"
+    return f"{url}{joiner}{RUN_TAG}={tag}"
+
+
+def with_link(url: str, values: dict[str, str]) -> str:
+    """The survey link with these link values added (``list=8``, ``country=US``)."""
+    from urllib.parse import urlencode
+
+    if not values:
+        return url
+    joiner = "&" if "?" in url else "?"
+    return f"{url}{joiner}{urlencode(values)}"
+
+
+def record_for(rows: list[dict[str, Any]], tag: str) -> dict[str, Any] | None:
+    """The data row of the respondent sent with this tag (the last one, if retried)."""
+    wanted = f"{RUN_TAG}={tag}"
+    found = None
+    for row in rows:
+        link = str(row.get("url") or "")
+        if wanted in link and not link.split(wanted, 1)[1][:1].isalnum():
+            found = row
+    return found
+
+
+def _same(stored: Any, expected: str) -> bool:
+    if stored in (None, ""):
+        return expected == ""
+    try:
+        return float(stored) == float(expected)
+    except (TypeError, ValueError):
+        return str(stored).strip() == expected.strip()
+
+
+def stored_value_problem(
+    row: dict[str, Any], expectation: Any, label: str, labels: Labels
+) -> str | None:
+    """Why the data row does not hold the expected value, or None when it does.
+
+    A single choice or number is stored under its label (``hSEG``); a multiple choice as
+    one column per answer (``hTYPEr2`` = 1).
+    """
+    expected = str(expectation.value)
+    if label in row:
+        if _same(row.get(label), expected):
+            return None
+        return f"{label} is {row.get(label)!r} in the data, not {expected}."
+    rows = labels.rows.get(expectation.question, {})
+    column = f"{label}{rows.get(expected, f'r{expected}')}"
+    if column in row:
+        if _same(row.get(column), "1"):
+            return None
+        return f"{column} is not ticked in the data."
+    return f"The data has no {label} column."
+
+
+def judge(
+    survey: Survey,
+    check: RequestCheck,
+    live: LiveRun,
+    labels: Labels,
+    record: dict[str, Any] | None = None,
+    data_note: str = "",
+) -> CheckResult:
+    """A request check's result from one live run, and its data record for stored values."""
     if live.problem:
         return CheckResult(
             name=check.name, status="not_simulated", detail=f"Live run: {live.problem}"
@@ -723,15 +847,74 @@ def judge(survey: Survey, check: RequestCheck, live: LiveRun, labels: Labels) ->
     for expectation in check.expect:
         label = labels.questions.get(expectation.question, expectation.question)
         if expectation.kind == "value":
-            return CheckResult(
-                name=check.name,
-                status="not_simulated",
-                detail="A stored value is not shown on the page; the live run cannot read it.",
-            )
+            if record is None:
+                return CheckResult(
+                    name=check.name,
+                    status="not_simulated",
+                    detail=data_note
+                    or "A stored value is not shown on the page; the live run cannot read it.",
+                )
+            problem = stored_value_problem(record, expectation, label, labels)
+            if problem:
+                return CheckResult(name=check.name, status="failed", detail=f"Live data: {problem}")
+            continue
         problem = _expect(survey, expectation, label, live.run, labels)
         if problem:
             return CheckResult(name=check.name, status="failed", detail=f"Live: {problem}")
-    return CheckResult(name=check.name, status="passed", detail=f"Live: {live.pages} pages.")
+    stored = " Stored values checked in the data." if record is not None else ""
+    return CheckResult(
+        name=check.name, status="passed", detail=f"Live: {live.pages} pages.{stored}"
+    )
+
+
+def _records(
+    read_rows: Callable[[], list[dict[str, Any]]], tags: list[str], wait: float
+) -> tuple[dict[str, dict[str, Any]], str]:
+    """Each tag's data row, waiting up to ``wait`` seconds for late records."""
+    deadline = time.monotonic() + wait
+    found: dict[str, dict[str, Any]] = {}
+    while True:
+        try:
+            rows = read_rows()
+        except AppError as exc:
+            return found, f"The data could not be read: {exc.message}"
+        except Exception as exc:  # noqa: BLE001 - a data failure is reported, not raised
+            return found, f"The data could not be read ({exc.__class__.__name__})."
+        for tag in tags:
+            row = record_for(rows, tag)
+            if row is not None:
+                found[tag] = row
+        if len(found) == len(tags) or time.monotonic() >= deadline:
+            note = (
+                ""
+                if len(found) == len(tags)
+                else "The respondent's record was not in the data yet; run the check again."
+            )
+            return found, note
+        time.sleep(3)
+
+
+def data_reader(settings: Any, url: str) -> Callable[[], list[dict[str, Any]]] | None:
+    """Reads the survey's data rows through the Decipher API, or None when it can't.
+
+    Args:
+        settings: Server settings with the Decipher key.
+        url: The survey link (``.../survey/selfserve/1/2``).
+    """
+    from urllib.parse import urlparse
+
+    if settings is None or not str(getattr(settings, "decipher_api_key", "") or "").strip():
+        return None
+    path = urlparse(url).path
+    if "/survey/" not in path:
+        return None
+    survey_path = path.split("/survey/", 1)[1].strip("/")
+    if not survey_path:
+        return None
+    from app.services.decipher_data import DecipherDataClient
+
+    client = DecipherDataClient(settings)
+    return lambda: client.rows(survey_path)
 
 
 async def run_live_checks(
@@ -740,6 +923,8 @@ async def run_live_checks(
     checks: list[RequestCheck],
     labels: Labels,
     files: dict[str, str] | None = None,
+    read_rows: Callable[[], list[dict[str, Any]]] | None = None,
+    wait: float = DATA_WAIT_SECONDS,
 ) -> tuple[list[CheckResult], list[tuple[str, bytes]]]:
     """Take each request check's scripted respondent through the live survey.
 
@@ -748,22 +933,43 @@ async def run_live_checks(
         xml: The XML that was uploaded.
         checks: Request checks.
         labels: Question id and code mapping.
+        files: Data files the survey reads.
+        read_rows: Reads the survey's data rows; with it, a check that expects a stored
+            value is judged from the respondent's record (see ``data_reader``).
+        wait: Seconds to wait for records to reach the data.
 
     Returns:
         One result per check, and a screenshot of each respondent's last page.
     """
     survey = Survey(xml, files)
-    results: list[CheckResult] = []
+    runs: list[LiveRun] = []
     shots: list[tuple[str, bytes]] = []
     async with _browser() as browser:
         for number, check in enumerate(checks, start=1):
             answers = {
                 labels.questions.get(item.question, item.question): item for item in check.answers
             }
-            live = await _one_respondent(browser, url, survey, answers, labels, None)
-            results.append(judge(survey, check, live, labels))
+            stored = read_rows is not None and any(e.kind == "value" for e in check.expect)
+            tag = uuid.uuid4().hex[:16] if stored else ""
+            address = with_link(url, check.link)
+            live = await _one_respondent(
+                browser, tagged(address, tag) if tag else address, survey, answers, labels, None
+            )
+            live.tag = tag
+            runs.append(live)
             if live.screenshot:
                 shots.append((f"live-respondent-check-{number}.png", live.screenshot))
+    tags = [live.tag for live in runs if live.tag and not live.problem]
+    records: dict[str, dict[str, Any]] = {}
+    note = ""
+    if tags and read_rows is not None:
+        import asyncio
+
+        records, note = await asyncio.to_thread(_records, read_rows, tags, wait)
+    results = [
+        judge(survey, check, live, labels, records.get(live.tag), note if live.tag else "")
+        for check, live in zip(checks, runs, strict=True)
+    ]
     return results, shots
 
 
@@ -848,7 +1054,8 @@ def _offline_ending(run: Run) -> str:
 def _difference(survey: Survey, live: LiveRun, offline: Run) -> str:
     """The first way the offline walk disagrees with what the live survey did.
 
-    Questions inside loops are left out: the offline walker does not follow loops.
+    The offline walker expands loops, so loop passes are compared too, except those of a
+    loop shown in random order, whose passes may come in another order.
     """
     if live.problem:
         return ""
@@ -857,8 +1064,10 @@ def _difference(survey: Survey, live: LiveRun, offline: Run) -> str:
     def outside_loops(labels: list[str]) -> list[str]:
         kept = []
         for label in labels:
-            question = templates.find(label)
-            if question is not None and (question.in_loop or question.tag == "html"):
+            question = survey.questions.get(label) or templates.find(label)
+            if question is not None and (
+                question.in_loop or question.loop_shuffled or question.tag == "html"
+            ):
                 continue
             if question is not None and question.label != label:
                 continue
@@ -1012,7 +1221,12 @@ __all__ = [
     "judge",
     "kind_of",
     "plan_answer",
+    "data_reader",
+    "record_for",
     "run_live_checks",
+    "stored_value_problem",
+    "tagged",
+    "with_link",
     "run_live_respondents",
     "take_survey",
 ]

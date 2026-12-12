@@ -116,6 +116,7 @@ SURVEY_NAMES = {
     "hasMarker",
     "row",
     "col",
+    "datetime",
 }
 _MAX_STEPS = 200_000
 _MAX_RANGE = 10_000
@@ -148,7 +149,7 @@ def lint(code: str, known: set[str], helpers: frozenset[str] | set[str] = frozen
         One plain sentence per problem; empty when the code may be used.
     """
     try:
-        tree = ast.parse(code)
+        tree = ast.parse(decipher_operators(code))
     except SyntaxError as exc:
         return [f"The Python does not parse: {exc.msg} (line {exc.lineno})."]
     problems: list[str] = []
@@ -307,6 +308,40 @@ def _items(value: Any) -> list[Any]:
     # survey's row lists are walked with iterate(), not Python iteration.
     iterator = getattr(value, "iterate", None)
     return list(iterator()) if iterator is not None else list(value)
+
+
+class _Today:
+    """``datetime.date.today()``: only its year, month and day are read."""
+
+    def __init__(self, day: Any) -> None:
+        self.day = day
+
+    def get_attr(self, name: str) -> int:
+        if name not in {"year", "month", "day"}:
+            raise NotSimulated(f"date.{name}")
+        return int(getattr(self.day, name))
+
+
+class _Datetime:
+    """The part of Decipher's ``datetime`` that date checks use: ``datetime.date.today()``.
+
+    Decipher's survey code has ``datetime`` without an import (checked live on
+    selfserve/563/261207). The walk uses the real date unless a test fixes one.
+    """
+
+    today: Any = None
+
+    def get_attr(self, name: str) -> Any:
+        if name != "date":
+            raise NotSimulated(f"datetime.{name}")
+        return self
+
+    def call_method(self, method: str, args: list[Any]) -> Any:
+        import datetime as _dt
+
+        if method != "today" or args:
+            raise NotSimulated(f"datetime.date.{method}()")
+        return _Today(_Datetime.today or _dt.date.today())
 
 
 class _Re:
@@ -711,6 +746,8 @@ class Interpreter:
             return self.random
         if name == "re":
             return self.re
+        if name == "datetime":
+            return _Datetime()
         if name in {"True", "False", "None"}:
             return {"True": True, "False": False, "None": None}[name]
         if name in self.functions:
@@ -755,8 +792,39 @@ class CodeFailure(NotSimulated):
         super().__init__(f"a run-time error ({exc.__class__.__name__}: {exc})")
 
 
+# Decipher lets survey code spell comparisons as words, so they need no escaping in XML.
+_WORD_OPERATORS = {"gt": ">", "lt": "<", "ge": ">=", "le": "<="}
+
+
+def decipher_operators(code: str) -> str:
+    """The code with Decipher's ``gt``, ``lt``, ``ge`` and ``le`` written as Python operators.
+
+    Words inside strings, and attributes such as ``x.gt``, are left alone.
+    """
+    if not any(word in code for word in _WORD_OPERATORS):
+        return code
+    import io
+    import tokenize
+
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(code).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return code
+    changed = False
+    out = []
+    for index, token in enumerate(tokens):
+        before = tokens[index - 1].string if index else ""
+        if token.type == tokenize.NAME and token.string in _WORD_OPERATORS and before != ".":
+            out.append((tokenize.OP, _WORD_OPERATORS[token.string]))
+            changed = True
+        else:
+            out.append((token.type, token.string))
+    return tokenize.untokenize(out) if changed else code
+
+
 def _parse(code: str, mode: str) -> Any:
     try:
+        code = decipher_operators(code)
         return ast.parse(code.strip() if mode == "eval" else code, mode=mode)
     except SyntaxError as exc:
         raise NotSimulated(f"code that does not parse ({exc.msg})") from exc
@@ -861,4 +929,12 @@ def _method(owner: Any, method: str, args: list[Any]) -> Any:
         raise CodeFailure(exc) from exc
 
 
-__all__ = ["CodeFailure", "Interpreter", "NotSimulated", "Persistent", "SurveyError", "lint"]
+__all__ = [
+    "CodeFailure",
+    "Interpreter",
+    "NotSimulated",
+    "Persistent",
+    "SurveyError",
+    "decipher_operators",
+    "lint",
+]

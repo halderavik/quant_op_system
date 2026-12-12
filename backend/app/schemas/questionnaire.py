@@ -208,6 +208,12 @@ class ProgrammingSpec(BaseModel):
     min_chars: int | None = None
     min_choices: int | None = None
     max_choices: int | None = None
+    # Most rows the notes allow on one screen ("maximum 10 rows").
+    max_rows: int | None = Field(default=None, ge=1)
+    # A date question: how it is typed, and its range (YYYY-MM-DD, or today / -12m / -2y).
+    date_format: Literal["YYYY-MM-DD", "MM/DD/YYYY", "DD/MM/YYYY", "MM/YYYY"] | None = None
+    date_min: str | None = None
+    date_max: str | None = None
     noanswer_codes: list[int | str] = Field(default_factory=list)
     single_line: bool = False
     row_condition: RowCondition | None = None

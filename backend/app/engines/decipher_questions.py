@@ -20,7 +20,7 @@ from app.engines.decipher_markup import (
 )
 from app.engines.decipher_styles import STYLE_VERSIONS, apply_style, uses_select
 from app.schemas.decipher import CoverageItem, Punch
-from app.schemas.questionnaire import Question
+from app.schemas.questionnaire import Question, Questionnaire
 
 _CHOICE = {"single_select", "screener", "rating"}
 # Reason: Forsta's rank sort style. Pinned so a live survey's style does not change under it.
@@ -158,9 +158,14 @@ def _dropdown(parent: ET.Element, question: Question, build: SurveyBuild) -> Cov
 
 def _style(node: ET.Element, question: Question, build: SurveyBuild) -> None:
     """Apply the question's respondent-facing style, or warn that it does not fit."""
+    from app.engines.decipher_styles import too_many_rows
+
     warning = apply_style(node, question)
     if warning:
         _warn(build, warning)
+    crowded = too_many_rows(question)
+    if crowded:
+        _warn(build, crowded)
 
 
 def _boxes(node: ET.Element, question: Question, build: SurveyBuild) -> list[Punch]:
@@ -399,7 +404,10 @@ def _text_checks(name: str, spec) -> str:
 
 
 def _date(parent: ET.Element, question: Question, build: SurveyBuild) -> CoverageItem:
-    """Program a date as text entry. No calendar style is attached.
+    """Program a date as a text box with a real-date check and the plan's range.
+
+    Compat 153 has no date picker or date verifier (checked live), so the date is typed in
+    the plan's format; see ``decipher_dates``.
 
     Args:
         parent: Parent element.
@@ -409,23 +417,20 @@ def _date(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
     Returns:
         Coverage item.
     """
+    from app.engines.decipher_dates import DEFAULT_FORMAT, date_validate
+
     label = build.labels[question.id]
+    spec = spec_of(question)
     node = _question_element(parent, "text", question, build, size="10")
-    script = (
-        f"value = {label}.val\n"
-        "parts = value.split('-') if value else []\n"
-        "ok = len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit() and parts[2].isdigit() "
-        "and len(parts[0]) == 4 and len(parts[1]) == 2 and len(parts[2]) == 2\n"
-        "if value and not ok:\n"
-        '    error("Please enter a date as YYYY-MM-DD")\n'
-    )
+    script, warnings = date_validate(label, spec.date_format, spec.date_min, spec.date_max)
     add_element(node, "validate", script)
-    warning = (
-        f"{question.id} is a date. No calendar style is attached. Respondents enter YYYY-MM-DD."
-    )
-    _warn(build, warning)
+    for warning in warnings:
+        _warn(build, warning)
     _terms_and_gotos(parent, question, build, [])
-    return _item(question, build, "text", "partial", [warning], [])
+    note = f"{question.id} is typed as {spec.date_format or DEFAULT_FORMAT} (Decipher has no date picker)."
+    return _item(
+        question, build, "text", "partial" if warnings else "programmed", [*warnings, note], []
+    )
 
 
 def _allocation(parent: ET.Element, question: Question, build: SurveyBuild) -> CoverageItem:
@@ -460,11 +465,17 @@ def _allocation(parent: ET.Element, question: Question, build: SurveyBuild) -> C
 
 
 def _rank(parent: ET.Element, question: Question, build: SurveyBuild) -> CoverageItem:
-    """Program a rank as a drag-and-drop rank sort.
+    """Program a rank as Decipher's rank sort, or as a drop-down per item.
 
     Each option is a row and each rank position is a choice. ``unique="none,cols"``
     stops two items sharing a rank. A "top N" question gets N rank positions,
     optional rows, and a check that exactly N items were ranked.
+
+    Checked live on selfserve/563/261207 at phone width: the rank sort ranks an item when
+    it is tapped (no dragging needed), the data holds each item's rank (1 = first) and
+    leaves an unranked item blank. ``dropdown`` drops the rank-sort style for plain
+    drop-downs. Unranked items coded 0 (autofill ``zero_unselected``) go into a hidden
+    number list ``LABEL_RANK`` set after the question, because a drop-down cannot hold 0.
 
     Args:
         parent: Parent element.
@@ -478,21 +489,33 @@ def _rank(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
     count = len(question.options)
     top = spec_of(question).rank_positions or rank_limit(question)
     partial = top is not None and top < count
-    node = _question_element(parent, "select", question, build, unique="none,cols", uses=_RANKSORT)
+    spec = spec_of(question)
+    plain = bool(spec.dropdown)
+    node = _question_element(
+        parent,
+        "select",
+        question,
+        build,
+        unique="none,cols",
+        uses=None if plain else _RANKSORT,
+    )
     positions = top if partial and top is not None else count
-    # Reason: Decipher rejects the ranksort style without minRanks, the items each respondent must rank.
-    node.set("minRanks", str(max(positions, 1)))
+    if not plain:
+        # Reason: Decipher rejects the ranksort style without minRanks, the items each respondent must rank.
+        node.set("minRanks", str(max(positions, 1)))
     if partial:
         node.set("optional", "1")
     punches = _option_rows(node, question, build)
     for index in range(1, positions + 1):
-        add_element(node, "choice", str(index), label=f"ch{index}")
+        add_element(node, "choice", str(index), label=f"ch{index}", value=str(index))
     warnings: list[str] = []
     status = "programmed"
     if partial:
         # Reason: optional rows let respondents skip items, so the exact count is checked here.
+        # An unranked row's val is -1 in Decipher, not None (checked live on 261207), so a
+        # ranked row is one with ``any``.
         script = (
-            f"ranked = len([row for row in {label}.rows if row.val is not None])\n"
+            f"ranked = len([row for row in {label}.rows if row.any])\n"
             f"if ranked != {positions}:\n"
             f'    error("Please rank exactly {positions} items")\n'
         )
@@ -504,7 +527,40 @@ def _rank(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
         )
         _warn(build, warnings[-1])
     _terms_and_gotos(parent, question, build, punches)
+    if spec.autofill is not None and spec.autofill.mode == "zero_unselected":
+        _rank_with_zeros(parent, question, node, build)
     return _item(question, build, "select", status, warnings, punches)
+
+
+def rank_scores_label(label: str) -> str:
+    """The hidden number list holding each item's rank, 0 when unranked."""
+    return f"{label}_RANK"
+
+
+def _rank_with_zeros(
+    parent: ET.Element, question: Question, node: ET.Element, build: SurveyBuild
+) -> None:
+    """Each item's rank, or 0 when it was not ranked, in a hidden number list after the rank."""
+    label = build.labels[question.id]
+    name = rank_scores_label(label)
+    # Reason: the hidden question reads the rank, so it must be on a later page.
+    add_element(parent, "suspend")
+    hidden = add_element(
+        parent,
+        "number",
+        label=name,
+        optional="1",
+        size="3",
+        where="execute,survey,report",
+    )
+    add_element(hidden, "title", f"{question.id}: rank of each item (0 = not ranked)")
+    for row in node.findall("row"):
+        add_element(hidden, "row", row.text or "", label=row.get("label") or "")
+    add_element(
+        hidden,
+        "exec",
+        f"for row in {label}.rows:\n    {name}.attr(row.label).val = row.val + 1 if row.any else 0",
+    )
 
 
 def rank_limit(question: Question) -> int | None:
@@ -816,6 +872,37 @@ def emit_loop(
 
 
 LOOP_ITEM = "[loopvar: label]"
+
+
+def loop_items(
+    owner: Question, document: Questionnaire
+) -> tuple[list[tuple[str, str]], str | None]:
+    """The items ``emit_loop`` programs for a loop, and the question or variable choosing them.
+
+    Returns:
+        (code, looprow label) per item, and the id of the question or derived variable
+        whose answer must hold an item's code for that pass to be asked (None for a
+        fixed list).
+    """
+    from app.services.special_options import is_extra
+
+    loop = spec_of(owner).loop
+    assert loop is not None
+    questions = {question.id: question for question in document.questions}
+    variables = {variable.id: variable for variable in document.derived_variables}
+    source = questions.get(loop.source or "")
+    if source is None and loop.source in variables:
+        values = variables[loop.source or ""].values
+        return [(str(v.code), _loop_label(v.code)) for v in values], loop.source
+    if source is not None:
+        listed = {str(item.code) for item in loop.items}
+        kept = [o for o in source.options if not is_extra(o) or str(o.code) in listed]
+        return [(str(o.code), _loop_label(o.code)) for o in kept], source.id
+    options = loop.items or (owner.options if owner.type == "loop" else [])
+    labels = [_loop_label(option.code) for option in options]
+    if len(set(labels)) != len(labels):
+        labels = [str(index) for index in range(1, len(options) + 1)]
+    return [(str(o.code), label) for o, label in zip(options, labels, strict=True)], None
 
 
 def looped_label(label: str) -> str:

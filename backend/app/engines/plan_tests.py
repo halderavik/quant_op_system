@@ -56,7 +56,29 @@ def plan_checks(document: Questionnaire) -> list[RequestCheck]:
     checks.extend(_screen_out_checks(document))
     checks.extend(_lookup_checks(document))
     checks.extend(_typing_checks(document))
+    checks.extend(_link_checks(document))
     return checks
+
+
+def _link_checks(document: Questionnaire) -> list[RequestCheck]:
+    """One respondent per value of a variable read from the survey link (``?list=8``)."""
+    found: list[RequestCheck] = []
+    for variable in document.derived_variables:
+        name = variable.link_variable
+        if not name or variable.multiple:
+            continue
+        for value in variable.values:
+            if not value.link_values:
+                continue
+            given = value.link_values[0]
+            found.append(
+                RequestCheck(
+                    name=f"{variable.id}: a link with {name}={given} gives {value.label}",
+                    link={name: given},
+                    expect=[Expectation(kind="value", question=variable.id, value=str(value.code))],
+                )
+            )
+    return found
 
 
 def _typing_checks(document: Questionnaire) -> list[RequestCheck]:
@@ -205,7 +227,15 @@ def coverage(
                 label: _steer(answer, avoid.get(label, set()), rng)
                 for label, answer in answers.items()
             }
-        run = walk(survey, answers, identity, seed, set(), device=_DEVICES[seed % len(_DEVICES)])
+        run = walk(
+            survey,
+            answers,
+            identity,
+            seed,
+            set(),
+            device=_DEVICES[seed % len(_DEVICES)],
+            link=_random_link(document, survey, rng),
+        )
         if run.completed:
             pass
         elif not run.terminated and run.asked:
@@ -291,6 +321,21 @@ def _steer(answer: Any, avoid: set[str], rng: random.Random) -> Any:
     if kept:
         return answer.model_copy(update={"codes": kept})
     return answer
+
+
+def _random_link(document: Questionnaire, survey: Survey, rng: random.Random) -> dict[str, str]:
+    """Link values for a random respondent: a sample source, and each link variable's values."""
+    link: dict[str, str] = {}
+    if survey.list_values:
+        link["list"] = rng.choice(survey.list_values)
+    for variable in document.derived_variables:
+        name = variable.link_variable
+        if not name or name == "list":
+            continue
+        values = [item for value in variable.values for item in value.link_values]
+        if values:
+            link[name] = rng.choice(values)
+    return link
 
 
 def run_plan_tests(

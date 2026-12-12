@@ -416,6 +416,8 @@ def _copied_fill(fill, tag: str, question: Question, build: "SurveyBuild") -> st
     Returns:
         Exec code, or "" (with a warning) when the source is unknown or shares no codes.
     """
+    if fill.mode == "zero_unselected" and question.type == "rank":
+        return ""  # Reason: the rank writes a hidden list with 0 for unranked items.
     source = fill.source or ""
     src = build.labels.get(source)
     if src is None:
