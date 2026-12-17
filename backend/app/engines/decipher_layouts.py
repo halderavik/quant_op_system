@@ -139,7 +139,6 @@ def _dont_know(
         label=hidden_label,
         optional="1",
         where=HIDDEN_WHERE,
-        atleast="0",
     )
     add_element(hidden, "title", f"{question.id}: {wording}")
     rows = build.rows.get(question.id, {})
@@ -223,7 +222,7 @@ def emit_bipolar(parent: ET.Element, question: Question, build: SurveyBuild) -> 
     if spec.random_sides:
         side = safe_label(f"{name}_SIDE", build.used)
         hidden = add_element(
-            parent, "checkbox", label=side, optional="1", where=HIDDEN_WHERE, atleast="0"
+            parent, "checkbox", label=side, optional="1", where=HIDDEN_WHERE
         )
         add_element(hidden, "title", f"{question.id}: Statement B shown on the left")
         add_element(hidden, "exec", f"for r in {side}.rows:\n    r.val = random.choice([0, 1])")

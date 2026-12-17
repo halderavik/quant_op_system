@@ -25,7 +25,7 @@ from app.schemas.questionnaire import (
 from app.services.survey_languages import english_left, language_url, translated_exits
 from tests.conftest import create_project
 
-DECLINE = Option(code=99, label="Prefer not to answer")
+DECLINE = Option(code=99, label="Prefer not to answer this question, or not sure which one applies")
 
 
 def _document(**extra: object) -> Questionnaire:
@@ -63,13 +63,15 @@ def _sheet(rows: list[list[str]]) -> bytes:
 def test_keys_use_decipher_resource_ids_and_skip_shared_rows() -> None:
     keys = {key.key: key for key in keys_of_xml(compile_decipher(_document()).xml)}
     assert keys["Q1,title"].original == "Do you own a car?"
-    assert keys["txt_yes,cdata"].original == "Yes"
+    # Short answers stay on their rows; only long repeated wording becomes a <res>.
+    assert keys["Q1,r1,cdata"].original == "Yes"
+    assert not any(key.startswith("txt_yes") for key in keys)
     assert "general,name" in keys
     assert "samplesources,0,exit:qualified,cdata" in keys
-    # "Prefer not to answer" is a shared <res>: translated once, not per question.
-    shared = [key for key in keys.values() if key.original == "Prefer not to answer"]
+    # "Prefer not to answer this question, or not sure which one applies" is a shared <res>: translated once, not per question.
+    shared = [key for key in keys.values() if key.original == "Prefer not to answer this question, or not sure which one applies"]
     assert len(shared) == 1 and shared[0].kind == "shared text"
-    assert not any(key.startswith("Q1,r") for key in keys)
+    assert not any(key.startswith("Q1,r") and key.endswith(("r3,cdata", "r99,cdata")) for key in keys)
     plain = {key.key for key in keys_of_xml(compile_decipher(_document(use_resources=False)).xml)}
     assert "Q1,r1,cdata" in plain
 
@@ -259,9 +261,11 @@ def test_a_language_fills_from_the_questionnaire_translation(client: TestClient)
         f"/api/projects/{pid}/decipher/languages/spanish/from-translation",
         json={"translation_id": translation_id},
     ).json()
-    assert filled["filled"] == 2
     spanish = filled["state"]["languages"][0]
-    assert spanish["translated"] == 2 and spanish["machine"] == 1
+    # "Yes" sits on each question's row (too short for a shared resource), so one
+    # translated segment fills Q1, Q2 and Q3.
+    assert filled["filled"] == 4
+    assert spanish["translated"] == 4 and spanish["machine"] == 3
     wrong = client.post(
         f"/api/projects/{pid}/decipher/languages/spanish/from-translation",
         json={"translation_id": "nope"},

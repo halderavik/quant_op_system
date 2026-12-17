@@ -94,13 +94,15 @@ def test_compiler_programs_structured_questions() -> None:
     radio = screener.find("./radio[@label='S1']")
     assert radio is not None
     assert radio.find("./title").text == "Are you 18 or older?"
-    assert radio.find("./comment").text == "Please select one."
+    # Instructions are set in italics, as reviewers expect.
+    assert radio.find("./comment/i").text == "Please select one."
     assert radio.find("./note") is None
     assert "<!-- S1: Ask all. -->" in result.xml
     assert any(term.get("cond") == "S1.r1" for term in root.iter("term"))
     brands = screener.find("./checkbox[@label='Q1']")
     assert brands is not None
-    assert brands.get("atleast") == "1"
+    # Decipher asks for at least one answer by default.
+    assert brands.get("atleast") is None
     assert brands.get("shuffle") == "rows"
     assert brands.get("cond") == "S1.r2"
     other = brands.find("./row[@label='r98']")
@@ -360,7 +362,7 @@ def test_rank_uses_rank_sort_and_top_n_ranks_only_n() -> None:
     assert len(full.findall("choice")) == 6
     assert full.get("minRanks") == "6"
     assert top.get("minRanks") == "3"
-    assert full.get("optional") == "0"
+    assert full.get("optional") is None  # required is Decipher's default
     assert full.find("validate") is None
     assert len(top.findall("choice")) == 3
     assert top.get("optional") == "1"

@@ -259,36 +259,46 @@ def grid_row(question: Question, rows: dict[str, str], row: object) -> str:
 
 
 def piped_row_labels(question: Question, questions: dict[str, Question]) -> dict[str, str]:
-    """Row labels of a list question, lined up with the question its rows are piped from.
+    """Row labels of a list question: always its own punch codes (r1, r98).
 
-    Rows are named after their own codes (r1, r98). When the rows are piped from an
-    earlier list ("ONLY SHOW PRODUCTS PURCHASED AT Q1") and a row's code differs from
-    the source's code for the same wording, the row takes the source's label, so
-    ``rowCond="Q1[row]"`` shows the right rows.
+    A list piped from an earlier question ("ONLY SHOW BRANDS AWARE OF AT Q7") keeps
+    the codes the questionnaire gives it; scripters and data processing expect them.
+    When they differ from the source's codes, each row gets its own ``cond`` naming
+    the source row (``piped_sources``) instead of being renamed to match.
 
     Args:
         question: A list question (not a grid).
-        questions: Questions by id.
+        questions: Questions by id (kept for the callers' signature).
 
     Returns:
         Code to row label.
     """
-    own = row_labels(question.options)
+    return row_labels(question.options)
+
+
+def piped_sources(question: Question, questions: dict[str, Question]) -> dict[str, str | None]:
+    """For a list piped from an earlier question, each option code's row at that question.
+
+    Args:
+        question: A list question with a ``row_condition``.
+        questions: Questions by id.
+
+    Returns:
+        Code to the source row label matched by wording, or None when the source has
+        no such row. Empty when the rows are not piped.
+    """
     source = piped_source(question, questions)
     if source is None or not question.options:
-        return own
+        return {}
     match = row_matcher(source)
-    wanted = {str(o.code): match(o.label) for o in question.options}
-    moved = {code: label for code, label in wanted.items() if label and label != own[code]}
-    if not moved:
-        return own
-    kept = {label for code, label in own.items() if code not in moved}
-    labels = dict(own)
-    for code, label in moved.items():
-        if label not in kept:
-            labels[code] = label
-            kept.add(label)
-    return labels
+    found: dict[str, str | None] = {}
+    taken: set[str] = set()
+    for option in question.options:
+        label = match(option.label)
+        found[str(option.code)] = label if label not in taken else None
+        if label:
+            taken.add(label)
+    return found
 
 
 def piped_source(question: Question, questions: dict[str, Question]) -> Question | None:

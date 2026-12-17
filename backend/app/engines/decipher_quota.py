@@ -19,6 +19,7 @@ known, and not before the end of the screener when screen-outs wait until then.
 
 import io
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 from app.engines.decipher_expr import safe_label, translate
@@ -460,3 +461,85 @@ def sheet_limits(sheets: list[QuotaSheet]) -> dict[str, str]:
             previous = names
             limits["/" + "/".join([sheet.name, *names])] = str(row[depth]).strip()
     return limits
+
+
+_CELL_LIMIT = re.compile(r"(?:inf|\d+(?:\.\d+)?%?)(?::\d+)?", re.I)
+_MARKER_REF = re.compile(r"\b([A-Za-z_]\w*)((?:\.(?:r|c|ch)\w+)+)")
+_ITEM_TAGS = {"row", "col", "choice", "noanswer"}
+_PLAIN_TAGS = _ITEM_TAGS | {"looprow", "loopvar", "res", "group", "title", "comment", "exec"}
+
+
+def quota_wiring_issues(xml: str, sheets: list[QuotaSheet]) -> list[str]:
+    """Check that quota.xls and the survey's ``<quota>`` calls fit together.
+
+    Decipher stops the survey with a fatal error when a ``<quota>`` names a sheet the
+    workbook lacks or a marker condition names a row the question lacks ("Label r18 not
+    found in question hSample"). A sheet no ``<quota>`` calls is never counted, and a
+    call placed before a question its markers read counts nobody in that cell.
+
+    Args:
+        xml: Survey XML.
+        sheets: quota.xls sheets, ``defines`` first.
+
+    Returns:
+        One message per problem; empty when the quotas are wired.
+    """
+    if not sheets or not xml:
+        return []
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return []
+    order: dict[str, int] = {}
+    items: dict[str, set[str]] = {}
+    calls: dict[str, int] = {}
+    for position, element in enumerate(root.iter()):
+        label = element.get("label")
+        if element.tag == "quota" and element.get("sheet"):
+            calls.setdefault(element.get("sheet") or "", position)
+        if label and element.tag not in _PLAIN_TAGS and element.tag != "quota":
+            order.setdefault(label, position)
+            items.setdefault(label, set()).update(
+                child.get("label") or "" for child in element if child.tag in _ITEM_TAGS
+            )
+    defines: dict[str, str] = {}
+    by_name = {sheet.name: sheet for sheet in sheets}
+    for row in by_name["defines"].rows if "defines" in by_name else []:
+        if row and row[0]:
+            defines[str(row[0]).strip()] = str(row[1] if len(row) > 1 and row[1] is not None else "")
+    problems: list[str] = []
+    for name, condition in defines.items():
+        for question, path in _MARKER_REF.findall(condition):
+            if question not in items:
+                looped = any(label.startswith(f"{question}_[loopvar") for label in items)
+                if "markers" not in condition and not looped:
+                    problems.append(f"Quota marker {name} reads {question}, which is not in the survey.")
+                continue
+            for part in path.split(".")[1:]:
+                if part not in items[question]:
+                    problems.append(f"Quota marker {name} reads {question}.{part}, but {question} has no {part}.")
+    for sheet in sheets:
+        if sheet.name == "defines":
+            continue
+        if sheet.name not in calls:
+            problems.append(f"Quota sheet {sheet.name} is never checked: no <quota sheet=\"{sheet.name}\"> in the survey.")
+        read: set[str] = set()
+        for row in sheet.rows:
+            for cell in row:
+                text = "" if cell is None else str(cell).strip()
+                if not text or text.startswith("#") or _CELL_LIMIT.fullmatch(text):
+                    continue
+                if text not in defines:
+                    problems.append(f"Quota sheet {sheet.name} uses marker {text}, which defines does not define.")
+                else:
+                    read.update(question for question, _ in _MARKER_REF.findall(defines[text]))
+        at = calls.get(sheet.name)
+        for question in sorted(read):
+            if at is not None and question in order and order[question] > at:
+                problems.append(
+                    f"<quota sheet=\"{sheet.name}\"> is checked before {question}, which its markers read."
+                )
+    for sheet_name in calls:
+        if sheet_name not in by_name:
+            problems.append(f"<quota sheet=\"{sheet_name}\"> has no sheet in quota.xls.")
+    return problems

@@ -29,6 +29,7 @@ _IGNORED = {"[", "]", "|", "'", '"', "*", "_", "-", "•"}
 _TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)
 _RED = re.compile(r"\[RED: ([^\]]*(?:\[[^\]]*\][^\]]*)*)\]")
 _CAPS_TAG = re.compile(r"\[(?:PN:[^\]]*|[^\]a-z]*)\]")
+_EMPHASIS = re.compile(r"</?(?:b|i|u|em|strong)>", re.IGNORECASE)
 _CODES_ONLY = re.compile(r"^[\s\d/.|\[\]-]+$")
 
 
@@ -58,6 +59,8 @@ def tokens(text: str) -> list[str]:
     """Words and punctuation, normalised for comparison."""
     text = text.translate(_TRANSLATE).replace(CELL_BREAK.strip(), " ")
     text = text.replace("[RED:", " ").replace("[/TABLE]", " ").replace("[TABLE]", " ")
+    # Reason: emphasis tags kept from the file (<b>seen</b>) are formatting, not words.
+    text = _EMPHASIS.sub(" ", text)
     return [token for token in _TOKEN.findall(text) if token not in _IGNORED]
 
 

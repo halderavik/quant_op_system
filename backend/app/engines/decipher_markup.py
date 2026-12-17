@@ -4,7 +4,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
-from app.engines.decipher_expr import combined_condition, safe_label, translate
+from app.engines.decipher_expr import combined_condition, piped_sources, safe_label, translate
 from app.engines.decipher_styles import STYLE_NAMESPACES
 from app.schemas.decipher import CoverageItem, Punch
 from app.schemas.expression import Comparison
@@ -50,6 +50,8 @@ class SurveyBuild:
     needs_group_rows: bool = False
     # Row-order execs placed before their question, with the question element.
     row_orders: list = field(default_factory=list)
+    # (question element, question) whose category headers are added once it has rows.
+    group_headers: list = field(default_factory=list)
     # Row groups shuffled as wholes, by question label: lists of row labels.
     row_groups: dict = field(default_factory=dict)
     # Section rotations ordered by a variable: (outer block, section blocks, rotation).
@@ -62,11 +64,73 @@ class SurveyBuild:
     data_files: dict = field(default_factory=dict)
     # Hidden and derived variables by id, for loops over a variable's values.
     variables: dict = field(default_factory=dict)
+    # Per-row conditions of piped rows that keep their own codes: question id -> code -> cond.
+    row_conds: dict = field(default_factory=dict)
 
 
 def spec_of(question: Question) -> ProgrammingSpec:
     """The question's programming spec, or the defaults."""
     return question.programming or ProgrammingSpec()
+
+
+# Respondent-facing elements whose text may carry the questionnaire's formatting.
+RICH_TAGS = {"title", "comment", "row", "col", "choice", "noanswer", "html", "group", "loopvar"}
+# Inline formatting kept from the questionnaire; anything else stays literal text.
+_INLINE = re.compile(r"<(/?)(b|i|u|em|strong|sup|sub|br)\s*(/?)>", re.I)
+
+
+def plain_text(text: str) -> str:
+    """Text without the inline formatting tags ``set_rich_text`` renders."""
+    return _INLINE.sub("", text or "")
+
+
+def set_rich_text(node: ET.Element, text: str) -> None:
+    """Set an element's text, rendering <b>, <i>, <u> (and em, strong, sup, sub, br) as markup.
+
+    Questionnaires carry emphasis ("have you <b>seen</b> this brand") and italic
+    respondent instructions. Written as plain text, ElementTree escapes the tags and
+    respondents see "&lt;b&gt;". Unbalanced tags are dropped rather than guessed at.
+
+    Args:
+        node: Element to fill; it must have no children yet.
+        text: Text with optional inline tags.
+    """
+    if not _INLINE.search(text):
+        node.text = text
+        return
+    stack = [node]
+    last: ET.Element | None = None
+    position = 0
+    node.text = ""
+
+    def put(piece: str) -> None:
+        if not piece:
+            return
+        if last is not None and last in list(stack[-1]):
+            last.tail = (last.tail or "") + piece
+        else:
+            stack[-1].text = (stack[-1].text or "") + piece
+
+    for match in _INLINE.finditer(text):
+        put(text[position : match.start()])
+        position = match.end()
+        closing, name, selfclosing = match.group(1), match.group(2).lower(), match.group(3)
+        if name == "br" or selfclosing:
+            last = ET.SubElement(stack[-1], name)
+        elif not closing:
+            child = ET.SubElement(stack[-1], name)
+            stack.append(child)
+            last = None
+        elif len(stack) > 1 and stack[-1].tag == name:
+            last = stack.pop()
+        # Reason: a stray closing tag is dropped.
+    put(text[position:])
+    if node.text == "":
+        node.text = None
+    if len(stack) > 1:
+        # Reason: an unclosed tag would swallow the rest of the text; flatten it instead.
+        node.clear()
+        node.text = plain_text(text)
 
 
 def add_element(
@@ -90,7 +154,10 @@ def add_element(
     }
     node = ET.SubElement(parent, tag, clean)
     if text is not None:
-        node.text = text
+        if tag in RICH_TAGS:
+            set_rich_text(node, text)
+        else:
+            node.text = text
     return node
 
 
@@ -144,6 +211,12 @@ def _question_element(
             # Reason: answers the source list does not have (Not sure, None of these)
             # are always shown; only the copied items follow the earlier answer.
             row_cond = f"({row_cond}) or row.label in {own!r}"
+        per_row = _per_row_conditions(question, column_label if column is not None else None, own, build)
+        if per_row is not None:
+            # Reason: the rows keep the questionnaire's codes, which differ from the
+            # source's, so each row names its source row instead of a rowCond.
+            build.row_conds[question.id] = per_row
+            row_cond = None
         _check_piped_rows(question, build)
     _autofill(parent, tag, question, build)
     later = later_refs(question, build)
@@ -154,7 +227,8 @@ def _question_element(
         parent,
         tag,
         label=build.labels[question.id],
-        optional="0" if question.required else "1",
+        # Reason: optional="0" is Decipher's default; scripters leave it out.
+        optional=None if question.required else "1",
         cond="0" if spec.hidden else _with_piped_base(_condition(shown, build), question, build),
         shuffle=",".join(shuffle) or None,
         shuffleBy=shuffle_by,
@@ -176,6 +250,8 @@ def _question_element(
         node.append(ET.Comment(f" PROGRAMMER TODO: {_comment_body(note)} "))
         _warn(build, f"{question.id}: {note}")
     order_lines: list[str] = []
+    if spec.keep_together and len(spec.group_names) == len(spec.keep_together):
+        build.group_headers.append((node, question))
     if spec.keep_together:
         groups = []
         for group in spec.keep_together:
@@ -218,6 +294,42 @@ def _question_element(
     return node
 
 
+def group_headers(node: ET.Element, question: Question, build: "SurveyBuild") -> None:
+    """Category headers as Decipher ``<group>`` elements over the rows they hold.
+
+    Decipher refuses a list where some rows have a group and others none, so rows in
+    no category (Other, None of these) get a last group of their own that stays last.
+    Headers show in their written order unless the groups shuffle too, so a shuffled
+    list shuffles ``rows,groups`` (checked live on P#16126, Q17 and Q33).
+    """
+    groups, names = spec_of(question).keep_together, spec_of(question).group_names
+    rows = {row.get("label"): row for row in node.findall("row")}
+    if not rows:
+        return
+    codes = build.rows.get(question.id, {})
+    first = next(index for index, child in enumerate(node) if child.tag == "row")
+    headers: list[ET.Element] = []
+    for number, (codes_in, name) in enumerate(zip(groups, names, strict=True), start=1):
+        header = ET.Element("group", label=f"g{number}")
+        set_rich_text(header, name)
+        headers.append(header)
+        for code in codes_in:
+            row = rows.get(codes.get(str(code)) or "")
+            if row is not None:
+                row.set("groups", f"g{number}")
+    loose = [row for row in rows.values() if not row.get("groups")]
+    if loose:
+        header = ET.Element("group", label=f"g{len(groups) + 1}", randomize="0")
+        set_rich_text(header, "Other")
+        headers.append(header)
+        for row in loose:
+            row.set("groups", header.get("label") or "")
+    for offset, header in enumerate(headers):
+        node.insert(first + offset, header)
+    if "rows" in (node.get("shuffle") or ""):
+        node.set("shuffle", "rows,groups")
+
+
 def _titles(node: ET.Element, question: Question, build: "SurveyBuild | None" = None) -> None:
     """Add the respondent title and instruction, with piped answers filled in.
 
@@ -236,8 +348,68 @@ def _titles(node: ET.Element, question: Question, build: "SurveyBuild | None" = 
         ET.SubElement(title, "img", {"src": f"[rel {name}]", "width": "auto"})
         if build is not None:
             _warn(build, f"{question.id}: upload {name} to the survey's static files ({image})")
+    if not instruction and not spec_of(question).hidden and "where" not in node.attrib:
+        # Reason: the client standard is an instruction on every question (P#16126 review).
+        instruction = standard_instruction(question)
     if instruction:
-        add_element(node, "comment", _piped(instruction, question, build))
+        add_element(node, "comment", instruction_markup(_piped(instruction, question, build)))
+
+
+# The house instruction for a question type, used when the questionnaire gives none.
+STANDARD_INSTRUCTIONS = {
+    "single_select": "Please select one.",
+    "screener": "Please select one.",
+    "multi_select": "Please select all that apply.",
+    "rating": "Please select one.",
+    "numeric": "Please enter a number.",
+    "text": "Please type your answer.",
+    "grid": "Please select one answer per row.",
+    "matrix": "Please select one answer per row.",
+    "rank": "Please rank the items.",
+    "allocation": "Please enter a number for each item.",
+    "date": "Please enter a date.",
+}
+
+
+def standard_instruction(question: Question) -> str | None:
+    """The house instruction for a question with none of its own."""
+    if question.type in ("grid", "matrix") and spec_of(question).multiple:
+        return "Please select all that apply for each row."
+    return STANDARD_INSTRUCTIONS.get(question.type)
+
+
+_BARE_VERB = re.compile(
+    r"^(\s*(?:<[^>]+>\s*)*)(Select|Name|Rank|Enter|Type|Write|Choose|Drag|Click|Tap|Check|Pick)\b"
+)
+
+
+def please(text: str) -> str:
+    """Start each instruction sentence that opens with a bare verb with "Please".
+
+    Reason: the client standard (P#16126 review) is "Please select one.", not "Select one.".
+    """
+    parts = re.split(r"(?<=[.!?])(\s+)", text)
+    return "".join(_BARE_VERB.sub(lambda m: f"{m.group(1)}Please {m.group(2).lower()}", part) for part in parts)
+
+
+def instruction_markup(text: str) -> str:
+    """A respondent instruction in house style: italic, ending with a full stop.
+
+    Reviewers ask for every instruction ("Please select one.") in italics and with
+    the same closing punctuation.
+
+    Args:
+        text: Instruction wording, possibly with inline tags.
+
+    Returns:
+        The wording wrapped in ``<i>``.
+    """
+    text = please(text.strip())
+    if not text:
+        return text
+    if re.search(r"[\w)]$", plain_text(text)) and not re.search(r"[.!?:]\s*(?:</\w+>\s*)*$", text):
+        text += "."
+    return text if re.match(r"\s*<i>", text) else f"<i>{text}</i>"
 
 
 def _variant_title(text: str, question: Question, build: "SurveyBuild | None") -> str:
@@ -327,7 +499,8 @@ def _piped(text: str, question: Question, build: "SurveyBuild | None") -> str:
                 expression = "${" + f"{build.labels[pipe.source]}.{row}.open" + "}"
             else:
                 expression = _pipe_expression(pipe.source, build)
-            text = text.replace(pipe.placeholder, expression)
+            # Reason: B3 scripters show piped text in bold so it reads as inserted.
+            text = text.replace(pipe.placeholder, f"<b>{expression}</b>")
     return text
 
 
@@ -535,6 +708,7 @@ def _option_rows(
     conditions = {str(item.code): item.when for item in spec.option_conditions}
     noanswer = {str(code) for code in spec.noanswer_codes}
     taken: set[str] = set()
+    trailing = _trailing_extras(question.options)
     # Reason: values go on every row or none; Decipher rejects a mix.
     values = values and all(
         str(option.code).lstrip("-").isdigit()
@@ -571,6 +745,9 @@ def _option_rows(
                 build.cols,
                 build.issues,
             )
+        piped = build.row_conds.get(question.id, {}).get(str(option.code)) if build else None
+        if piped:
+            attrs["cond"] = f"({piped}) and ({attrs['cond']})" if attrs.get("cond") else piped
         # Reason: exclusive only means something where several answers are allowed.
         if _exclusive(option, question) and question.type == "multi_select":
             attrs["exclusive"] = "1"
@@ -582,11 +759,35 @@ def _option_rows(
         # Reason: a question can shuffle because it follows another's order, so the
         # element's own shuffle (or A-Z sort) decides whether anchored rows must stay put.
         reordered = "rows" in (node.get("shuffle") or "") or bool(node.get("sortRows"))
-        if reordered and (option.anchor or option.open_text or _exclusive(option, question)):
+        if reordered and (
+            option.anchor
+            or option.open_text
+            or _exclusive(option, question)
+            or str(option.code) in trailing
+        ):
             attrs["randomize"] = "0"
         add_element(node, "row", _row_text(option, question, build), label=row_label, **attrs)
         punches.append(Punch(code=str(option.code), label=option.label, row_label=row_label))
     return punches
+
+
+_TAIL_ANSWER = re.compile(
+    r"^\W*(?:other\b|none\b|not sure|unsure|don.?t (?:know|remember)|i don.?t|prefer not)", re.I
+)
+
+
+def _trailing_extras(options: list[Option]) -> set[str]:
+    """Codes of the Other / None / Not sure answers that close a list.
+
+    Questionnaires often leave [ANCHOR] off "Other Private Label/Store Brand" or
+    "Other (Specify)" at the end of a brand list; reviewers expect them to stay last.
+    """
+    codes: set[str] = set()
+    for option in reversed(options):
+        if not _TAIL_ANSWER.search(plain_text(option.label)):
+            break
+        codes.add(str(option.code))
+    return codes if len(codes) < len(options) else set()
 
 
 def _exclusive(option: Option, question: Question) -> bool:
@@ -779,6 +980,44 @@ def _plain_words(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (text or "").lower())
 
 
+def _per_row_conditions(
+    question: Question, column_label: str | None, own: list[str], build: SurveyBuild
+) -> dict[str, str] | None:
+    """Row conditions for a piped list whose codes differ from its source's, or None.
+
+    Args:
+        question: List question with a ``row_condition``.
+        column_label: The source grid column the rows follow, if any.
+        own: Row labels always shown (Not sure, None of these).
+        build: Shared build state.
+
+    Returns:
+        Code to condition; None when the codes line up and ``rowCond`` works.
+    """
+    if question.type in {"grid", "matrix"}:
+        return None
+    piped = spec_of(question).row_condition
+    mapping = piped_sources(question, build.questions)
+    labels = build.rows.get(question.id, {})
+    if not mapping or all(
+        found in (None, labels.get(code)) or labels.get(code) in own
+        for code, found in mapping.items()
+    ):
+        return None
+    source = build.labels[piped.source]
+    conditions: dict[str, str] = {}
+    for code, found in mapping.items():
+        if found is None or labels.get(code) in own:
+            continue
+        ref = f"{source}.{found}" + (f".{column_label}" if column_label else "")
+        conditions[code] = {
+            "selected": ref,
+            "not_selected": f"not {ref}",
+            "positive": ref if column_label else f"{ref}.ival gt 0",
+        }[piped.mode]
+    return conditions
+
+
 def _check_piped_rows(question: Question, build: SurveyBuild) -> None:
     """Warn about piped rows the source question does not have; rowCond cannot show them."""
     piped = spec_of(question).row_condition
@@ -788,14 +1027,22 @@ def _check_piped_rows(question: Question, build: SurveyBuild) -> None:
     if not source_rows:
         return
     own = build.rows.get(question.id, {})
-    if question.type in {"grid", "matrix"}:
-        named = [(own.get(str(i)), item) for i, item in enumerate(question.matrix_items, start=1)]
-    else:
-        named = [(own.get(str(o.code)), o.label) for o in question.options]
     always = set(_own_rows(question, build.questions.get(piped.source), build))
-    missing = [
-        text for label, text in named if label and label not in source_rows and label not in always
-    ]
+    if question.id in build.row_conds:
+        mapping = piped_sources(question, build.questions)
+        missing = [
+            o.label
+            for o in question.options
+            if mapping.get(str(o.code)) is None and own.get(str(o.code)) not in always
+        ]
+    else:
+        if question.type in {"grid", "matrix"}:
+            named = [(own.get(str(i)), item) for i, item in enumerate(question.matrix_items, start=1)]
+        else:
+            named = [(own.get(str(o.code)), o.label) for o in question.options]
+        missing = [
+            text for label, text in named if label and label not in source_rows and label not in always
+        ]
     if missing:
         listed = "; ".join(f'"{text[:40]}"' for text in missing[:5])
         more = f" and {len(missing) - 5} more" if len(missing) > 5 else ""
@@ -823,6 +1070,10 @@ def _with_piped_base(cond: str | None, question: Question, build: SurveyBuild) -
         or source.type != "multi_select"
         or piped.source not in build.labels
     ):
+        return cond
+    if not _own_rows(question, source, build):
+        # Reason: Decipher skips a question whose rows are all hidden, so a base that
+        # repeats the row filter is cond and rowCond together, which scripters avoid.
         return cond
     base = f"{build.labels[piped.source]}.any"
     if not cond:

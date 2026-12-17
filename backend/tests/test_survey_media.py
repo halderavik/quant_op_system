@@ -85,10 +85,9 @@ def test_images_are_tags_and_players_are_cdata() -> None:
     image = q1.find("title/img")
     assert image is not None and image.get("src") == "[rel pack.png]"
     assert image.get("alt") == "The pack"
-    assert '<comment><![CDATA[<iframe src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ"' in (
-        program.xml
-    )
-    assert "max-width:480px" in q1.find("comment").text
+    # The player follows the question's instruction inside the same <comment>.
+    assert '<![CDATA[<iframe src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ"' in program.xml
+    assert "max-width:480px" in ET.tostring(q1.find("comment"), encoding="unicode")
     first_row = q1.find("row[@label='r1']")
     assert first_row[0].tag == "img" and first_row[0].tail == "Northstar"
     q2 = _question(root, "Q2")

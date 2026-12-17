@@ -210,9 +210,14 @@ def _paragraph(paragraph: Paragraph, numbering: _Numbering) -> str:
 
 
 def _runs_text(paragraph: Paragraph) -> str:
-    """Join runs, wrapping each stretch of red text in [RED: ...]."""
-    parts: list[str] = []
-    red_open = False
+    """Join runs, wrapping each stretch of red text in [RED: ...].
+
+    Emphasis inside a sentence ("have you <b>seen</b> this brand") is kept as
+    ``<b>``, ``<i>`` and ``<u>`` tags so the survey shows it as the questionnaire
+    does. A paragraph set all in one style (an italic instruction, a bold heading)
+    and the paragraph's opening run (usually its question number) are left plain.
+    """
+    runs: list[tuple[object, str]] = []
     for node in paragraph._p.iter(qn("w:r"), qn("w:hyperlink")):
         if node.tag != qn("w:r"):
             continue
@@ -223,8 +228,28 @@ def _runs_text(paragraph: Paragraph) -> str:
             for part in node
             if part.tag in {qn("w:t"), qn("w:tab"), qn("w:br")}
         )
-        if not piece:
-            continue
+        if piece:
+            runs.append((node, piece))
+    styles = [_emphasis(node) if piece.strip() else None for node, piece in runs]
+    mixed = len({style for style in styles if style is not None}) > 1
+    first = next((index for index, style in enumerate(styles) if style is not None), -1)
+    parts: list[str] = []
+    red_open = False
+    for index, (node, piece) in enumerate(runs):
+        style = styles[index]
+        if (
+            mixed
+            and style
+            and index != first
+            and not _is_red(node)
+            and re.search(r"[a-z]", piece)
+            and not piece.lstrip().startswith("[")
+        ):
+            core = piece.strip()
+            lead, tail = piece[: len(piece) - len(piece.lstrip())], piece[len(piece.rstrip()) :]
+            opens = "".join(f"<{tag}>" for tag in style)
+            closes = "".join(f"</{tag}>" for tag in reversed(style))
+            piece = f"{lead}{opens}{core}{closes}{tail}"
         red = _is_red(node)
         if red and not red_open and piece.strip():
             parts.append("[RED: ")
@@ -242,6 +267,22 @@ def _runs_text(paragraph: Paragraph) -> str:
         if "\n" not in joined
         else "\n".join(" ".join(line.split()) for line in joined.split("\n"))
     )
+
+
+def _emphasis(run) -> tuple[str, ...]:
+    """The run's bold, italic and underline, as HTML tag names in that order."""
+    props = run.find(qn("w:rPr"))
+    if props is None:
+        return ()
+    found: list[str] = []
+    for tag, name in (("w:b", "b"), ("w:i", "i"), ("w:u", "u")):
+        flag = props.find(qn(tag))
+        if flag is None:
+            continue
+        value = (flag.get(qn("w:val")) or "").strip().lower()
+        if value not in {"0", "false", "none"}:
+            found.append(name)
+    return tuple(found)
 
 
 def _is_red(run) -> bool:

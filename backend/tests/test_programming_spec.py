@@ -369,7 +369,7 @@ def test_new_instruction_types_reach_the_xml() -> None:
     assert "C2.ival &gt; C1.ival" in xml
     q1 = root.find(".//text[@label='Q1']")
     assert [r.get("label") for r in q1.findall("row")] == ["r1", "r2", "r3"]
-    assert "${S11.selected.text if S11.selected else" in q1.find("title").text
+    assert "${S11.selected.text if S11.selected else" in "".join(q1.find("title").itertext())
     assert "Q2.val = Q2.r0.index" in xml
     flipped = _reversed_scale(
         [Option(code=c, label=str(c)) for c in (1, 2, 3)]

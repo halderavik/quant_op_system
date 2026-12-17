@@ -222,6 +222,9 @@ class ProgrammingSpec(BaseModel):
     # A grid where each row takes several answers ("select all that apply" per row).
     multiple: bool = False
     keep_together: list[list[int | str]] = Field(default_factory=list)
+    # The heading the questionnaire shows above each keep_together group ("Grocery",
+    # "Club"), in the same order; shown to respondents as Decipher <group> headers.
+    group_names: list[str] = Field(default_factory=list)
     same_order_as: str | None = None
     # "LIST ALPHABETICALLY": answers sorted A-Z for each respondent; anchored ones stay put.
     sort_alphabetically: bool = False

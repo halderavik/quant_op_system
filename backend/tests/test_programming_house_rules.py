@@ -73,10 +73,12 @@ def test_piped_rows_line_up_with_the_source_by_wording() -> None:
     program = compile_decipher(_document(piped, grid))
     root = _root(program.xml)
     q3 = root.find(".//checkbox[@label='Q3']")
-    assert [row.get("label") for row in q3.findall("row")] == ["r13", "r17", "r14"]
-    assert q3.get("rowCond") == "Q1[row]"
-    # The question is skipped when nothing was bought, as programmers write it.
-    assert q3.get("cond") == "Q1.any"
+    # The questionnaire's own codes stay; each row shows when its source row was picked.
+    assert [row.get("label") for row in q3.findall("row")] == ["r1", "r2", "r3"]
+    assert [row.get("cond") for row in q3.findall("row")] == ["Q1.r13", "Q1.r17", "Q1.r14"]
+    assert q3.get("rowCond") is None
+    # Decipher skips a question with no rows to show, so no extra base is written.
+    assert q3.get("cond") is None
     q4 = root.find(".//radio[@label='Q4']")
     assert [row.get("label") for row in q4.findall("row")] == ["r14", "r13", "r17"]
     assert not any("has no row worded like" in warning for warning in program.warnings)
@@ -106,7 +108,7 @@ def test_piped_base_joins_a_written_base() -> None:
         programming=ProgrammingSpec(row_condition=RowCondition(source="Q1")),
     )
     root = _root(compile_decipher(_document(piped)).xml)
-    assert root.find(".//checkbox[@label='Q3']").get("cond") == "(Q1.r13) and Q1.any"
+    assert root.find(".//checkbox[@label='Q3']").get("cond") == "Q1.r13"
 
 
 def test_anchored_rows_stay_put_in_an_alphabetical_list() -> None:

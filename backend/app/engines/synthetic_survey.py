@@ -385,9 +385,10 @@ def _text(node: ET.Element | None) -> str:
     Returns:
         Stripped text.
     """
-    if node is None or not node.text:
+    if node is None:
         return ""
-    return " ".join(node.text.split())
+    # Reason: titles carry <b>/<i> children, so the text is spread over them.
+    return " ".join("".join(node.itertext()).split())
 
 
 def _names(spec: Spec, question: dict[str, Any] | None) -> list[str]:

@@ -1007,7 +1007,10 @@ async def run_live_respondents(
     shots: list[tuple[str, bytes]] = []
     async with _browser() as browser:
         for number in range(1, count + 1):
-            live = await _one_respondent(browser, url, survey, {}, labels, rng)
+            seen: list[str] = []
+            live = await _one_respondent(
+                browser, url, survey, {}, labels, rng, watch=page_watch(survey, seen)
+            )
             offline = walk(survey, dict(live.answers), identity, seed=number, custom=set())
             difference = _difference(survey, live, offline)
             people.append(
@@ -1021,6 +1024,7 @@ async def run_live_respondents(
                     "problem": live.problem,
                     "agrees": not difference and not live.problem,
                     "difference": difference,
+                    "page_problems": seen,
                     "answers": {
                         label: item.model_dump(exclude_defaults=True)
                         for label, item in live.answers.items()
@@ -1031,7 +1035,9 @@ async def run_live_respondents(
                 shots.append((f"live-respondent-{number}.png", live.screenshot))
                 people[-1]["screenshot"] = f"live-respondent-{number}.png"
     agree = sum(1 for person in people if person["agrees"])
+    problems = sorted({problem for person in people for problem in person["page_problems"]})
     return {
+        "page_problems": problems,
         "respondents": people,
         "agree": agree,
         "total": len(people),
@@ -1039,6 +1045,63 @@ async def run_live_respondents(
         "terminated": sum(1 for person in people if person["live_ending"] == "terminated"),
         "screenshots": shots,
     }
+
+
+# What a respondent's screen shows that a reviewer would reject: images that did not
+# load, formatting written as text, placeholders, Decipher's own error page.
+PAGE_CHECK = """() => ({
+  labels: [...document.querySelectorAll('div.question')].map(q => q.id.replace('question_', '')),
+  broken: [...document.images].filter(i => i.complete && i.naturalWidth === 0)
+    .map(i => (i.getAttribute('src') || '').split('/').pop()),
+  text: document.body.innerText.slice(0, 20000),
+})"""
+_SHOWN_TAG = re.compile(r"</?(?:b|i|u|em|strong|br)\s*/?>", re.IGNORECASE)
+_SHOWN_PLACEHOLDER = re.compile(r"\[(?:INSERT|PIPE|BRAND|loopvar)[^\]]*\]|\$\{", re.IGNORECASE)
+
+
+def page_problems(survey: Survey, state: dict[str, Any]) -> list[str]:
+    """Problems on one live page, from ``PAGE_CHECK``.
+
+    Args:
+        survey: The uploaded XML, to tell hidden questions from shown ones.
+        state: What ``PAGE_CHECK`` read.
+
+    Returns:
+        One sentence per problem.
+    """
+    labels = [str(label) for label in state.get("labels") or []]
+    where = labels[0] if labels else "a page"
+    problems = [f"{where}: image {name} did not load." for name in state.get("broken") or [] if name]
+    text = str(state.get("text") or "")
+    if "Fatal error" in text:
+        problems.append(f"Decipher stopped with a fatal error after {where}.")
+    found = _SHOWN_TAG.search(text)
+    if found:
+        problems.append(f"{where}: formatting shows as text ({found.group(0)}).")
+    found = _SHOWN_PLACEHOLDER.search(text)
+    if found:
+        problems.append(f"{where}: placeholder shows to respondents ({found.group(0)}).")
+    hidden = [label for label in labels if (q := survey.questions.get(label)) is not None and q.hidden]
+    if hidden:
+        problems.append(f"{where}: hidden {', '.join(hidden)} is shown to respondents.")
+    return problems
+
+
+def page_watch(
+    survey: Survey, found: list[str]
+) -> Callable[[Any, dict[str, Any]], Awaitable[None]]:
+    """A ``take_survey`` watch that adds each page's problems to ``found``."""
+
+    async def watch(page: Any, _state: dict[str, Any]) -> None:
+        try:
+            state = await page.evaluate(PAGE_CHECK)
+        except Exception:  # noqa: BLE001 - a page that cannot be read is not a finding
+            return
+        for problem in page_problems(survey, state):
+            if problem not in found:
+                found.append(problem)
+
+    return watch
 
 
 def _offline_ending(run: Run) -> str:
@@ -1209,6 +1272,9 @@ async def _one_respondent(
 
 __all__ = [
     "LiveRun",
+    "PAGE_CHECK",
+    "page_problems",
+    "page_watch",
     "labels_from_content",
     "live_respondents",
     "Op",

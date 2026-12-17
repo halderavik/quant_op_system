@@ -41,7 +41,7 @@ _INSTRUCTIONS = """
 You are a senior Decipher survey programmer setting up quotas. QUOTA NOTES quotes what the questionnaire says about the sample and its quotas. Return:
 - total: the number of qualified completes when the notes give one ("N=500", "500 completes"); otherwise null.
 - markers: one per group a quota counts. id: a short name of letters, digits, _ or - (Male, Female, Age_18_34, Region_NE). label: the group as the notes name it. when: the condition on answers, using question or derived variable ids and option codes from the CATALOG only, written like a display condition: "Male" at S1 is ref S1, op eq, value 1; several codes are op in; an age band from a numeric age question is a bool "and" of gte and lte comparisons; a group the CATALOG defines as a derived variable refers to that variable. Leave when null only for a group everyone belongs to.
-- tables: one per quota in the notes. id: short (Gender, Age, Region, Age_Gender). title: the name in reports ("Age x Gender"). cells: one per group, with markers = [that marker's id]. A nested or interlocked quota ("age within gender", "Male 18-34: 100") has one cell per combination, markers listed outer first. limit: the completes allowed. Use percent instead for "50%" (with total on the table only when the percentages are of a different number than the overall total). A group the notes only monitor or track, or call natural fallout, gets limit null. note: the notes' wording for this quota.
+- tables: one per quota in the notes. id: short (Gender, Age, Region, Age_Gender). title: the name in reports ("Age x Gender"). cells: one per group, with markers = [that marker's id]. A nested or interlocked quota ("age within gender", "Male 18-34: 100") has one cell per combination, markers listed outer first. limit: the completes allowed. Use percent instead for "50%" (with total on the table only when the percentages are of a different number than the overall total). A group the notes only monitor or track gets limit null. "Natural fallout" means the group's make-up is not controlled, not that it is uncapped: a group with its own target ("natural fallout | N=1,200") gets that target as its limit, and one with no number gets limit null. note: the notes' wording for this quota.
 - Decipher screens out any respondent who fits no cell of a quota table. So each table must cover every respondent who can complete: add the remaining answers as one more cell with limit null when the notes do not cap them (such as "Other / Prefer not to say" in a gender quota), unless those answers screen the respondent out already.
 - A minimum without a maximum ("at least 100", "min n=50") is not a cap: give the cell limit null and put the minimum in unresolved so the programmer can watch it.
 - A note that only says where the sample comes from or which markets are fielded, with no counts or shares per market, is not a quota: leave it out of unresolved.
@@ -179,6 +179,9 @@ def settle_quotas(document: Questionnaire, plan: QuotaPlan) -> QuotaPlan:
         A plan whose tables all program.
     """
     problems = _problems(document, plan)
+    targets = _missed_targets(document, plan)
+    if targets:
+        plan = plan.model_copy(update={"unresolved": list(dict.fromkeys([*plan.unresolved, *targets]))})
     if not problems:
         return plan
     kept: list[QuotaTable] = []
@@ -200,6 +203,46 @@ def settle_quotas(document: Questionnaire, plan: QuotaPlan) -> QuotaPlan:
             "unresolved": list(dict.fromkeys(unresolved)),
         }
     )
+
+
+_TARGET = re.compile(r"\bn\s*=\s*([\d,]+)", re.I)
+_MINIMUM = re.compile(r"\bmin(?:imum)?\b|\bat least\b", re.I)
+
+
+def _missed_targets(document: Questionnaire, plan: QuotaPlan) -> list[str]:
+    """Cells left without a limit although the notes give their group a target.
+
+    Reason: on P#16126 "Category Consumers (Main) | natural fallout | N=1,200" was
+    planned without a limit, so the main sample was never capped. Only flagged, not
+    filled in: a number in a "Minimum" column is not a cap, and a table's header is
+    not always on the cell's line.
+
+    Args:
+        document: Questionnaire.
+        plan: Quota plan.
+
+    Returns:
+        One message per cell to confirm.
+    """
+    labels = {marker.id: marker.label.strip() for marker in plan.markers if marker.label.strip()}
+    lines = [line for note in quota_notes(document) for line in note.splitlines()]
+    found: list[str] = []
+    for table in plan.tables:
+        for cell in table.cells:
+            if cell.limit is not None or cell.percent is not None or len(cell.markers) != 1:
+                continue
+            label = labels.get(cell.markers[0])
+            if not label:
+                continue
+            for line in lines:
+                numbers = _TARGET.findall(line)
+                if label.lower() in line.lower() and len(numbers) == 1 and not _MINIMUM.search(line):
+                    found.append(
+                        f"Quota {table.title or table.id}: {label} has no limit, but the notes give "
+                        f"it N={numbers[0]}. Confirm whether that is its cap."
+                    )
+                    break
+    return found
 
 
 def _problems(document: Questionnaire, plan: QuotaPlan) -> dict[str, list[str]]:

@@ -399,12 +399,18 @@ _SRC = re.compile(r'\bsrc="([^"]+)"')
 _LABEL = re.compile(r'\b(?:aria-label|title)="([^"]*)"')
 
 
+_INLINE_TAGS = {"b", "i", "u", "em", "strong", "sup", "sub", "span", "font"}
+
+
 def _text(element: ET.Element) -> str:
     """The element's own words, skipping images, players and their markup."""
     parts = [element.text or ""]
     for child in element:
         if child.tag == "br":
             parts.append(" ")
+        elif child.tag in _INLINE_TAGS:
+            # Reason: bold and italic words (<b>seen</b>) are part of the wording.
+            parts.append(_text(child))
         parts.append(child.tail or "")
     return " ".join(_PLAYER.sub(" ", "".join(parts)).split())
 

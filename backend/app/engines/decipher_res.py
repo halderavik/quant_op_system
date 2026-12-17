@@ -24,6 +24,9 @@ import xml.etree.ElementTree as ET
 RES_TAG = "res"
 MIN_ERROR_USES = 2
 MIN_TEXT_USES = 3
+# Reason: B3 scripters keep short static labels ("Glad", "Neutral", "1") as direct text;
+# a <res> for them only makes later edits harder. Long repeated wording still gets one.
+MIN_TEXT_LENGTH = 60
 _ERROR_CALL = re.compile(r"""error\(\s*((['"])(?:\\.|(?!\2).)*\2)\s*\)""")
 _RES_PIPE = re.compile(r"\$\{\s*res\.(\w+)\s*\}")
 _RES_NAME = re.compile(r"\bres\.(\w+)\b")
@@ -54,14 +57,18 @@ def _plain_text(element: ET.Element) -> str | None:
 
 
 def apply_resources(
-    survey: ET.Element, min_errors: int = MIN_ERROR_USES, min_texts: int = MIN_TEXT_USES
+    survey: ET.Element,
+    min_errors: int = MIN_ERROR_USES,
+    min_texts: int = MIN_TEXT_USES,
+    min_length: int = MIN_TEXT_LENGTH,
 ) -> dict[str, str]:
-    """Move repeated error messages and answer labels into ``<res>`` elements.
+    """Move repeated error messages and long repeated answer wording into ``<res>`` elements.
 
     Args:
         survey: The built survey element (changed in place).
         min_errors: Uses of the same error message before it becomes a resource.
         min_texts: Uses of the same answer label before it becomes a resource.
+        min_length: Shortest answer label that may become a resource.
 
     Returns:
         The resources added, label to text.
@@ -84,7 +91,7 @@ def apply_resources(
     for element in survey.iter():
         if element.tag in _TEXT_TAGS:
             text = _plain_text(element)
-            if text:
+            if text and len(text) >= min_length:
                 if text not in texts:
                     order.append(("txt", text))
                 texts[text] = texts.get(text, 0) + 1

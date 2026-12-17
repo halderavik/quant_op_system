@@ -68,7 +68,7 @@ def test_a_fixed_loop_holds_its_questions_and_replaces_the_placeholder() -> None
     # Decipher copies the body once per item, so looped labels carry the item (Q5_1, Q5_2).
     assert 'label="Q5_[loopvar: label]"' in loop and 'label="Q6_[loopvar: label]"' in loop
     assert 'label="Q7"' not in loop and 'label="Q7"' in xml
-    assert "How often do you buy [loopvar: item]?" in loop
+    assert "How often do you buy <b>[loopvar: item]</b>?" in loop
     assert re.findall(r'<looprow label="(\d)">\s*<loopvar name="item">(\w+)</loopvar>', loop) == [
         ("1", "Coffee"),
         ("2", "Tea"),

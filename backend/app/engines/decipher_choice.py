@@ -155,7 +155,6 @@ def _maxdiff_task(
         adim="cols",
         grouping="cols",
         unique="1",
-        optional="0",
         shuffle="rows",
     )
     _titles(node, question, build)
@@ -244,7 +243,7 @@ def _conjoint_task(
 ) -> list[Punch]:
     """One conjoint task: a single choice between the concepts, each written from the design."""
     setup = spec_of(question).choice
-    node = add_element(block, "radio", label=f"{name}_[loopvar: label]", optional="0")
+    node = add_element(block, "radio", label=f"{name}_[loopvar: label]")
     _titles(node, question, build)
     punches: list[Punch] = []
     for concept in range(1, design.per_task + 1):

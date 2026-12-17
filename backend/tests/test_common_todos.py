@@ -222,7 +222,7 @@ def test_specify_text_is_piped_labelled_and_may_be_optional() -> None:
 
     assert spec_issues(document) == {}
     assert document.questions[1].programming.pipes[0].source == "Q3"
-    assert "<title>How do you rate ${Q3.r98.open}?</title>" in xml
+    assert "<title>How do you rate <b>${Q3.r98.open}</b>?</title>" in xml
     assert 'openOptional="1"' in xml.split('label="Q5"')[0]
     assert '${Q3.r98.open if Q3.r98.open else "Other (specify)"}' in xml
 

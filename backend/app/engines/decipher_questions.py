@@ -117,8 +117,9 @@ def _choice(parent: ET.Element, question: Question, build: SurveyBuild) -> Cover
         return _dropdown(parent, question, build)
     node = _question_element(parent, "checkbox" if multi else "radio", question, build)
     _style(node, question, build)
-    if multi and question.required:
-        node.set("atleast", str(spec.min_choices or 1))
+    # Reason: a required checkbox already needs one answer; atleast="1" is only noise.
+    if multi and question.required and (spec.min_choices or 1) > 1:
+        node.set("atleast", str(spec.min_choices))
     if multi and spec.max_choices:
         node.set("atmost", str(spec.max_choices))
     punches = _option_rows(node, question, build, values=not multi)
@@ -936,9 +937,13 @@ def _with_loop_var(question: Question, placeholder: str) -> Question:
     def swap(text: str | None) -> str | None:
         return text.replace(placeholder, marker) if text else text
 
+    def swap_bold(text: str | None) -> str | None:
+        # Reason: piped text in the question wording shows in bold, as B3 scripters write it.
+        return text.replace(placeholder, f"<b>{marker}</b>") if text else text
+
     return question.model_copy(
         update={
-            "text": swap(question.text),
+            "text": swap_bold(question.text),
             "instruction": swap(question.instruction),
             "options": [o.model_copy(update={"label": swap(o.label)}) for o in question.options],
             "matrix_items": [swap(item) or item for item in question.matrix_items],

@@ -9,7 +9,7 @@ from app.schemas.programming_request import Expectation, RequestCheck, ScriptedA
 from app.schemas.questionnaire import Option, ProgrammingSpec, Question, Questionnaire
 from app.services.documents import _keep_programmer_fields
 
-DECLINE = Option(code=99, label="Prefer not to answer")
+DECLINE = Option(code=99, label="Prefer not to answer this question, or not sure which one applies")
 
 
 def _document(**extra: object) -> Questionnaire:
@@ -41,9 +41,11 @@ def test_repeated_labels_and_errors_become_resources() -> None:
     xml = compile_decipher(_document()).xml
     root = ET.fromstring(xml)
     resources = resources_of(root)
-    assert "Prefer not to answer" in resources.values()
+    assert "Prefer not to answer this question, or not sure which one applies" in resources.values()
     assert "Please enter a 5-digit ZIP code." in resources.values()
-    label = next(key for key, text in resources.items() if text == "Prefer not to answer")
+    # A short answer such as "Yes" is not worth a resource.
+    assert "Yes" not in resources.values()
+    label = next(key for key, text in resources.items() if text == "Prefer not to answer this question, or not sure which one applies")
     assert xml.count(f"${{res.{label}}}") == 3
     error = next(key for key, text in resources.items() if text.startswith("Please enter a 5"))
     assert xml.count(f"error(res.{error})") == 2
@@ -61,7 +63,7 @@ def test_labels_are_stable_and_single_uses_stay_inline() -> None:
 
 def test_resources_can_be_turned_off_and_the_setting_is_kept() -> None:
     xml = compile_decipher(_document(use_resources=False)).xml
-    assert "<res " not in xml and "Prefer not to answer</row>" in xml
+    assert "<res " not in xml and "Prefer not to answer this question, or not sure which one applies</row>" in xml
     earlier = _document(use_resources=False).model_dump(mode="json")
     revised = Questionnaire.model_validate(
         {key: value for key, value in earlier.items() if key != "use_resources"}
@@ -76,9 +78,9 @@ def test_readers_see_the_resource_text() -> None:
     program = compile_decipher(document)
     root = resolve_resources(ET.fromstring(program.xml))
     texts = ["".join(row.itertext()) for row in root.iter("row")]
-    assert "Prefer not to answer" in texts and not any("${res" in text for text in texts)
+    assert "Prefer not to answer this question, or not sure which one applies" in texts and not any("${res" in text for text in texts)
     survey = Survey(program.xml)
-    assert any(part.text == "Prefer not to answer" for part in survey.questions["Q1"].rows)
+    assert any(part.text == "Prefer not to answer this question, or not sure which one applies" for part in survey.questions["Q1"].rows)
     check = RequestCheck(
         name="zip",
         answers=[

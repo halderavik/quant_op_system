@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from app.engines.decipher_expr import punch_maps, safe_label, skip_hides, translate
 from app.engines.decipher_markup import SurveyBuild, _term, add_element, qualified
 from app.engines.decipher_questions import emit_loop, emit_question, loop_plan
-from app.engines.decipher_quota import QuotaBuild, build_quotas
+from app.engines.decipher_quota import QuotaBuild, build_quotas, quota_wiring_issues
 from app.engines.flow import reference_table, validate_questionnaire
 from app.schemas.choice import ChoiceDesign
 from app.schemas.decipher import (
@@ -55,6 +55,14 @@ def compile_decipher(
         )
     xml, items, warnings, issues, quotas, data_files = _build(document, designs or {})
     issues.extend(_xml_issues(xml, items))
+    issues.extend(quota_wiring_issues(xml, quotas.sheets))
+    from app.engines.review_standards import standards_findings
+
+    # Reason: the scripting reviewers' standards (hidden questions on their own page,
+    # no code reading data it cannot have yet, groups, formatting as markup); what
+    # Decipher refuses or shows broken stops the build, the rest is a warning.
+    for finding in standards_findings(xml) if xml else []:
+        (issues if finding.blocker else warnings).append(f"Standards: {finding.message}")
     language_files = _language_files(document, xml, warnings) if xml else {}
     if issues:
         status = "failed"
@@ -216,9 +224,14 @@ def _build(
     parent = survey
     current: str | None = None
     opened = False
+    loops, inside_loop = loop_plan(document.questions)
+    loop_owner = {inner.id: owner for owner, body in loops.items() for inner in body}
+    rotation_of = _rotation_places(document, build)
+    before_question = hidden_places(document, loop_owner, set(rotation_of))
+    moved = {variable.id for found in before_question.values() for variable in found}
     derived_after: dict[str | None, list] = {}
     for variable in document.derived_variables:
-        if variable.values or variable.compute:
+        if (variable.values or variable.compute) and variable.id not in moved:
             derived_after.setdefault(
                 variable.after if variable.after in labels else None, []
             ).append(variable)
@@ -231,8 +244,6 @@ def _build(
             emit_variables(target, variable.id)
 
     emit_variables(survey, None)
-    loops, inside_loop = loop_plan(document.questions)
-    loop_owner = {inner.id: owner for owner, body in loops.items() for inner in body}
     quotas = build_quotas(document, build, loop_owner)
     calls: dict[str | None, list] = {}
     for call in quotas.calls:
@@ -244,7 +255,6 @@ def _build(
             add_element(target, "quota", label=call.label, sheet=call.sheet)
 
     emit_quotas(survey, None)
-    rotation_of = _rotation_places(document, build)
     rotation: tuple[int, ET.Element] | None = None
     section: tuple[int, ET.Element] | None = None
     for question in document.questions:
@@ -257,6 +267,11 @@ def _build(
             current = key
             opened = True
             rotation = section = None
+        # Reason: a helper the plan adds (a brand list for Q21) is computed right before
+        # the question that uses it, in questionnaire order, not at the survey's start.
+        for variable in before_question.pop(question.id, []):
+            items.append(emit_derived(parent, variable, build))
+            emit_variables(parent, variable.id)
         target = parent
         place = rotation_of.get(question.id)
         if place is None:
@@ -501,6 +516,10 @@ def finish_row_orders(build: SurveyBuild) -> None:
     Args:
         build: Shared build state with the row-order execs.
     """
+    from app.engines.decipher_markup import group_headers
+
+    for node, question in build.group_headers:
+        group_headers(node, question, build)
     for order, node in build.row_orders:
         if "rows" not in (node.get("shuffle") or "").split(","):
             continue
@@ -569,9 +588,7 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
     # must sit inside its own hidden question; Decipher rejects a reference to a question
     # it has not reached yet.
     inside = bool(variable.link_variable or variable.device or (variable.assign and lines))
-    if lines and not inside:
-        add_element(parent, "exec", "\n".join(lines))
-    elif not lines:
+    if not lines:
         parent.append(
             ET.Comment(f" PROGRAMMER TODO: assign {variable.id} ({_comment(variable.definition)}) ")
         )
@@ -581,7 +598,6 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
         label=name,
         optional="1",
         where="execute,survey,report",
-        **({"atleast": "0"} if variable.multiple else {}),
     )
     add_element(node, "title", variable.label or variable.id)
     if lines and inside:
@@ -596,6 +612,10 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
         )
     for note in variable.unresolved:
         node.append(ET.Comment(f" PROGRAMMER TODO: {_comment(note)} "))
+    if lines and not inside:
+        # Reason: Decipher rejects code that fills a hidden question it has not reached
+        # yet (checked live on P#16126), so the code follows the question it fills.
+        add_element(parent, "exec", "\n".join(lines))
     for value in variable.values:
         if value.terminate:
             row = rows[str(value.code)]
@@ -608,9 +628,9 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
                 f"{variable.id}: TERMINATE - {value.label}",
                 immediately=True if value.terminate_immediately else None,
             )
-    if inside:
-        # Reason: questions on the same page cannot read it until the page is submitted.
-        add_element(parent, "suspend")
+    # Reason: a hidden question sits on its own page. On a visible question's page the
+    # QA tester sees it unfilled and submits it blank, and that page cannot read it yet.
+    add_element(parent, "suspend")
     punches = [
         Punch(code=str(v.code), label=v.label, row_label=rows[str(v.code)]) for v in variable.values
     ]
@@ -918,9 +938,7 @@ def _emit_computed(
         else:
             todos.append(f"no numeric ranges found in the answers of {source}")
     parent.append(ET.Comment(f" {variable.id}: {_comment(variable.definition)} "))
-    if code:
-        add_element(parent, "exec", code)
-    else:
+    if not code:
         parent.append(ET.Comment(f" PROGRAMMER TODO: compute {variable.id} "))
     node = add_element(
         parent,
@@ -934,6 +952,9 @@ def _emit_computed(
     for note in todos:
         node.append(ET.Comment(f" PROGRAMMER TODO: {_comment(note)} "))
         _note_warning(build, f"{variable.id}: {note}")
+    if code:
+        add_element(parent, "exec", code)
+    add_element(parent, "suspend")
     return CoverageItem(
         question_id=variable.id,
         label=name,
@@ -945,6 +966,120 @@ def _emit_computed(
 
 
 _AMOUNT = re.compile(r"\d[\d,]*(?:\.\d+)?\s*[kKmM]?")
+
+
+# An id the questionnaire itself gives a hidden question: S2a, Q10a, S11, D3.
+_QUESTIONNAIRE_ID = re.compile(r"[A-Za-z]{1,3}\d{1,3}[a-z]?")
+
+
+def hidden_places(
+    document: Questionnaire, loop_owner: dict[str, str], pinned: set[str]
+) -> dict[str, list[DerivedVariable]]:
+    """Hidden variables to compute right before the first question that uses them.
+
+    The questionnaire lists its own hidden questions (S2a CODE AGE after S2), and those
+    keep their place (``after``). Helpers the plan adds (a brand list for Q21, a
+    least-fill split for a video) were placed at the start of the survey or right
+    after their sources; scripters put them where the questionnaire uses them. A
+    variable read by a quota, a link or device value, or one the questionnaire names
+    is left where it is.
+
+    Args:
+        document: Questionnaire.
+        loop_owner: Looped question id to the question that starts its loop.
+        pinned: Questions that sit in a rotation; nothing is placed before them.
+
+    Returns:
+        Question id to the variables to emit before it, in definition order.
+    """
+    from app.engines.decipher_quota import expr_refs
+
+    order = {question.id: index for index, question in enumerate(document.questions)}
+    quota_refs: set[str] = set()
+    if document.quotas:
+        for marker in document.quotas.markers:
+            quota_refs |= expr_refs(marker.when)
+    variables = {variable.id: variable for variable in document.derived_variables}
+
+    def mentions(text: str, name: str) -> bool:
+        return re.search(rf"(?<![\w.]){re.escape(name)}(?![\w])", text) is not None
+
+    texts = {question.id: question.model_dump_json(exclude_none=True) for question in document.questions}
+    var_texts = {
+        variable.id: variable.model_dump_json(exclude={"id", "label", "definition"}, exclude_none=True)
+        for variable in document.derived_variables
+    }
+
+    def movable(variable: DerivedVariable) -> bool:
+        return bool(
+            (variable.values or variable.compute)
+            and not variable.link_variable
+            and not variable.device
+            # Reason: a screen-out flag must stay inside the screener it ends.
+            and not any(value.terminate for value in variable.values)
+            and not variable.virtual
+            and variable.id not in quota_refs
+            and not _QUESTIONNAIRE_ID.fullmatch(variable.id)
+        )
+
+    def known_at(variable_id: str, seen: frozenset = frozenset()) -> float | None:
+        """Position a variable is computed at when it stays put."""
+        variable = variables.get(variable_id)
+        if variable is None or variable_id in seen:
+            return None
+        if variable.after in order:
+            return order[variable.after] + 0.5
+        if variable.after in variables:
+            return known_at(variable.after, seen | {variable_id})
+        return -1.0
+
+    def first_use(variable_id: str, seen: frozenset = frozenset()) -> int | None:
+        uses: list[int] = []
+        for question in document.questions:
+            if question.id != variable_id and mentions(texts[question.id], variable_id):
+                uses.append(order[loop_owner.get(question.id, question.id)])
+        for other in document.derived_variables:
+            if other.id == variable_id or other.id in seen or not mentions(var_texts[other.id], variable_id):
+                continue
+            if movable(other):
+                found = first_use(other.id, seen | {variable_id})
+                if found is not None:
+                    uses.append(found)
+            else:
+                at = known_at(other.id)
+                if at is not None:
+                    uses.append(int(at) if at >= 0 else -1)
+        return min(uses) if uses else None
+
+    places: dict[str, list[DerivedVariable]] = {}
+    for variable in document.derived_variables:
+        if not movable(variable):
+            continue
+        use = first_use(variable.id)
+        if use is None or use < 0:
+            continue
+        computed = known_at(variable.id)
+        anchor = document.questions[use].id
+        if anchor in pinned or (computed is not None and computed >= use):
+            continue
+        places.setdefault(anchor, []).append(variable)
+    for anchor, moved in places.items():
+        # Reason: a variable built from another moved one comes after it.
+        ordered: list[DerivedVariable] = []
+        pending = list(moved)
+        while pending:
+            ready = [
+                item
+                for item in pending
+                if not any(
+                    other is not item and other not in ordered and mentions(var_texts[item.id], other.id)
+                    for other in pending
+                )
+            ] or pending[:1]
+            ordered.extend(item for item in pending if item in ready)
+            pending = [item for item in pending if item not in ready]
+        places[anchor] = ordered
+    return places
 
 
 def range_midpoint(label: str) -> float | None:

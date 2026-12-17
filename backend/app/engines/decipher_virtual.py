@@ -80,12 +80,18 @@ def apply_virtuals(
         if node is not None and parent is not None and reason is None:
             siblings = list(parent)
             at = siblings.index(node)
+            # The generator writes the fill code right after the hidden question
+            # (Decipher refuses code that sets a question before it is reached);
+            # older surveys hold it just before.
+            after = next((item for item in siblings[at + 1 :] if item.tag is not ET.Comment), None)
             before = next(
                 (item for item in reversed(siblings[:at]) if item.tag is not ET.Comment), None
             )
-            if before is not None and before.tag == "exec" and not before.get("when"):
-                exec_node = before
-            else:
+            for near in (after, before):
+                if near is not None and near.tag == "exec" and not near.get("when"):
+                    exec_node = near
+                    break
+            if exec_node is None:
                 reason = "it has no code to compute it"
         if node is not None and reason is None:
             own = {node, exec_node, *node.iter()}
