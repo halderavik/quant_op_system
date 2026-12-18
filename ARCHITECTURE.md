@@ -31,7 +31,7 @@ flowchart TB
     end
 
     subgraph models["Model providers"]
-        openai["OpenAI<br/>gpt-6.1-sol, all roles<br/>Agents SDK, Responses API, web search"]
+        openai["OpenAI<br/>gpt-5.4-mini backup, AutoCoder<br/>Agents SDK, Responses API, web search"]
         anthropic["Anthropic Claude<br/>backup model only"]
     end
 
@@ -434,7 +434,7 @@ erDiagram
 
 ## 7. Models and providers
 
-Each agent role reads its model id from the environment. Every role defaults to OpenAI `gpt-6.1-sol`. Any role can be set to a Claude id (`claude-...`), which is then served by the Anthropic Messages API.
+Each agent role reads its model id from the environment. To keep costs down, roles default to Claude Sonnet 5.5 (`claude-sonnet-5-5`), and open-end coding and synthetic respondents to Claude Haiku 5.5 (`claude-haiku-5-5`), served by the Anthropic Messages API. `gpt-6.1-sol` is not used. A role set to an OpenAI id is served by the OpenAI Agents SDK; the cross-provider backup is `gpt-5.4-mini`.
 
 ```mermaid
 flowchart LR
@@ -461,7 +461,7 @@ flowchart LR
 | `synthetic` | Personas, quotas and answer profiles | **None**: each slice stands alone |
 | `research` | Census targets: OpenAI web search, one search per variable in parallel, then mapping to answer codes | None |
 | `general` | Everything else | Conversation session |
-| AutoCoder | Ad Hoc AutoCoder (`MODEL_AUTOCODER`, `gpt-5-mini`) | Its own |
+| AutoCoder | Ad Hoc AutoCoder (`MODEL_AUTOCODER`, `gpt-5.4-mini`) | Its own |
 
 Conversation sessions (OpenAI models) are bounded by `agents/session_memory.BoundedSession`: each call replays the latest 12 user turns, fewer when they exceed 60,000 characters, and always starts at a user turn. Earlier requests are sent as one short summary (up to 4,000 characters, newest kept). A session with more than 200 stored items folds its oldest turns into a stored summary (`agent_session_summaries` in `sessions.db`), so neither the cost of a turn nor the file grows with the length of the conversation. Cached calls draw learned rules repeatably for the same prompt, so a retried import or translation gets the same instructions and hits the cache.
 

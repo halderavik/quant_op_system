@@ -9,7 +9,7 @@ Two kinds of choice are made this way, both of things a person reviews anyway:
   rule is usually shown (people asked for it) while evidence that it does not help
   holds it back more and more often, long before attribution retires it.
 * **Which model an agent role uses**, only among candidates a person listed in
-  ``MODEL_CANDIDATES`` (for example ``analysis=gpt-6.1-sol|claude-opus-5-5``).
+  ``MODEL_CANDIDATES`` (for example ``analysis=claude-sonnet-5-5|claude-haiku-5-5``).
   Each candidate has a Beta posterior over reward on reviewed drafts it produced.
   One draw per task keeps a task on one model.
 

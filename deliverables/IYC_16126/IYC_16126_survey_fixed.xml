@@ -2354,7 +2354,7 @@ group_rows(Q36, ['r24', 'r25'])</exec>
     <suspend/>
     <select label="Q37a" uses="sliderpoints.3" shuffle="rows">
       <title>Now, you’ll see pairs of opposite statements about household and cooking products like parchment paper, sandwich bags, and coffee filters. For each pair, please indicate where you would place yourself – which statement you agree with more, and how strongly.</title>
-      <comment><i>Move the slider toward the statement you agree with more. The middle (NEUTRAL) means you agree with both equally.</i>
+      <comment><i>Please move the slider toward the statement you agree with more. The middle (NEUTRAL) means you agree with both equally.</i>
       </comment>
       <choice label="ch0" value="0">0</choice>
       <choice label="ch1" value="1">1</choice>

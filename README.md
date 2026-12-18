@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 (the dev server listens on `localhost`, so `127.0.0.1` may refuse the connection). Copy `.env.example` to `backend/.env` and set `OPENAI_API_KEY`. Every agent uses OpenAI (`gpt-6.1-sol`) by default, including synthetic data, open-end coding and codeframe proposals. `ANTHROPIC_API_KEY` is optional: it serves any role you set to a Claude id (`claude-...`) and the backup model when OpenAI fails. Keys stay on the server. A named crosstab, a tab spec that is already saved, and registered statistics run without them. Building a tab spec calls the validator, and the spec is saved only after each table has a base in the data.
+Open http://localhost:5173 (the dev server listens on `localhost`, so `127.0.0.1` may refuse the connection). Copy `.env.example` to `backend/.env` and set `ANTHROPIC_API_KEY`. To keep costs down, agents use Claude Sonnet 5.5, and open-end coding and synthetic data use Claude Haiku 5.5; `gpt-6.1-sol` is not used. `OPENAI_API_KEY` is optional: it serves the backup model (`gpt-5.4-mini`) and the Ad Hoc AutoCoder.
 
 ### Optional: Ad Hoc AutoCoder for open-end coding
 
@@ -31,7 +31,7 @@ uv pip install --no-deps "adhoc-autocoder @ git+https://github.com/Dhyey-b3/adho
 uv pip install "sentence-transformers>=3.0,<6"
 ```
 
-`uv sync` removes packages that are not in the lock file, so run these two commands again after any `uv sync`. Without the AutoCoder, a coding request with no codeframe says so. You can still propose a codeframe for review, or import one. It uses `OPENAI_API_KEY` with `MODEL_AUTOCODER` (default `gpt-5-mini`). `AUTOCODER_EMBEDDINGS=tfidf` avoids downloading the BGE embedding model, but candidate codes are matched less accurately. Only the question wording and the selected answers are sent to OpenAI. The AutoCoder sees row numbers, not respondent ids.
+`uv sync` removes packages that are not in the lock file, so run these two commands again after any `uv sync`. Without the AutoCoder, a coding request with no codeframe says so. You can still propose a codeframe for review, or import one. It uses `OPENAI_API_KEY` with `MODEL_AUTOCODER` (default `gpt-5.4-mini`). `AUTOCODER_EMBEDDINGS=tfidf` avoids downloading the BGE embedding model, but candidate codes are matched less accurately. Only the question wording and the selected answers are sent to OpenAI. The AutoCoder sees row numbers, not respondent ids.
 
 ### Optional: connectors (Google Drive, Slack, Microsoft 365, custom MCP servers)
 
@@ -222,7 +222,7 @@ A project can hold several datasets: synthetic respondents, Decipher pulls, uplo
 Open the **Weighting** tab (beside Live quality), or ask in chat, for example "propose census weighting targets for US adults 18 to 65".
 
 1. **Pick the variables.** The tab suggests one age, one gender, and one region question from the dataset, with each answer's sample share. Add or remove variables as needed.
-2. **Research the targets.** "Research census targets" asks the research model to search official statistics (a national census, a statistics office, or the American Community Survey) with web search. It then maps the figures onto the survey's own answer codes, merging codes where the published figures can't separate them. Every target lists its sources. A reference whose URL did not come back from the search is marked "Not confirmed, check it". `MODEL_RESEARCH` picks the model (default `gpt-6.1-sol`, which uses OpenAI web search and `OPENAI_API_KEY`; a Claude id such as `claude-opus-5-5` uses Claude web search and `ANTHROPIC_API_KEY`); `RESEARCH_MAX_SEARCHES` limits the searches per run (default 8). It usually takes one to two minutes.
+2. **Research the targets.** "Research census targets" asks the research model to search official statistics (a national census, a statistics office, or the American Community Survey) with web search. It then maps the figures onto the survey's own answer codes, merging codes where the published figures can't separate them. Every target lists its sources. A reference whose URL did not come back from the search is marked "Not confirmed, check it". `MODEL_RESEARCH` picks the model (default `claude-sonnet-5-5`, which uses Claude web search; an OpenAI id such as `gpt-5.4-mini` uses OpenAI web search and `OPENAI_API_KEY`); `RESEARCH_MAX_SEARCHES` limits the searches per run (default 8). It usually takes one to two minutes.
 3. **Accept or change them.** Type over any target, or choose "Enter targets myself" to start from blanks. Each variable's targets must add up to 100%. Answers with no published figure, such as "prefer not to say", can be left out; those respondents keep their own share.
 4. **Build the weight.** Raking adjusts each respondent's weight one variable at a time until every target is met, keeping weights between the caps (0.3 to 3 by default, relative to an average of 1). The result shows efficiency, effective base, design effect, the weight range, and target against weighted share for every category. If the caps stop a target from being reached, it says by how much.
 

@@ -291,7 +291,7 @@ async def test_out_of_credits_falls_back_to_the_other_provider(
         session_id="session-1",
     )
     assert result.label == "from backup"
-    assert calls == ["gpt-6.1-sol"]
+    assert calls == ["gpt-5.4-mini"]
     assert notes and "was used instead" in notes[0]
 
 

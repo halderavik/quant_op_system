@@ -9,10 +9,10 @@ Thank you for both review sheets. We went through all 72 points (37 in the If Yo
 **Attached:**
 - **IYC_16126_survey_fixed.xml:** the survey now on the link.
 - **IYC_16126_quota_fixed.xls:** the quota file.
-- **IYC_16126_review_response.xlsx:** each of your points with its status, what we changed, and a screenshot from the live link as proof. It also has the hidden values we read back from the data.
+- **IYC_16126_review_response.xlsx:** each of your points with its status, what we changed, and a screenshot from our live test run as proof. It also has the hidden values we read back from the data.
 
 **Where things stand**
-- **Fixed, 67 of 72.** Each was checked on the live link, in the stored data, or in the XML.
+- **Fixed, 69 of 72.** We rechecked every point on 16 Dec against the final XML and on the live survey (two completes and two screen-outs, every page checked), and tested the boost again with Main set to full.
   - Hidden punching is fixed for S2a, S3_STATE, S3a, the region marker, S10a, Q1a, Q1b, Q8a, Q10a, Q11, and the brand lists for Q24–Q27.
   - Every hidden question is on its own page.
   - The intro is back, the S3 box is smaller, and bold words and bold pipes match the document.
@@ -21,7 +21,7 @@ Thank you for both review sheets. We went through all 72 points (37 in the If Yo
   - Q19, Q20 and Q33 are corrected.
   - No more fatal errors at QTA_Video_Display, HV_CreatorVideo or Q16_ORDER.
   - The XML now has no res tags, no redundant optional/atleast attributes, and no cond that only repeats the rowCond. The hidden rows show brand names, and the loop conditions are exact lists.
-- **Kept as is, 2 of 72 (Q2 and Q5 as loops).** Both are one screen in the questionnaire, so they stay as one grid. They work and store one variable per box. If you'd prefer loops, let us know and we'll change them; the variable names will change.
+  - **Q2 and Q5 are now loops**, as the SP standards ask: one screen per category at Q2 and one per product at Q5. Q5 uses Decipher's standard "I don't know". Both were tested live. The data variables are now Q2_1r1–Q2_3r3 and Q5_1–Q5_4, with Q5 "I don't know" in noanswerQ5_1_r99–noanswerQ5_4_r99.
 - **Waiting on input, 3 of 72:** S11, the template and hSample, and the ZIP standard. Details below.
 
 **Also updated, outside your lists**

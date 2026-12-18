@@ -24,7 +24,7 @@ def a(q, codes=None, value=None):
 
 PEOPLE = {
  "A": {"S1": a("S1", ["r2"]), "S2": a("S2", value="40"), "S3": a("S3", value="15213"), "S4": a("S4", ["r1"]),
-       "S7": a("S7", ["r6"]), "Q1": a("Q1", ["r1", "r2", "r8", "r10"]), "Q7": a("Q7", ["r1", "r5", "r10", "r12", "r14", "r16", "r17"])},
+       "S7": a("S7", ["r6"]), "Q1": a("Q1", ["r1", "r2", "r8", "r10"]), "Q7": a("Q7", ["r1", "r5", "r10", "r12", "r14", "r16", "r17"]), "Q17": a("Q17", ["r1", "r5"])},
  "B": {"S1": a("S1", ["r1"]), "S2": a("S2", value="30"), "S3": a("S3", value="90210"), "S4": a("S4", ["r2"]),
        "S7": a("S7", ["r8"]), "Q1": a("Q1", ["r1", "r5", "r9"]), "Q7": a("Q7", ["r5", "r8", "r10", "r14", "r18"]),
        "Q8": ScriptedAnswer(question="Q8", cells=[Cell(row="r5", value="c3"), Cell(row="r8", value="c2"), Cell(row="r14", value="c1"), Cell(row="r18", value="c2"), Cell(row="r10", value="c3")]),

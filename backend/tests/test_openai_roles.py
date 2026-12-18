@@ -32,10 +32,15 @@ def test_coding_and_synthetic_calls_share_no_session(monkeypatch) -> None:
     assert seen == {"coding": "", "synthetic": "", "analysis": "conversation-1"}
 
 
-def test_every_role_defaults_to_openai() -> None:
+def test_roles_default_to_the_cheaper_claude_models() -> None:
+    # Reason: gpt-6.1-sol is not used, to keep costs down.
     settings = Settings(_env_file=None)
-    for role in ("orchestrator", "coding", "synthetic", "research", "analysis", "general"):
-        assert settings.provider_for(settings.model_for(role)) == "openai", role
+    for role in ("orchestrator", "research", "analysis", "general", "questionnaire"):
+        assert settings.model_for(role) == "claude-sonnet-5-5", role
+    for role in ("coding", "synthetic"):
+        assert settings.model_for(role) == "claude-haiku-5-5", role
+    assert settings.model_backup_openai == "gpt-5.4-mini"
+    assert settings.model_backup_anthropic == "claude-sonnet-5-5"
 
 
 def test_coding_prompt_names_what_each_code_means() -> None:

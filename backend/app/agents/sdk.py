@@ -233,14 +233,19 @@ async def _run_anthropic(
         output_config: dict = {"effort": "medium"}
         if constrained:
             output_config["format"] = {"type": "json_schema", "schema": schema}
+        # Reason: Haiku has no server-side refusal fallback, so it gets no fallback beta.
+        fallback: dict = (
+            {}
+            if model.startswith("claude-haiku")
+            else {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+        )
         with client.beta.messages.stream(
             model=model,
             max_tokens=64000,
             system=system,
             messages=[{"role": "user", "content": prompt}],
             output_config=output_config,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
+            **fallback,
         ) as stream:
             return stream.get_final_message()
 
@@ -344,7 +349,13 @@ async def _run_openai(
         result = await Runner.run(agent, prompt, session=session)
     except Exception as exc:
         fallback = settings.model_fallback
-        if fallback and fallback != model and "model" in str(exc).lower():
+        # Reason: the fallback may be a Claude id, which the OpenAI SDK cannot serve.
+        if (
+            fallback
+            and fallback != model
+            and settings.provider_for(fallback) == "openai"
+            and "model" in str(exc).lower()
+        ):
             agent.model = fallback
             result = await Runner.run(agent, prompt, session=session)
         else:

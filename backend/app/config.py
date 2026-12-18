@@ -22,27 +22,27 @@ class Settings(BaseSettings):
     storage_root: Path = Path("../data")
     session_db_path: Path = Path("../data/sessions.db")
     # Reason: GPT-6.1 Sol is the fast near-flagship. Astra is stronger and slower.
-    model_orchestrator: str = "gpt-6.1-sol"
-    model_questionnaire: str = "gpt-6.1-sol"
-    model_tabspec: str = "gpt-6.1-sol"
-    model_analysis: str = "gpt-6.1-sol"
-    model_coding: str = "gpt-6.1-sol"
-    model_validator: str = "gpt-6.1-sol"
-    model_general: str = "gpt-6.1-sol"
-    model_synthetic: str = "gpt-6.1-sol"
+    model_orchestrator: str = "claude-sonnet-5-5"
+    model_questionnaire: str = "claude-sonnet-5-5"
+    model_tabspec: str = "claude-sonnet-5-5"
+    model_analysis: str = "claude-sonnet-5-5"
+    model_coding: str = "claude-haiku-5-5"
+    model_validator: str = "claude-sonnet-5-5"
+    model_general: str = "claude-sonnet-5-5"
+    model_synthetic: str = "claude-haiku-5-5"
     # Reason: census target research needs a model with web search (ChatGPT or Claude).
-    model_research: str = "gpt-6.1-sol"
+    model_research: str = "claude-sonnet-5-5"
     research_max_searches: int = 8
-    model_fallback: str = "gpt-6.1-sol"
+    model_fallback: str = "claude-sonnet-5-5"
     # Reason: when one provider is out of credits, rate limited, or down, calls retry once on
     # the other provider's model, if its key is set.
     model_backup_enabled: bool = True
     # Reason: a retried import or plan reuses answers that already finished.
     model_call_cache: bool = True
-    model_backup_openai: str = "gpt-6.1-sol"
-    model_backup_anthropic: str = "claude-opus-5-5"
+    model_backup_openai: str = "gpt-5.4-mini"
+    model_backup_anthropic: str = "claude-sonnet-5-5"
     # Reason: the Ad Hoc AutoCoder calls the OpenAI Responses API with this model.
-    model_autocoder: str = "gpt-5-mini"
+    model_autocoder: str = "gpt-5.4-mini"
     # Reason: sentence_transformers (BGE) retrieves candidate codes better; tfidf needs no download.
     autocoder_embeddings: str = "sentence_transformers"
     autocoder_concurrency: int = 8
