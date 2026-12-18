@@ -368,6 +368,8 @@ STANDARD_INSTRUCTIONS = {
     "rank": "Please rank the items.",
     "allocation": "Please enter a number for each item.",
     "date": "Please enter a date.",
+    "maxdiff": "Please select one most and one least.",
+    "conjoint": "Please select one.",
 }
 
 
@@ -379,7 +381,7 @@ def standard_instruction(question: Question) -> str | None:
 
 
 _BARE_VERB = re.compile(
-    r"^(\s*(?:<[^>]+>\s*)*)(Select|Name|Rank|Enter|Type|Write|Choose|Drag|Click|Tap|Check|Pick)\b"
+    r"^(\s*(?:<[^>]+>\s*)*)(Select|Name|Rank|Enter|Type|Write|Choose|Drag|Click|Tap|Check|Pick|Move|Slide|Use|Answer|Think|Read|Look|Watch|View)\b"
 )
 
 

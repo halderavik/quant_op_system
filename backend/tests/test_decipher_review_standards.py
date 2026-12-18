@@ -470,3 +470,53 @@ def test_every_visible_question_has_a_please_instruction() -> None:
         "Q2": "Please select all that apply.",
         "Q3": "Please type your answer.",
     }
+
+
+def test_reviewer_style_slips_in_a_hand_edited_survey_are_flagged() -> None:
+    from app.engines.review_standards import standards_findings
+
+    xml = """<survey>
+  <radio label="QA" shuffle="rows">
+    <title>Which brand of <b>coffee machine</b> did you buy?</title>
+    <row label="r1">Brewly</row><row label="r2">Other (specify)</row>
+  </radio>
+  <suspend/>
+  <radio label="QB">
+    <title>How happy are you with [pipe: QA]?</title>
+    <comment><i>Select one</i></comment>
+    <row label="r1">Happy</row><row label="r2">Not happy</row>
+  </radio>
+</survey>"""
+    found = {(finding.check, finding.label) for finding in standards_findings(xml)}
+    assert {
+        ("instruction_missing", "QA"),
+        ("other_not_last", "QA"),
+        ("instruction_wording", "QB"),
+        ("pipe_not_bold", "QB"),
+    } <= found
+    assert not any(finding.blocker for finding in standards_findings(xml))
+
+
+def test_a_zip_question_imported_as_text_gets_a_five_digit_box() -> None:
+    survey = Questionnaire(
+        id="zip",
+        title="Coffee machines",
+        questions=[Question(id="S3", type="text", text="What is your ZIP code?")],
+    )
+    node = ET.fromstring(compile_decipher(survey).xml).find(".//text[@label='S3']")
+    assert node is not None and node.get("size") == "5"
+
+
+def test_other_closing_a_shuffled_brand_grid_stays_last() -> None:
+    grid = Question(
+        id="Q8",
+        type="grid",
+        text="How do you rate each coffee machine brand?",
+        matrix_items=["Brewly", "Steamo", "Other Private Label/Store Brand"],
+        options=[Option(code=1, label="Good"), Option(code=2, label="Poor")],
+        randomize_options=True,
+    )
+    survey = Questionnaire(id="grid", title="Coffee machines", questions=[grid])
+    node = ET.fromstring(compile_decipher(survey).xml).find(".//*[@label='Q8']")
+    assert node is not None and "rows" in (node.get("shuffle") or "")
+    assert [row.get("randomize") for row in node.findall("row")] == [None, None, "0"]

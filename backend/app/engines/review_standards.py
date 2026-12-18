@@ -29,7 +29,7 @@ from dataclasses import dataclass
 QUESTION_TAGS = {"radio", "checkbox", "select", "number", "float", "text", "textarea", "html"}
 _ITEM_TAGS = {"row", "col", "choice"}
 _PLACEHOLDER = re.compile(
-    r"\[(?:INSERT|PIPE|BRAND|PRODUCT|CATEGORY|RETAILER)\b[^\]]*\]|\bPIPE IN\b", re.IGNORECASE
+    r"\[(?:INSERT|PIPE(?!:)|BRAND|PRODUCT|CATEGORY|RETAILER)\b[^\]]*\]|\bPIPE IN\b", re.IGNORECASE
 )
 _ESCAPED_TAG = re.compile(r"</?(?:b|i|u|em|strong|br)\s*/?>", re.IGNORECASE)
 _REL = re.compile(r"\[rel\s+([^\]\[]+?)\]")
@@ -156,9 +156,81 @@ def page_findings(root: ET.Element) -> list[Finding]:
     return findings
 
 
+_PIPE = re.compile(r"\[(?:pipe|loopvar):[^\]]*\]")
+_LAST_ROW = re.compile(r"^\s*(other\b|none\b|none of|don.?t know|not sure|prefer not)", re.I)
+
+
+def _short_items(values: list[str]) -> bool:
+    """Loop values that read as item names (bolded when piped), not sentences or asides."""
+    shown = [value for value in values if value.strip()]
+    return bool(shown) and all(
+        len(value) <= 40 and not value.lstrip().startswith(("(", ",")) for value in shown
+    )
+
+
+def _reviewer_style(
+    question: ET.Element, label: str, loop_values: dict[str, list[str]]
+) -> list[Finding]:
+    """House style the scripting reviewers asked for on P#16126 (IYC and SP sheets).
+
+    The generator writes all of these; this catches a hand-edited XML that lost one.
+    """
+    if question.tag == "html" or question.find("title") is None:
+        return []
+    found: list[Finding] = []
+    comment = question.find("comment")
+    words = " ".join("".join(comment.itertext()).split()) if comment is not None else ""
+    if not words:
+        found.append(
+            Finding("instruction_missing", label, f"{label}: no respondent instruction.")
+        )
+    elif "Please" not in words or not words.endswith((".", "?", ".)")):
+        found.append(
+            Finding(
+                "instruction_wording",
+                label,
+                f'{label}: the instruction should say "Please" and end with a full stop '
+                f'("{words[:60]}").',
+            )
+        )
+    title = question.find("title")
+    bold = "".join("".join(b.itertext()) for b in title.iter() if b.tag in ("b", "strong"))
+    # Reason: pipes inside ${...} are code, not shown text.
+    shown = re.sub(r"\$\{[^}]*\}", " ", "".join(title.itertext()))
+    for pipe in _PIPE.findall(shown):
+        name = re.sub(r"^\[loopvar:\s*|\]$", "", pipe) if pipe.startswith("[loopvar") else ""
+        if name and not _short_items(loop_values.get(name, [])):
+            # Reason: a sentence or an "(e.g., ...)" aside piped from a loop is not bolded.
+            continue
+        if pipe not in bold:
+            found.append(
+                Finding("pipe_not_bold", label, f"{label}: piped text {pipe} is not bold.")
+            )
+    if "rows" in (question.get("shuffle") or "") and question.find("group") is None:
+        tail: list[ET.Element] = []
+        for row in reversed(question.findall("row")):
+            if not _LAST_ROW.search("".join(row.itertext())):
+                break
+            tail.append(row)
+        for row in reversed(tail):
+            if row.get("randomize") != "0":
+                found.append(
+                    Finding(
+                        "other_not_last",
+                        label,
+                        f'{label}: "{"".join(row.itertext()).strip()[:40]}" shuffles with the '
+                        'list; give it randomize="0" so it stays last.',
+                    )
+                )
+    return found
+
+
 def element_findings(root: ET.Element, static_files: set[str] | None = None) -> list[Finding]:
     """Groups, formatting, placeholders, images and redundant attributes."""
     findings: list[Finding] = []
+    loop_values: dict[str, list[str]] = {}
+    for var in root.iter("loopvar"):
+        loop_values.setdefault(var.get("name") or "", []).append("".join(var.itertext()))
     for question in root.iter():
         if not isinstance(question.tag, str) or question.tag not in QUESTION_TAGS:
             continue
@@ -213,6 +285,7 @@ def element_findings(root: ET.Element, static_files: set[str] | None = None) -> 
                         blocker=True,
                     )
                 )
+        findings.extend(_reviewer_style(question, label, loop_values))
         comment = question.find("comment")
         if comment is not None and "".join(comment.itertext()).strip():
             if comment.find("i") is None and comment.find("em") is None:

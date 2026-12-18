@@ -84,6 +84,9 @@ def emit_question(parent: ET.Element, question: Question, build: SurveyBuild) ->
 
         if text_items(question):
             return emit_item_text(parent, question, build)
+        if _is_zip(question):
+            # Reason: a ZIP question imported as text still needs the 5-digit box (P#16126 S3).
+            return _textarea(parent, _as_zip_text(question), build)
         return _textarea(parent, question, build)
     if question.type == "date":
         return _date(parent, question, build)
@@ -225,9 +228,22 @@ def _grid(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
         add_element(node, "col", option.label, label=label, value=value)
         punches.append(Punch(code=code, label=option.label, row_label=label))
     row_names = build.rows.get(question.id, {})
+    # Reason: reviewers expect "Other Private Label/Store Brand" and "None" closing a
+    # shuffled brand grid to stay last, as in a plain list (P#16126 Q20).
+    from app.engines.decipher_markup import _TAIL_ANSWER, plain_text
+
+    tail: set[int] = set()
+    for index in range(len(question.matrix_items), 0, -1):
+        if not _TAIL_ANSWER.search(plain_text(question.matrix_items[index - 1])):
+            break
+        tail.add(index)
+    if len(tail) == len(question.matrix_items):
+        tail = set()
+    shuffled = "rows" in (node.get("shuffle") or "")
     for index, item in enumerate(question.matrix_items, start=1):
         label = row_names.get(str(index), f"r{index}")
-        add_element(node, "row", item, label=label)
+        attrs = {"randomize": "0"} if shuffled and index in tail else {}
+        add_element(node, "row", item, label=label, **attrs)
         punches.append(Punch(code=str(index), label=item, row_label=label))
     warnings: list[str] = []
     status = "programmed"
@@ -343,7 +359,9 @@ def _textarea(parent: ET.Element, question: Question, build: SurveyBuild) -> Cov
     """
     spec = spec_of(question)
     tag = "text" if spec.single_line or (spec.boxes or 0) > 1 else "textarea"
-    node = _question_element(parent, tag, question, build, size="50" if tag == "text" else None)
+    # Reason: reviewers flagged a 50-wide box for a 5-digit ZIP (P#16126 S3).
+    size = ("5" if spec.text_format == "zip5" else "50") if tag == "text" else None
+    node = _question_element(parent, tag, question, build, size=size)
     punches: list[Punch] = _boxes(node, question, build)
     for code in spec.noanswer_codes:
         option = next((o for o in question.options if str(o.code) == str(code)), None)

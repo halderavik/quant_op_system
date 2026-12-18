@@ -1,14 +1,10 @@
 """Layouts proven on Decipher test surveys while P#16126 was programmed by hand.
 
 * **Write-in per item**: a text question whose listed answers are items ("SHOW FOR EACH
-  IMAGE", "3 OPEN-END BOXES PER CATEGORY") gets one row per item, and with ``boxes`` a
-  column per box (Brand 1, Brand 2, ...) filled in order. Rows follow ``rowCond``.
-* **"I don't know" tick per item**: Decipher's ``noanswer`` covers the whole question,
-  so a no-answer code on a write-in per item becomes a tick under each box instead. The
-  tick writes the answer's wording into the box and locks it; an exec after the page
-  codes it into a hidden ``<label>_DK`` checkbox and clears the text. Kept in the one
-  question because Decipher's error page shows only questions that have errors. Typed
-  text is matched on its letters, because Decipher stores a typed apostrophe as ``&#39;``.
+  IMAGE", "3 OPEN-END BOXES PER CATEGORY") is a loop, one screen per item, as the SP
+  reviewers asked on P#16126. With ``boxes`` each screen has a box per row (Brand 1,
+  Brand 2, ...) filled in order. Items follow the earlier answer through each looprow's
+  ``cond``. A no-answer code is Decipher's ``<noanswer>``, which covers one item.
 * **Bipolar slider**: each grid row is a pair of opposite statements. A
   ``<select uses="sliderpoints.3">`` (the newest version allowed at compat 153), each
   row a two-cell table with the statements at either end. ``${}`` in row text breaks the
@@ -19,7 +15,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import xml.etree.ElementTree as ET
 
@@ -55,26 +50,46 @@ def text_items(question: Question) -> list[Option]:
 
 
 def emit_item_text(parent: ET.Element, question: Question, build: SurveyBuild) -> CoverageItem:
-    """A write-in per item, with boxes per item and an "I don't know" tick when asked."""
+    """A write-in per item as a loop: one screen per item, each with its boxes.
+
+    Reason: the SP scripting reviewers (P#16126) want a loop here, not a text grid with
+    a validate. A loop also lets "I don't know" be Decipher's own ``<noanswer>``, which
+    covers the whole question and so, in a loop, one item.
+    """
+    from app.engines.decipher_questions import LOOP_ITEM, _loop_label
+
     spec = spec_of(question)
     items = text_items(question)
     boxes = spec.boxes if spec.boxes and spec.boxes > 1 else 0
-    node = _question_element(parent, "text", question, build, size="30" if boxes else "40")
     name = build.labels[question.id]
-    rows = build.rows.get(question.id, {})
-    punches: list[Punch] = []
-    for option in items:
-        label = rows.get(str(option.code), f"r{option.code}")
-        add_element(node, "row", option.label, label=label)
-        punches.append(Punch(code=str(option.code), label=option.label, row_label=label))
+    loop = add_element(parent, "loop", label=safe_label(f"L_{name}", build.used), vars="item")
+    block = add_element(loop, "block", label=safe_label(f"BLK_L_{name}", build.used))
+    looped = f"{name}_{LOOP_ITEM}"
+    build.labels[question.id] = looped
+    try:
+        node = _question_element(block, "text", question, build, size="30" if boxes else "40")
+    finally:
+        build.labels[question.id] = name
+    title = node.find("title")
+    if title is not None:
+        ET.SubElement(title, "br")
+        ET.SubElement(title, "b").text = "[loopvar: item]"
+    if "rows" in (node.get("shuffle") or "").split(","):
+        loop.set("randomizeChildren", "1")
+        rest = [part for part in node.get("shuffle", "").split(",") if part != "rows"]
+        if rest:
+            node.set("shuffle", ",".join(rest))
+        else:
+            del node.attrib["shuffle"]
+    row_cond = node.attrib.pop("rowCond", None)
+    piped = build.row_conds.pop(question.id, {})
     if boxes:
         heading = spec.box_label.strip() or "Box"
         for index in range(1, boxes + 1):
-            add_element(node, "col", f"{heading} {index}", label=f"c{index}")
-        # Reason: Decipher requires every box of a required grid; here only the first box
-        # of each item shown is required, and the rest are filled in order.
+            add_element(node, "row", f"{heading} {index}", label=f"r{index}")
+        # Reason: only the first box is required; the rest are filled in order.
         node.set("optional", "1")
-        add_element(node, "validate", _in_order(name, node.get("rowCond"), question.required))
+        add_element(node, "validate", _in_order(looped, question.required))
     noanswer = [
         option
         for option in question.options
@@ -83,111 +98,48 @@ def emit_item_text(parent: ET.Element, question: Question, build: SurveyBuild) -
     warnings: list[str] = []
     if noanswer and boxes:
         warnings.append(
-            f"{question.id}: the 'I don't know' tick goes with one box per item, not with "
-            f"{boxes} boxes; it was left out"
+            f"{question.id}: 'I don't know' with {boxes} boxes per item needs the first-box "
+            "check to allow it; it was left out"
         )
         _warn(build, warnings[-1])
     elif noanswer:
-        _dont_know(parent, node, question, noanswer[0], items, build)
-    _terms_and_gotos(parent, question, build, punches)
-    return _item(question, build, "text", "programmed", warnings, punches)
-
-
-def _shown(row_cond: str | None) -> str | None:
-    """A rowCond as a test on row ``r`` inside validate code."""
-    if not row_cond:
-        return None
-    return row_cond.replace("[row]", ".attr(r.label)").replace("row.label", "r.label")
-
-
-def _in_order(name: str, row_cond: str | None, required: bool) -> str:
-    shown = _shown(row_cond)
-    lines = [f"for r in {name}.rows:"]
-    if shown:
-        lines += [f"    if not ({shown}):", "        continue"]
-    lines.append(f"    v = [(r.attr(c.label).val or '').strip() for c in {name}.cols]")
-    if required:
-        lines += ["    if not v[0]:", '        error("Please fill in the first box.", row=r)']
-    lines += [
-        "    for i in range(1, len(v)):",
-        "        if v[i] and not v[i - 1]:",
-        '            error("Please fill in the boxes in order.", row=r)',
-    ]
-    return "\n".join(lines) + "\n"
-
-
-def _letters(text: str) -> str:
-    return re.sub("[^a-z]", "", text.lower())
-
-
-def _dont_know(
-    parent: ET.Element,
-    node: ET.Element,
-    question: Question,
-    option: Option,
-    items: list[Option],
-    build: SurveyBuild,
-) -> None:
-    name = build.labels[question.id]
-    wording = option.label.strip() or "I don't know"
-    style = ET.SubElement(node, "style", {"name": "question.after"})
-    style.text = _DK_SCRIPT.replace("__LABEL__", name).replace("__TEXT__", json.dumps(wording))
-    hidden_label = safe_label(f"{name}_DK", build.used)
-    hidden = add_element(
-        parent,
-        "checkbox",
-        label=hidden_label,
-        optional="1",
-        where=HIDDEN_WHERE,
-    )
-    add_element(hidden, "title", f"{question.id}: {wording}")
+        option = noanswer[0]
+        add_element(node, "noanswer", option.label.strip() or "I don't know", label=f"r{option.code}")
+    add_element(block, "suspend")
     rows = build.rows.get(question.id, {})
-    for item in items:
-        add_element(
-            hidden,
-            "row",
-            f"{item.label}: {wording}",
-            label=rows.get(str(item.code), f"r{item.code}"),
-        )
-    add_element(parent, "suspend")
-    add_element(
-        parent,
-        "exec",
-        f"for r in {name}.rows:\n"
-        f"    dk = re.sub('[^a-z]', '', (r.val or '').lower()) == {_letters(wording)!r}\n"
-        f"    {hidden_label}.attr(r.label).val = 1 if dk else 0\n"
-        "    if dk:\n"
-        "        r.val = None",
-    )
+    punches: list[Punch] = []
+    for option in items:
+        label = _loop_label(option.code)
+        source_row = rows.get(str(option.code), f"r{option.code}")
+        cond = piped.get(str(option.code))
+        if cond is None and row_cond:
+            cond = row_cond.replace("[row]", f".{source_row}").replace("row.label", repr(source_row))
+        looprow = add_element(loop, "looprow", label=label, cond=cond)
+        add_element(looprow, "loopvar", option.label, name="item")
+        punches.append(Punch(code=str(option.code), label=option.label, row_label=label))
+    _terms_and_gotos(parent, question, build, punches)
+    # Reason: coverage names the looped label, as for questions in other loops.
+    build.labels[question.id] = looped
+    try:
+        return _item(question, build, "text", "programmed", warnings, punches)
+    finally:
+        build.labels[question.id] = name
 
 
-_DK_SCRIPT = """<script>
-(function () {
-  // A tick under each item's box; ticking it answers "I don't know" for that item.
-  var DK = __TEXT__;
-  var q = document.getElementById('question___LABEL__');
-  if (!q) return;
-  q.querySelectorAll('input[type=text]').forEach(function (t) {
-    var box = document.createElement('label');
-    box.style.display = 'block';
-    box.style.margin = '4px 0 10px';
-    box.style.fontSize = '0.9em';
-    var c = document.createElement('input');
-    c.type = 'checkbox';
-    c.style.marginRight = '6px';
-    box.appendChild(c);
-    box.appendChild(document.createTextNode(DK));
-    t.parentNode.insertBefore(box, t.nextSibling);
-    function sync() {
-      if (c.checked) { t.value = DK; t.readOnly = true; t.style.opacity = '0.5'; }
-      else { if (t.value === DK) { t.value = ''; } t.readOnly = false; t.style.opacity = ''; }
-    }
-    c.checked = t.value === DK;
-    sync();
-    c.addEventListener('change', sync);
-  });
-})();
-</script>"""
+def _in_order(name: str, required: bool) -> str:
+    """Validate code for one item's boxes: the first box when required, then in order."""
+    order = [
+        "for i in range(1, len(v)):",
+        "    if v[i] and not v[i - 1]:",
+        f'        error("Please fill in the boxes in order.", row={name}.rows[i])',
+        "        break",
+    ]
+    lines = [f"v = [(r.val or '').strip() for r in {name}.rows]"]
+    if required:
+        # Reason: one message at a time; an empty first box would also fail the order check.
+        lines += ["if not v[0]:", f'    error("Please fill in the first box.", row={name}.r1)', "else:"]
+        order = ["    " + line for line in order]
+    return "\n".join(lines + order) + "\n"
 
 
 def statement_pair(text: str) -> tuple[str, str] | None:

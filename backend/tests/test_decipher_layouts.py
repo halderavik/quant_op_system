@@ -74,46 +74,52 @@ def _walk(program, answers: dict[str, ScriptedAnswer], seed: int = 1):
     return walk(survey, answers, labels, seed, set())
 
 
-def test_a_write_in_grid_has_a_row_per_item_and_brand_columns() -> None:
+def test_a_write_in_per_item_is_a_loop_with_brand_boxes() -> None:
+    # The SP reviewers (P#16126) asked for a loop, one screen per item, not a text grid.
     program, root = _program(_BRANDS)
-    node = root.find(".//text[@label='Q2']")
-    assert [row.text for row in node.findall("row")] == ["Coffee", "Tea", "Juice"]
-    assert [col.text for col in node.findall("col")] == ["Brand 1", "Brand 2", "Brand 3"]
-    assert node.get("rowCond") == "Q1[row]" and node.get("optional") == "1"
+    assert program.issues == []
+    loop = root.find(".//loop[@label='L_Q2']")
+    assert [(r.get("label"), r.get("cond")) for r in loop.findall("looprow")] == [
+        ("1", "Q1.r1"),
+        ("2", "Q1.r2"),
+        ("3", "Q1.r3"),
+    ]
+    node = loop.find(".//text")
+    assert node.get("label") == "Q2_[loopvar: label]" and node.get("optional") == "1"
+    assert node.get("rowCond") is None and root.find(".//text[@label='Q2']") is None
+    assert [row.text for row in node.findall("row")] == ["Brand 1", "Brand 2", "Brand 3"]
+    assert node.find("title").find("b").text == "[loopvar: item]"
     bought = ScriptedAnswer(question="Q1", codes=["1"])
 
-    def boxes(*cells: tuple[str, str, str]) -> ScriptedAnswer:
-        return ScriptedAnswer(
-            question="Q2", cells=[Cell(row=row, col=col, value=value) for row, col, value in cells]
-        )
+    def boxes(*cells: tuple[str, str]) -> ScriptedAnswer:
+        return ScriptedAnswer(question="Q2_1", cells=[Cell(row=row, value=value) for row, value in cells])
 
-    assert _walk(program, {"Q1": bought, "Q2": boxes(("r1", "c1", "Acme"))}).completed
-    run = _walk(program, {"Q1": bought, "Q2": boxes(("r1", "c2", "Acme"))})
-    assert run.errors == {"Q2": "Please fill in the first box."}
-    # Tea was not bought, so its empty boxes are not asked for.
-    run = _walk(program, {"Q1": bought, "Q2": boxes(("r1", "c1", "A"), ("r1", "c3", "C"))})
-    assert run.errors == {"Q2": "Please fill in the boxes in order."}
+    run = _walk(program, {"Q1": bought, "Q2_1": boxes(("r1", "Acme"))})
+    assert run.completed, run.errors
+    # Tea and Juice were not bought, so their screens are not asked.
+    assert "Q2_1" in run.asked and "Q2_2" not in run.asked and "Q2_3" not in run.asked
+    run = _walk(program, {"Q1": bought, "Q2_1": boxes(("r2", "Acme"))})
+    assert run.errors == {"Q2_1": "Please fill in the first box."}
+    run = _walk(program, {"Q1": bought, "Q2_1": boxes(("r1", "A"), ("r3", "C"))})
+    assert run.errors == {"Q2_1": "Please fill in the boxes in order."}
 
 
-def test_i_dont_know_is_a_tick_per_item_coded_into_a_hidden_checkbox() -> None:
+def test_i_dont_know_is_decipher_noanswer_on_each_item_screen() -> None:
     program, root = _program(_NAMES)
-    node = root.find(".//text[@label='Q5']")
-    assert [row.text for row in node.findall("row")] == ["Product 1", "Product 2"]
-    assert node.find("noanswer") is None
-    assert "question_Q5" in node.find("style").text
-    hidden = root.find(".//checkbox[@label='Q5_DK']")
-    assert [row.get("label") for row in hidden.findall("row")] == ["r1", "r2"]
+    assert program.issues == []
+    loop = root.find(".//loop[@label='L_Q5']")
+    assert [r.find("loopvar").text for r in loop.findall("looprow")] == ["Product 1", "Product 2"]
+    node = loop.find(".//text")
+    assert node.find("noanswer").text == "I don't know" and node.find("style") is None
+    assert root.find(".//checkbox[@label='Q5_DK']") is None
     answers = {
         "Q1": ScriptedAnswer(question="Q1", codes=["1"]),
-        "Q5": ScriptedAnswer(
-            question="Q5",
-            cells=[Cell(row="r1", value="Acme"), Cell(row="r2", value="I don&#39;t know")],
-        ),
+        "Q5_1": ScriptedAnswer(question="Q5_1", value="Acme"),
+        "Q5_2": ScriptedAnswer(question="Q5_2", codes=["r99"]),
     }
     run = _walk(program, answers)
     assert run.completed, run.errors
-    assert run.state["Q5_DK"].multi == {"r2"}
-    assert run.state["Q5"].cells["r2"] is None and run.state["Q5"].cells["r1"] == "Acme"
+    assert run.state["Q5_2"].noanswer == "r99"
 
 
 def test_a_bipolar_slider_scores_toward_statement_a_whatever_the_side() -> None:
