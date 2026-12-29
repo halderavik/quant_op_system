@@ -3,6 +3,8 @@
 **Rule:** Check an item only after code is implemented, manually exercised when appropriate, and relevant automated tests pass. Do not mark agent mocks as complete. For each completed phase add links or file paths to tests and working modules in the IDE's final progress summary.
 
 ## Phase P0 — Local foundation
+- [x] T252 Program the P#16126 (If You Care) survey without hand edits (2026-12-29): the build stopped at Q34b, and lists kept in tables and notes were not read. New `engines/decipher_lists.py` fills them in; grid column conditions, up-to-N assignment with a first choice, per-item write-ins and count-only quotas are programmed. Live runs on test survey 261207 found two crashes and one refusal, now fixed and checked in every build. The app's XML scores 0.976 against the hand-finished survey, the logic test agrees 100%, and every live test respondent who qualified completed in the last run.
+- [x] T251 Import an uploaded questionnaire instead of refusing (2026-12-29): with no questionnaire in the project, "here is the questionnaire" (routed as an edit) and "program this in Decipher" stopped with "There is no questionnaire in this project yet" although the file was uploaded. Both now import the file as written, and a programming request goes on to program it. Backup-model answers are cached under the backup's own key, so Claude is asked again once it is available. Checked with the P#16126 questionnaire in a throwaway project.
 - [x] T001 Initialize Python 3.12 FastAPI backend and `pyproject.toml` with version-pinned deps.
 - [x] T002 Initialize React/Vite/TypeScript frontend, Tailwind, shadcn/ui and dev scripts.
 - [x] T003 Add `.env.example` for `OPENAI_API_KEY`, SQLite/storage paths, model role IDs, CORS, sandbox settings; no real secrets.

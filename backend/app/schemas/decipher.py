@@ -39,6 +39,9 @@ class QuotaCall(BaseModel):
     # Question id the quota is checked after; None checks it at the start.
     after: str | None = None
     tables: list[str] = Field(default_factory=list)
+    # Who the sheet is checked for; None is everyone. Set for tables that only count, so a
+    # respondent who fits none of their cells is not screened out.
+    cond: str | None = None
 
 
 class MediaFile(BaseModel):

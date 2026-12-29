@@ -459,7 +459,7 @@ def test_list_from_a_derived_variable_keeps_the_none_answer():
     ]
     xml = compile_decipher(result).xml
     # The question's own None of the above is shown whatever was picked at the source.
-    assert "rowCond=\"(TOTALAWARE[row]) or row.label in ['r99']\"" in xml
+    assert "rowCond=\"row.label in ['r99'] or (TOTALAWARE[row])\"" in xml
 
 
 def test_list_from_leaves_a_question_with_its_own_list_alone():

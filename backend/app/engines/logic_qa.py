@@ -23,7 +23,7 @@ from typing import Any
 
 from app.engines.decipher import range_midpoint
 from app.engines.decipher_preview import _apply
-from app.engines.decipher_questions import LOOP_ITEM, loop_items, loop_plan
+from app.engines.decipher_questions import LOOP_ITEM, _loop_label, loop_items, loop_plan
 from app.engines.decipher_similarity import _parse, _questions
 from app.engines.flow import describe_comparison, reference_table
 from app.engines.synthetic_draw import draw
@@ -119,12 +119,13 @@ def run_logic_qa(
     Returns:
         Agreement, per-question counts, issues with example answers, and warnings.
     """
+    from app.engines.decipher_lists import with_lists
     from app.engines.decipher_modules import with_lookups
     from app.engines.typing_tool import with_typing_tools
 
     # Reason: lookup tables and typing tools are derived variables only once built; the
     # test reads them too.
-    document = with_typing_tools(with_lookups(document))
+    document = with_typing_tools(with_lookups(with_lists(document)))
     specs = parse_survey(xml, items, [q.model_dump(mode="json") for q in document.questions])
     for spec in specs:
         # Reason: synthetic data makes screen-out answers rare; a logic test wants
@@ -164,7 +165,20 @@ def run_logic_qa(
         for question in body:
             loops[question.id] = loop
         skipped |= {owner_id, *loop.body}
+    # Reason: a write-in per item is a loop in the XML but one question in the questionnaire;
+    # reading only the plain label reported it as skipped for everyone.
+    from app.engines.decipher_layouts import text_items
+
+    written = {
+        q.id: q for q in document.questions if q.id in label_of and text_items(q)
+    }
+    skipped |= written.keys()
     copy_of = {
+        _copy_label(label_of[qid], _loop_label(item.code)): qid
+        for qid, q in written.items()
+        for item in text_items(q)
+    }
+    copy_of |= {
         _copy_label(label_of[qid], row): qid
         for qid, loop in loops.items()
         if qid in label_of
@@ -266,6 +280,8 @@ def _quota_tables(document: Questionnaire, skipped: set[str]) -> list[tuple[Any,
     markers = {marker.id: marker for marker in plan.markers}
     found = []
     for table in plan.tables:
+        if all(cell.limit is None and cell.percent is None for cell in table.cells):
+            continue  # a table that only counts is called for the people it counts
         cells = [[markers.get(name) for name in cell.markers] for cell in table.cells]
         if any(marker is None for cell in cells for marker in cell):
             continue
@@ -648,7 +664,7 @@ def _check(
             continue
         actual = question.id in asked
         if question.id in skipped and not actual:
-            continue  # inside a loop: the simulation does not go into loops
+            continue  # asked once per item, or not simulated: the plain label never shows
         if _refs(question.display_if) & skipped:
             expected = actual  # its base uses an answer that is not simulated
         else:
@@ -721,11 +737,14 @@ def _check_loop(
             if qid in label_of:
                 mine[qid] = run.answers.get(_copy_label(label_of[qid], row))
         actual = copy in asked
+        # A pass whose brands are picked per respondent is asked only when some were picked.
+        picks = [c.when for c in (spec.item_base if spec else []) if code in c.items]
         if unknown:
             expected = actual
         else:
             expected = (
-                (loop.source is None or code in chosen)
+                (not picks or any(holds(when, mine, questions) for when in picks))
+                and (loop.source is None or code in chosen)
                 and (owner.type != "loop" or holds(owner.display_if, known, questions))
                 and not (spec and spec.hidden)
                 and holds(question.display_if, mine, questions)

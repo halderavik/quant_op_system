@@ -74,6 +74,25 @@ class OptionCondition(BaseModel):
     when: Expr
 
 
+class ListCondition(BaseModel):
+    """An answer, grid row or column shown for some passes of a loop, under a condition, or both.
+
+    Several entries for one code are alternatives. ``items`` are the loop items' codes;
+    empty means every pass.
+    """
+
+    code: int | str
+    items: list[str] = Field(default_factory=list)
+    when: Expr | None = None
+
+
+class BlockedCells(BaseModel):
+    """Columns not offered in one grid row: the cells a questionnaire's table leaves unticked."""
+
+    row: int
+    columns: list[str]
+
+
 class TerminateRule(BaseModel):
     """One screen-out. ``immediately`` ends the interview at once; otherwise it waits for the flags."""
 
@@ -117,14 +136,26 @@ class LoopSpec(BaseModel):
     randomize: bool = False
 
 
+class PipeChoice(BaseModel):
+    """Fixed wording inserted when a condition holds."""
+
+    when: Expr
+    text: str
+
+
 class Pipe(BaseModel):
-    """Text in the wording replaced by an earlier answer, such as [INSERT S11]."""
+    """Text in the wording replaced by an earlier answer, such as [INSERT S11].
+
+    ``choices`` (filled by the build, from "IF Q34=96, INSERT ...") are fixed words shown
+    instead when their condition holds; without a ``source`` the last one is the default.
+    """
 
     placeholder: str
     source: str
     # The text typed into this option's specify box ([OTHER BRAND] from Q3 code 98),
     # instead of the answer itself.
     option: int | str | None = None
+    choices: SkipJsonSchema[list[PipeChoice]] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
@@ -278,6 +309,14 @@ class ProgrammingSpec(BaseModel):
     loop: LoopSpec | None = None
     # MaxDiff or conjoint: items per task, tasks, versions, labels, and conjoint attributes.
     choice: ChoiceSetup | None = None
+    # Filled by the build from the questionnaire's tables and notes (decipher_lists), not
+    # planned: rows/answers and grid columns limited to loop items or to a brand picked for
+    # the respondent, when there is anything to ask, unticked cells, and reversed answers.
+    item_rows: SkipJsonSchema[list[ListCondition]] = Field(default_factory=list)
+    item_columns: SkipJsonSchema[list[ListCondition]] = Field(default_factory=list)
+    item_base: SkipJsonSchema[list[ListCondition]] = Field(default_factory=list)
+    blocked_cells: SkipJsonSchema[list[BlockedCells]] = Field(default_factory=list)
+    reverse_when: SkipJsonSchema[Expr | None] = None
     unresolved: list[str] = Field(default_factory=list)
     # To-dos a person marked done (handled in Decipher or not needed); kept for the record.
     done_todos: list[str] = Field(default_factory=list)
@@ -343,6 +382,10 @@ class DerivedValue(BaseModel):
     # For a variable read from the survey link: the link values that mean this group
     # ("US"; "DE" and "AT" for one German-speaking market).
     link_values: list[str] = Field(default_factory=list)
+    # Assigned variables: given whenever ``when`` holds, outside least fill; or, in least
+    # fill, taken before the others when ``prefer`` holds.
+    always: SkipJsonSchema[bool] = False
+    prefer: SkipJsonSchema[Expr | None] = None
 
 
 class Computation(BaseModel):
@@ -463,6 +506,8 @@ class DerivedVariable(BaseModel):
     # With multiple, how many values each respondent is given ("assign two categories");
     # each value's ``when`` then says who may get it.
     pick: int | None = Field(default=None, ge=1)
+    # Whether the values given ``always`` use up one of the ``pick`` places.
+    always_counts: SkipJsonSchema[bool] = False
     # Set from the respondent's device (Decipher's device.smartphone / device.tablet);
     # each value's label says which device it is.
     device: SkipJsonSchema[bool] = False

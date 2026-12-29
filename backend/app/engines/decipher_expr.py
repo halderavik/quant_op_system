@@ -221,8 +221,25 @@ def grid_row_labels(question: Question, questions: dict[str, Question]) -> dict[
     labels: dict[str, str] = {}
     taken: set[str] = set()
     match = row_matcher(source)
+    theirs = set()
+    if source is not None and source.type not in {"grid", "matrix"}:
+        theirs = set(row_labels(source.options).values())
+    numbers = [int(name[1:]) for name in theirs if name[1:].isdigit() and int(name[1:]) < 90]
+    spare = max(numbers, default=0)
     for index, item in enumerate(question.matrix_items, start=1):
-        label = match(item) or f"r{index}"
+        label = match(item)
+        if label is None:
+            label = f"r{index}"
+            if label in theirs:
+                # Reason: a row the source does not list must not borrow another row's
+                # label: "Other Private Label" as r15 would be Q7's Scrub Daddy in the data.
+                if re.match(r"\W*other\s*\(", item, re.I) and "r98" not in theirs | taken:
+                    label = "r98"
+                elif re.match(r"\W*none of\b", item, re.I) and "r99" not in taken:
+                    label = "r99"
+                else:
+                    spare += 1
+                    label = f"r{spare}"
         if label in taken:
             label = f"r{index}_{index}"
         taken.add(label)
@@ -308,8 +325,13 @@ def piped_source(question: Question, questions: dict[str, Question]) -> Question
 
 
 def row_key(text: str) -> str:
-    """Row wording reduced for matching: case, punctuation, and "(specify)" ignored."""
-    text = re.sub(r"\((?:please\s+)?specify\)|_{2,}|:+\s*$", " ", text.lower())
+    """Row wording reduced for matching: case, punctuation, "(specify)" and examples ignored.
+
+    Reason: "Reynolds (e.g., Reynolds Wrap)" at Q8 is the "Reynolds" of Q7 (P#16126).
+    """
+    text = re.sub(
+        r"\((?:please\s+)?specify\)|\((?:e\.?\s?g\b|such as\b)[^()]*\)|_{2,}|:+\s*$", " ", text.lower()
+    )
     return " ".join(re.sub(r"[^\w\s]", " ", text).split())
 
 

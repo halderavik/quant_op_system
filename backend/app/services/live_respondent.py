@@ -81,7 +81,7 @@ READ_PAGE = """() => {
       .filter(e => e.type !== 'hidden' && e.type !== 'submit' && e.type !== 'button')
       .map(e => ({
         id: e.id, name: e.name, tag: e.tagName.toLowerCase(), type: e.type || '',
-        value: e.value, cell: e.dataset ? (e.dataset.cell || '') : '',
+        value: e.value, disabled: !!e.disabled, cell: e.dataset ? (e.dataset.cell || '') : '',
         options: e.tagName === 'SELECT' ? [...e.options].map(o => o.value) : [],
       })),
   }));
@@ -355,9 +355,7 @@ def plan_answer(  # noqa: C901 - one branch per question shape
                 if row is not None and col is not None:
                     wanted.setdefault(row, set()).add(col)
         else:
-            cols = sorted(col_parts)
-            for row in rows_present:
-                wanted[row] = {cols[0] if rng is None else rng.choice(cols)}
+            wanted = _grid_choice(question, cells, rng, avoid)
         for (col, row), cell in cells.items():
             ops.append(Op(cell["id"], "check", col in wanted.get(row, set())))
         recorded.cells = [
@@ -469,11 +467,21 @@ def plan_answer(  # noqa: C901 - one branch per question shape
             order = list(range(len(selects)))
             if rng is not None:
                 rng.shuffle(order)
+            row_at = {item["id"]: row for (_, row), item in cells_of(selects).items()}
+
+            def specify(place: int) -> bool:
+                part = row_parts.get(row_at.get(selects[place]["id"], -1))
+                return part is not None and part.element.get("open") == "1"
+
+            order.sort(key=specify)  # stable: an "Other (specify)" row is ranked last
             for place, item in enumerate(selects):
                 options = [value for value in item.get("options") or [] if value not in {"", "-1"}]
                 rank = order.index(place)
                 if rank < needed and rank < len(options):
                     ops.append(Op(item["id"], "fill", options[rank]))
+                    row = row_parts.get(row_at.get(item["id"], -1))
+                    if row is not None and rank < len(choices):
+                        recorded.cells.append(Cell(row=row.label, value=choices[rank].label))
     else:
         return Plan(
             [], recorded, f"{page_label}: a {question.tag} question cannot be answered yet."
@@ -483,13 +491,51 @@ def plan_answer(  # noqa: C901 - one branch per question shape
     for box in (item for item in inputs if (item.get("name") or "").startswith("oe")):
         row_label = (box.get("cell") or "").rsplit("_", 1)[-1]
         text = next((item.text for item in opens if row_of(item.code) == row_label), None)
-        selected = row_label in (recorded.codes or [])
+        selected = row_label in (recorded.codes or []) or any(
+            cell.row == row_label for cell in recorded.cells
+        )
         if text is None and selected:
             text = "Test answer"
         ops.append(Op(box["id"], "fill", text or ""))
         if text:
             recorded.open.append(OpenText(code=row_label, text=text))
     return Plan(ops, recorded)
+
+
+def _grid_choice(
+    question: QuestionDef,
+    cells: dict[tuple[int, int], dict[str, Any]],
+    rng: random.Random | None,
+    avoid: set[str],
+) -> dict[int, set[int]]:
+    """A default grid answer from the boxes on the page: one per row, or one per column.
+
+    Columns can be left out for a respondent, and single boxes can be switched off, so
+    only what is on the page is picked. A row or column that excludes the rest, and an
+    "Other (specify)" row, is picked only when nothing else is there.
+    """
+
+    def last_resort(part: Any) -> bool:
+        return part.element.get("exclusive") == "1" or part.element.get("open") == "1"
+
+    rows = {part.index: part for part in question.rows}
+    cols = {part.index: part for part in question.cols}
+    by_column = question.element.get("grouping") == "cols"
+    options: dict[int, list[tuple[int, int]]] = {}
+    for (col, row), cell in sorted(cells.items()):
+        if row in rows and col in cols and not cell.get("disabled"):
+            options.setdefault(col if by_column else row, []).append((row, col))
+    wanted: dict[int, set[int]] = {}
+    for boxes in options.values():
+        plain = [
+            (row, col)
+            for row, col in boxes
+            if not last_resort(rows[row]) and not last_resort(cols[col])
+        ]
+        likely = [box for box in plain if rows[box[0]].label not in avoid] or plain or boxes
+        row, col = likely[0] if rng is None else rng.choice(likely)
+        wanted.setdefault(row, set()).add(col)
+    return wanted
 
 
 def default_text(question: QuestionDef, number: str) -> str:

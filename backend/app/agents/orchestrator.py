@@ -411,6 +411,19 @@ class Orchestrator:
                 detail += f" The available fields include {names}."
             raise AppError(detail, "missing_roles")
         text = contract.user_request
+        imported_first: dict | None = None
+        if (
+            contract.intent in {"program_decipher", "revise_questionnaire"}
+            and attached_xml is None
+            and artifacts.latest_of_type(task.project_id, "questionnaire") is None
+        ):
+            # Reason: "here is the questionnaire" or "program this" with only an uploaded file
+            # to go on means import that file, not edit or program a questionnaire already here.
+            if contract.intent == "program_decipher":
+                imported_first = await self._import_questionnaire(db, task, text, file_ids)
+            elif self._has_study_upload(db, task, file_ids):
+                contract = contract.model_copy(update={"intent": "create_questionnaire"})
+                task.contract = contract.model_dump(mode="json")
         if contract.intent in {"report_plan", "run_report"}:
             return await self._report(db, task, contract.intent, text)
         if contract.intent == "build_weight":
@@ -510,6 +523,14 @@ class Orchestrator:
                     f"checked the XML against them ({fixed} finding(s) fixed during review). "
                     + outcome["summary"]
                 )
+            if imported_first is not None:
+                # Reason: nobody has reviewed the import yet, so there are no corrections to learn.
+                outcome["summary"] = (
+                    "Imported the uploaded questionnaire exactly as written and programmed it. "
+                    "Review each question's logic in the questionnaire panel before launch. "
+                    + outcome["summary"]
+                )
+                return outcome
             learned = await self._learn_from_approval(db, task)
             if learned:
                 outcome["summary"] += (
@@ -895,6 +916,13 @@ class Orchestrator:
         )
         return fixed
 
+    def _has_study_upload(self, db: Session, task: Task, file_ids: list[str] | None) -> bool:
+        """Whether a document is attached, or a questionnaire file is already in the project."""
+        from app.services.study_materials import study_files
+
+        files = study_files(db, self.storage, task.project_id, file_ids)
+        return bool(files) and (bool(file_ids) or any(item.is_questionnaire for item in files))
+
     async def _import_questionnaire(
         self, db: Session, task: Task, text: str, file_ids: list[str] | None
     ) -> dict | None:
@@ -1063,7 +1091,11 @@ class Orchestrator:
         status = "completed" if request["status"] == "passed" else "completed_with_warnings"
         lines = [outcome["summary"]]
         for result in request.get("results") or []:
-            mark = {"passed": "passed", "failed": "failed", "not_simulated": "needs the live survey"}
+            mark = {
+                "passed": "passed",
+                "failed": "failed",
+                "not_simulated": "needs the live survey",
+            }
             lines.append(f"- {result['name']}: {mark.get(result['status'], result['status'])}")
         lines.append("The XML was rebuilt and is not uploaded; see the Requests tab.")
         return {

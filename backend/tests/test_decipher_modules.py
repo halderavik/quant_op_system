@@ -230,7 +230,7 @@ def test_the_logic_test_reads_the_lookup_so_region_quotas_are_checked() -> None:
                 QuotaMarker(id="NE", when=Comparison(ref="hREGION", op="eq", value=1)),
                 QuotaMarker(id="W", when=Comparison(ref="hREGION", op="eq", value=2)),
             ],
-            tables=[QuotaTable(id="Region", cells=[QuotaCell(markers=[c]) for c in cells])],
+            tables=[QuotaTable(id="Region", cells=[QuotaCell(markers=[c], limit=500) for c in cells])],
         )
 
     document = Questionnaire(

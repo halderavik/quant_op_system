@@ -16,6 +16,9 @@ from app.engines.decipher_markup import (
     _titles,
     _warn,
     add_element,
+    block_cells,
+    column_condition,
+    listed_condition,
     spec_of,
 )
 from app.engines.decipher_styles import STYLE_VERSIONS, apply_style, uses_select
@@ -208,6 +211,17 @@ def _grid(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
     tag = "checkbox" if spec_of(question).multiple else "radio"
     node = _question_element(parent, tag, question, build)
     _style(node, question, build)
+    by_column = tag == "checkbox" and bool(
+        re.search(
+            r"\b(?:in|per|for) each column\b",
+            " ".join([question.instruction or "", question.text]),
+            re.I,
+        )
+    )
+    if by_column:
+        # Reason: "select all that apply in each column": one answer is needed, and "None
+        # of these" clears the others, within a column rather than within a row.
+        node.set("grouping", "cols")
     if tag == "checkbox" and question.required:
         node.set("atleast", "1")
     punches: list[Punch] = []
@@ -225,7 +239,15 @@ def _grid(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
     for position, option in enumerate(question.options, start=1):
         code = str(option.code)
         label, value = (f"c{position}", code) if repeated else columns[code]
-        add_element(node, "col", option.label, label=label, value=value)
+        extra: dict[str, str] = {}
+        shown = column_condition(question, option, build)
+        if shown:
+            extra["cond"] = shown
+        if tag == "checkbox" and option.exclusive and not by_column:
+            extra["exclusive"] = "1"
+        if "cols" in (node.get("shuffle") or "") and (option.anchor or option.exclusive):
+            extra["randomize"] = "0"
+        add_element(node, "col", option.label, label=label, value=value, **extra)
         punches.append(Punch(code=code, label=option.label, row_label=label))
     row_names = build.rows.get(question.id, {})
     # Reason: reviewers expect "Other Private Label/Store Brand" and "None" closing a
@@ -243,8 +265,17 @@ def _grid(parent: ET.Element, question: Question, build: SurveyBuild) -> Coverag
     for index, item in enumerate(question.matrix_items, start=1):
         label = row_names.get(str(index), f"r{index}")
         attrs = {"randomize": "0"} if shuffled and index in tail else {}
+        shown = listed_condition(spec_of(question).item_rows, index, build)
+        if shown:
+            attrs["cond"] = shown
+        if by_column:
+            if re.search(r"\(\s*(?:please\s+)?specify", item, re.I):
+                attrs.update(open="1", openSize="25")
+            if re.match(r"\W*none of\b", item, re.I):
+                attrs["exclusive"] = "1"
         add_element(node, "row", item, label=label, **attrs)
         punches.append(Punch(code=str(index), label=item, row_label=label))
+    block_cells(node, question, build)
     warnings: list[str] = []
     status = "programmed"
     if not question.matrix_items or not question.options:

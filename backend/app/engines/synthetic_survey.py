@@ -18,6 +18,8 @@ from app.errors import AppError
 
 _ANSWERED = {"radio", "checkbox", "number", "float", "textarea", "text", "select"}
 _RANGE = re.compile(r"range\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)")
+# "Only in these passes of the loop", once the pass is filled in: '2' in ('1', '3',)
+_ITEM_IN = re.compile(r"'([^']*)' in \(((?:'[^']*',?\s*)+)\)")
 _NAME = re.compile(r"[^A-Za-z0-9_]")
 _TERM_ROWS = re.compile(r"^\s*\w+\.\w+(?:\s+or\s+\w+\.\w+)*\s*$")
 _TERM_TOKEN = re.compile(r"(\w+)\.(\w+)")
@@ -232,7 +234,15 @@ def _fill_loopvars(node: ET.Element, values: dict[str, str]) -> None:
     node.text = fill(node.text)
     node.tail = fill(node.tail)
     for key, value in list(node.attrib.items()):
-        node.set(key, fill(value) or "")
+        text = fill(value) or ""
+        if key == "cond" or key.endswith("Cond"):
+            # Reason: the preview's condition reader has no "in"; an unread condition
+            # shows the question to everyone, so the known answer is written instead.
+            text = _ITEM_IN.sub(
+                lambda m: "1 == 1" if m.group(1) in re.findall(r"'([^']*)'", m.group(2)) else "1 == 0",
+                text,
+            )
+        node.set(key, text)
 
 
 def _mark_endings(specs: list[Spec]) -> None:

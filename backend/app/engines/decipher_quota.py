@@ -21,6 +21,7 @@ import io
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from math import prod
 
 from app.engines.decipher_expr import safe_label, translate
 from app.engines.decipher_markup import SurveyBuild
@@ -72,24 +73,38 @@ def build_quotas(
     names = {marker.id: _marker_name(marker.id, used_names) for marker in plan.markers}
     conditions, broken = _conditions(plan.markers, build)
     placed: dict[str | None, list[QuotaTable]] = {}
+    counted: dict[str | None, dict[str, list[QuotaTable]]] = {}
     for table in plan.tables:
         problem = _table_problem(table, markers, broken, plan)
         if problem:
             result.warnings.append(f"Quota {table.title or table.id} is not programmed: {problem}")
             continue
-        for message in [*_table_warnings(table, plan), *_uncovered(table, markers, build)]:
+        uncovered = [] if _only_counts(table) else _uncovered(table, markers, build)
+        for message in [*_table_warnings(table, plan), *uncovered]:
             result.warnings.append(f"Quota {table.title or table.id}: {message}")
         anchor = _anchor(table, markers, document, build, loop_owner)
+        fits = _fits(table, conditions, markers, build) if _only_counts(table) else None
+        if fits:
+            counted.setdefault(anchor, {}).setdefault(fits, []).append(table)
+            continue
         placed.setdefault(anchor, []).append(table)
-    if plan.total and not placed:
+    if plan.total and not placed and not counted:
         placed[_screener_end(document, build)] = []
-    if not placed:
+    if not placed and not counted:
         return result
+    if plan.total and not placed:
+        placed[max(counted, key=lambda anchor: build.order.get(anchor or "", -1))] = []
     # Reason: the overall count goes with the last check, so everyone counted has
     # already been through every other quota.
-    last_anchor = max(placed, key=lambda anchor: build.order.get(anchor or "", -1))
+    last_anchor = max([*placed, *counted], key=lambda anchor: build.order.get(anchor or "", -1))
+    if plan.total:
+        placed.setdefault(last_anchor, [])
     used_markers = {
-        name for tables in placed.values() for t in tables for c in t.cells for name in c.markers
+        name
+        for tables in [*placed.values(), *(t for by in counted.values() for t in by.values())]
+        for t in tables
+        for c in t.cells
+        for name in c.markers
     }
     defines: list[list[str | int | None]] = []
     if plan.total:
@@ -106,8 +121,11 @@ def build_quotas(
             )
     result.sheets.append(QuotaSheet(name=DEFINES, rows=defines))
     sheet_names: set[str] = {DEFINES}
-    for anchor in sorted(placed, key=lambda anchor: build.order.get(anchor or "", -1)):
-        tables = placed[anchor]
+    sheets = [(anchor, None, tables) for anchor, tables in placed.items()]
+    sheets += [(anchor, fits, t) for anchor, by in counted.items() for fits, t in by.items()]
+    # Reason: the overall count goes after the sheets that only count, on the same page.
+    sheets.sort(key=lambda item: (build.order.get(item[0] or "", -1), item[1] is None))
+    for anchor, fits, tables in sheets:
         rows: list[list[str | int | None]] = []
         titles: list[str] = []
         for table in tables:
@@ -115,12 +133,13 @@ def build_quotas(
                 rows.append([])
             rows.extend(_table_rows(table, names, plan))
             titles.append(table.id)
-        if plan.total and anchor == last_anchor:
+        if plan.total and anchor == last_anchor and fits is None:
             if rows:
                 rows.append([])
             rows.extend([[f"# = {TOTAL_TABLE}"], [total_name, plan.total]])
             titles.append(TOTAL_TABLE)
-        sheet = _sheet_name(_sheet_title(tables, anchor, document), sheet_names)
+        title = tables[0].id if fits else _sheet_title(tables, anchor, document)
+        sheet = _sheet_name(title, sheet_names)
         result.sheets.append(QuotaSheet(name=sheet, rows=rows))
         result.calls.append(
             QuotaCall(
@@ -128,6 +147,7 @@ def build_quotas(
                 label=safe_label(f"quota_{sheet}", build.used),
                 after=anchor,
                 tables=titles,
+                cond=fits,
             )
         )
     return result
@@ -256,6 +276,62 @@ def _table_warnings(table: QuotaTable, plan: QuotaPlan) -> list[str]:
                 f"the cells allow {counted} completes, fewer than the {plan.total} wanted overall."
             )
     return found
+
+
+def _only_counts(table: QuotaTable) -> bool:
+    """A table with no limit on any cell counts completes; it must not turn anyone away."""
+    return all(cell.limit is None and cell.percent is None for cell in table.cells)
+
+
+def _fits(
+    table: QuotaTable,
+    conditions: dict[str, str],
+    markers: dict[str, QuotaMarker],
+    build: SurveyBuild,
+) -> str | None:
+    """Who fits some cell of a table, as a condition for its ``<quota>``; None for everyone.
+
+    Decipher screens out a respondent who fits no cell of a table it checks. A client's
+    quota file has tables that only count some respondents ("If You Care parchment
+    buyers", one cell, no limit); checked for all, they would end the interview of
+    everyone else (P#16126, where 9 in 10 completes were not such buyers).
+    """
+    if len(table.cells[0].markers) == 1 and _covers_all(table, markers, build):
+        return None
+    levels = [list(dict.fromkeys(names)) for names in zip(*(c.markers for c in table.cells), strict=True)]
+    crossed = len({tuple(cell.markers) for cell in table.cells}) == prod(map(len, levels))
+    if any(conditions[name] == "plus" for cell in table.cells for name in cell.markers):
+        if len(levels) == 1:
+            return None
+    if crossed:
+        parts = [
+            " or ".join(f"({conditions[name]})" for name in names)
+            for names in levels
+            if not any(conditions[name] == "plus" for name in names)
+        ]
+        return " and ".join(f"({part})" for part in parts) or None
+    return " or ".join(
+        "(" + " and ".join(f"({conditions[n]})" for n in cell.markers if conditions[n] != "plus") + ")"
+        for cell in table.cells
+    )
+
+
+def _covers_all(
+    table: QuotaTable, markers: dict[str, QuotaMarker], build: SurveyBuild
+) -> bool:
+    """Whether the cells are every answer to one single-choice question everyone gets."""
+    whens = [markers[cell.markers[0]].when for cell in table.cells]
+    if not all(isinstance(w, Comparison) and w.op in {"eq", "in"} and w.row is None for w in whens):
+        return False
+    refs = {w.ref for w in whens}
+    question = build.questions.get(next(iter(refs))) if len(refs) == 1 else None
+    return bool(
+        question is not None
+        and question.type in {"single_select", "screener"}
+        and question.id in build.order
+        and question.display_if is None
+        and not _uncovered(table, markers, build)
+    )
 
 
 def _uncovered(table: QuotaTable, markers: dict[str, QuotaMarker], build: SurveyBuild) -> list[str]:

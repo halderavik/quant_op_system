@@ -65,6 +65,47 @@ def test_a_finished_answer_is_reused_and_the_switch_turns_it_off(
     assert asyncio.run(ask(fresh)).value == "answer 3"
 
 
+def test_a_backup_answer_is_not_reused_once_the_usual_model_is_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """While Claude is out of credit the backup's answer is reused; afterwards Claude is asked."""
+    calls: list[str] = []
+    out_of_credit = True
+
+    async def _model(settings, model, name, instructions, prompt, output_type, session_id):
+        calls.append(model)
+        if model.startswith("claude") and out_of_credit:
+            raise AppError("No credits left.", "model_error", 502) from RuntimeError(
+                "Your credit balance is too low"
+            )
+        return _Answer(value=model)
+
+    monkeypatch.setattr(sdk, "_run_model", _model)
+    settings = _settings(
+        tmp_path, anthropic_api_key="sk-ant", model_questionnaire="claude-sonnet-5-5"
+    )
+
+    def ask() -> str:
+        return asyncio.run(
+            sdk.run_structured(
+                settings,
+                name="t",
+                instructions="Read.",
+                prompt="read part 1",
+                output_type=_Answer,
+                role="questionnaire",
+                session_id="s",
+                cache=True,
+            )
+        ).value
+
+    backup = settings.model_backup_openai
+    assert ask() == ask() == backup
+    assert calls.count(backup) == 1
+    out_of_credit = False
+    assert ask() == "claude-sonnet-5-5"
+
+
 def test_cancel_stops_a_running_task_at_its_next_stage(client) -> None:
     """A task marked cancelled raises at its next progress message and ends as cancelled."""
     project = create_project(client)

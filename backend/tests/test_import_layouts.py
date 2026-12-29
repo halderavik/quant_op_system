@@ -293,7 +293,7 @@ def test_insert_providers_aware_of_q47_copies_the_list_and_keeps_extras_visible(
         (4, "None of these"),
     ]
     node = _parse(compile_decipher(result).xml).find(".//checkbox[@label='Q48']")
-    assert node.get("rowCond") == "(Q47[row]) or row.label in ['r3', 'r4']"
+    assert node.get("rowCond") == "row.label in ['r3', 'r4'] or (Q47[row])"
 
 
 def test_grid_row_written_into_the_reference_is_read_as_a_row() -> None:

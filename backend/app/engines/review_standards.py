@@ -32,6 +32,11 @@ _PLACEHOLDER = re.compile(
     r"\[(?:INSERT|PIPE(?!:)|BRAND|PRODUCT|CATEGORY|RETAILER)\b[^\]]*\]|\bPIPE IN\b", re.IGNORECASE
 )
 _ESCAPED_TAG = re.compile(r"</?(?:b|i|u|em|strong|br)\s*/?>", re.IGNORECASE)
+_ROW_COND = re.compile(
+    r"^(?:row\.label in \[(?P<always>[^\]]*)\] or )?\(?(?P<source>\w+)\[row\](?:\.\w+)?\)?"
+)
+# A dict or set inside ${...}: Decipher ends the expression at its first "}".
+_BRACE_IN_PIPE = re.compile(r"\$\{[^{}]*\{")
 _REL = re.compile(r"\[rel\s+([^\]\[]+?)\]")
 
 
@@ -225,12 +230,28 @@ def _reviewer_style(
     return found
 
 
+def _rows_not_in_source(question: ET.Element, row_labels: dict[str, set[str]]) -> list[str]:
+    """The question ``rowCond`` reads as ``Q7[row]`` and the rows it lacks; [] when all are there."""
+    match = _ROW_COND.match(question.get("rowCond") or "")
+    if match is None or match.group("source") not in row_labels:
+        return []
+    always = set(re.findall(r"'([^']*)'", match.group("always") or ""))
+    own = [row.get("label") or "" for row in question.findall("row")]
+    missing = [row for row in own if row not in always | row_labels[match.group("source")]]
+    return [match.group("source"), *missing] if missing else []
+
+
 def element_findings(root: ET.Element, static_files: set[str] | None = None) -> list[Finding]:
     """Groups, formatting, placeholders, images and redundant attributes."""
     findings: list[Finding] = []
     loop_values: dict[str, list[str]] = {}
     for var in root.iter("loopvar"):
         loop_values.setdefault(var.get("name") or "", []).append("".join(var.itertext()))
+    row_labels = {
+        node.get("label") or "": {row.get("label") or "" for row in node.findall("row")}
+        for node in root.iter()
+        if isinstance(node.tag, str) and node.tag in QUESTION_TAGS and node.find("row") is not None
+    }
     for question in root.iter():
         if not isinstance(question.tag, str) or question.tag not in QUESTION_TAGS:
             continue
@@ -256,6 +277,42 @@ def element_findings(root: ET.Element, static_files: set[str] | None = None) -> 
         if question.tag == "checkbox" and question.get("atleast") == "1":
             findings.append(
                 Finding("redundant_attribute", label, f'{label}: atleast="1" is the checkbox default.')
+            )
+        missing = _rows_not_in_source(question, row_labels)
+        if missing:
+            findings.append(
+                Finding(
+                    "row_not_in_source",
+                    label,
+                    f"{label}: its row condition reads {missing[0]}[row], but {missing[0]} has no "
+                    f"{', '.join(missing[1:])}; the survey stops with a fatal error there. Test "
+                    "row.label first for rows that are always shown.",
+                    blocker=True,
+                )
+            )
+        if any(_BRACE_IN_PIPE.search(text) for text in question.itertext()):
+            findings.append(
+                Finding(
+                    "brace_in_expression",
+                    label,
+                    f"{label}: a ${{...}} expression has {{ }} inside it; Decipher cuts it at the "
+                    "first } and the survey stops with a fatal error. Work it out in an <exec> first.",
+                    blocker=True,
+                )
+            )
+        letters = [
+            item.get("value") or ""
+            for item in question
+            if item.tag in _ITEM_TAGS and not re.fullmatch(r"-?\d+(?:\.\d+)?|", item.get("value") or "")
+        ]
+        if letters:
+            findings.append(
+                Finding(
+                    "value_not_a_number",
+                    label,
+                    f"{label}: value {letters[0]!r} is not a number; Decipher refuses the survey.",
+                    blocker=True,
+                )
             )
         if _hidden(question):
             continue

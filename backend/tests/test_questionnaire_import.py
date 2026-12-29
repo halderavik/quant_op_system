@@ -367,6 +367,59 @@ def test_redo_runs_the_same_request_with_the_chosen_action(
     )
 
 
+@pytest.mark.parametrize("attached", [True, False])
+@pytest.mark.parametrize(
+    ("text", "routed", "programmed"),
+    [
+        ("here is the questionnaire", "revise_questionnaire", False),
+        ("please build the decipher programmed survey", "program_decipher", True),
+    ],
+)
+def test_an_upload_is_imported_when_the_project_has_no_questionnaire(
+    client,
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+    routed: str,
+    programmed: bool,
+    attached: bool,
+) -> None:
+    """The uploaded file is imported instead of "There is no questionnaire in this project yet"."""
+    from app.agents.router import RouteDecision
+
+    async def _route(*_args, **_kwargs):
+        return RouteDecision(intent=routed)
+
+    async def _fake(*_args, **kwargs):
+        if kwargs["output_type"] is QuestionnaireFrame:
+            return QuestionnaireFrame(title="Coffee Habits Study")
+        return _section_from(kwargs["prompt"], [False])
+
+    monkeypatch.setattr("app.agents.orchestrator.choose_route", _route)
+    monkeypatch.setattr("app.services.questionnaire_import.run_structured", _fake)
+    project = create_project(client)
+    messages_url = f"/api/conversations/{project['conversation_id']}/messages"
+
+    empty = client.post(messages_url, json={"content": text}).json()
+    assert (
+        client.get(f"/api/tasks/{empty['task_id']}")
+        .json()["error"]
+        .startswith("There is no questionnaire in this project yet")
+    )
+
+    upload = client.post(
+        f"/api/projects/{project['id']}/files",
+        files={"file": ("coffee.docx", _questionnaire_docx(), DOCX_TYPE)},
+    )
+    file_ids = [upload.json()["file_id"]] if attached else []
+    sent = client.post(messages_url, json={"content": text, "file_ids": file_ids}).json()
+    task = client.get(f"/api/tasks/{sent['task_id']}").json()
+    assert task["status"] in {"completed", "completed_with_warnings"}, task
+    types = {row["type"] for row in client.get(f"/api/projects/{project['id']}/artifacts").json()}
+    assert "questionnaire" in types
+    assert ("decipher_survey" in types) is programmed
+    assert "exactly as written" in client.get(messages_url).json()[-1]["content"]
+
+
 def test_each_question_keeps_the_part_of_the_file_it_came_from() -> None:
     """The review screen can show a question beside its source text."""
     from app.engines.verbatim import attach_source_excerpts

@@ -8,7 +8,7 @@ from app.engines.decipher_expr import combined_condition, piped_sources, safe_la
 from app.engines.decipher_styles import STYLE_NAMESPACES
 from app.schemas.decipher import CoverageItem, Punch
 from app.schemas.expression import Comparison
-from app.schemas.questionnaire import Option, ProgrammingSpec, Question
+from app.schemas.questionnaire import Option, Pipe, ProgrammingSpec, Question
 
 # Reason: Decipher's ss:, html:, and builder: attributes must be declared for the file
 # to be well-formed; registering keeps the same prefixes whenever the tree is written.
@@ -210,7 +210,9 @@ def _question_element(
         if own and spec.row_condition.mode != "not_selected":
             # Reason: answers the source list does not have (Not sure, None of these)
             # are always shown; only the copied items follow the earlier answer.
-            row_cond = f"({row_cond}) or row.label in {own!r}"
+            # Reason: the label comes first. ``Q7[row]`` for a row Q7 does not have stops the
+            # survey with a fatal error (checked live on P#16126 Q8).
+            row_cond = f"row.label in {own!r} or ({row_cond})"
         per_row = _per_row_conditions(question, column_label if column is not None else None, own, build)
         if per_row is not None:
             # Reason: the rows keep the questionnaire's codes, which differ from the
@@ -219,6 +221,20 @@ def _question_element(
             row_cond = None
         _check_piped_rows(question, build)
     _autofill(parent, tag, question, build)
+    if spec.reverse_when is not None:
+        # Reason: Decipher keeps an order set before a question only when it shuffles rows,
+        # and then does not shuffle again (checked live on P#16126 Q16).
+        name = build.labels[question.id]
+        test = translate(
+            spec.reverse_when, build.questions, build.labels, build.rows, build.cols, build.issues
+        )
+        add_element(
+            parent,
+            "exec",
+            f"{name}.rows.order = [r.index for r in {name}.rows][::-1 if ({test}) else 1]",
+        )
+        if "rows" not in shuffle:
+            shuffle.insert(0, "rows")
     later = later_refs(question, build)
     # Reason: a condition on a question asked later is never true when this one is reached,
     # so it would hide the question from everyone; ask it and leave the base to the programmer.
@@ -229,7 +245,11 @@ def _question_element(
         label=build.labels[question.id],
         # Reason: optional="0" is Decipher's default; scripters leave it out.
         optional=None if question.required else "1",
-        cond="0" if spec.hidden else _with_piped_base(_condition(shown, build), question, build),
+        cond="0"
+        if spec.hidden
+        else _with_item_base(
+            _with_piped_base(_condition(shown, build), question, build), question, build
+        ),
         shuffle=",".join(shuffle) or None,
         shuffleBy=shuffle_by,
         sortRows="asc,survey" if spec.sort_alphabetically else None,
@@ -493,6 +513,9 @@ def _piped(text: str, question: Question, build: "SurveyBuild | None") -> str:
     if build is None:
         return text
     for pipe in spec_of(question).pipes:
+        if pipe.choices and pipe.placeholder in text:
+            text = text.replace(pipe.placeholder, _chosen_words(pipe, build))
+            continue
         if pipe.placeholder and pipe.placeholder in text and pipe.source in build.labels:
             if pipe.option is not None:
                 row = build.rows.get(pipe.source, {}).get(str(pipe.option))
@@ -504,6 +527,135 @@ def _piped(text: str, question: Question, build: "SurveyBuild | None") -> str:
             # Reason: B3 scripters show piped text in bold so it reads as inserted.
             text = text.replace(pipe.placeholder, f"<b>{expression}</b>")
     return text
+
+
+def _chosen_words(pipe: Pipe, build: "SurveyBuild") -> str:
+    """Fixed words by condition, else the piped answer (or the last words, with no source)."""
+    choices = list(pipe.choices)
+    if pipe.source in build.labels:
+        otherwise = _pipe_expression(pipe.source, build)[2:-1]
+        otherwise = f"({otherwise})"
+    else:
+        otherwise = _quoted(choices.pop().text)
+    parts = [
+        f"{_quoted(choice.text)} if ("
+        + translate(
+            choice.when, build.questions, build.labels, build.rows, build.cols, build.issues
+        )
+        + ") else "
+        for choice in choices
+    ]
+    return "<b>${" + "".join(parts) + otherwise + "}</b>"
+
+
+def _quoted(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def listed_condition(entries: list, code: object, build: SurveyBuild) -> str | None:
+    """When a row or column with ``ListCondition`` entries shows, or None for always."""
+    from app.engines.decipher_questions import _loop_label
+
+    every: list[str] = []
+    parts: list[str] = []
+    for entry in entries:
+        if str(entry.code) != str(code):
+            continue
+        if entry.when is None:
+            every += [_loop_label(item) for item in entry.items]
+            continue
+        test = translate(
+            entry.when, build.questions, build.labels, build.rows, build.cols, build.issues
+        )
+        # Reason: the item is compared inside a tuple; "'[loopvar: label]' in '12'" would
+        # match text, so item 1 would also match 12.
+        names = "".join(f"{_loop_label(item)!r}, " for item in entry.items).strip()
+        parts.append(f"('[loopvar: label]' in ({names}) and {test})" if names else test)
+    if every:
+        names = "".join(f"{name!r}, " for name in dict.fromkeys(every)).strip()
+        parts.insert(0, f"'[loopvar: label]' in ({names})")
+    return " or ".join(parts) or None
+
+
+def column_condition(question: Question, option: Option, build: SurveyBuild) -> str | None:
+    """When a grid column shows: its planned condition, and the list it belongs to."""
+    spec = spec_of(question)
+    parts = [
+        translate(item.when, build.questions, build.labels, build.rows, build.cols, build.issues)
+        for item in spec.option_conditions
+        if str(item.code) == str(option.code)
+    ]
+    listed = listed_condition(spec.item_columns, option.code, build)
+    if listed:
+        parts.append(listed)
+    return parts[0] if len(parts) == 1 else " and ".join(f"({part})" for part in parts) or None
+
+
+def _with_item_base(cond: str | None, question: Question, build: SurveyBuild) -> str | None:
+    """Ask a question whose columns are picked per respondent only when some were picked."""
+    base = listed_condition(spec_of(question).item_base, "", build)
+    if not base:
+        return cond
+    return f"({cond}) and ({base})" if cond else f"({base})"
+
+
+def block_cells(node: ET.Element, question: Question, build: SurveyBuild) -> None:
+    """Refuse answers in the cells the questionnaire's table leaves unticked, and hide them.
+
+    Decipher has no per-cell condition, so a ``<validate>`` refuses such an answer and a
+    script hides the box (checked live on P#16126 Q8).
+    """
+    cells = spec_of(question).blocked_cells
+    if not cells:
+        return
+    name = build.labels[question.id]
+    rows = build.rows.get(question.id, {})
+    cols = build.cols.get(question.id, {})
+    blocked = {
+        rows.get(str(cell.row), f"r{cell.row}"): [cols.get(str(c), f"c{c}") for c in cell.columns]
+        for cell in cells
+    }
+    add_element(
+        node,
+        "validate",
+        f"blocked = {blocked!r}\n"
+        f"for r in {name}.rows:\n"
+        f"    for c in {name}.cols:\n"
+        f"        if c.label in blocked.get(r.label, []) and {name}[r][c]:\n"
+        '            error("That answer is not available for this column.", row=r, col=c)',
+    )
+    # Reason: inputs are named by the row's and column's position in the XML. The positions
+    # are written out, since Decipher ends ``${...}`` at the first ``}`` and a dict inside
+    # it stopped the survey with a fatal error (checked live on P#16126 Q8).
+    row_at = {row.get("label"): index for index, row in enumerate(node.findall("row"))}
+    col_at = {col.get("label"): index for index, col in enumerate(node.findall("col"))}
+    pairs = [
+        [col_at[col], row_at[row]]
+        for row, columns in blocked.items()
+        for col in columns
+        if row in row_at and col in col_at
+    ]
+    add_element(node, "style", _HIDE_CELLS.replace("PAIRS", repr(pairs)), name="question.after")
+
+
+_HIDE_CELLS = """
+<script>
+(function () {
+  var off = PAIRS;
+  document.querySelectorAll('input[type=checkbox], input[type=radio]').forEach(function (box) {
+    var at = box.name.match(/^ans\\d+\\.(\\d+)\\.(\\d+)$/);
+    if (!at) return;
+    off.forEach(function (cell) {
+      if (cell[0] === +at[1] && cell[1] === +at[2]) {
+        box.disabled = true;
+        var td = box.closest('td');
+        if (td) td.style.visibility = 'hidden';
+      }
+    });
+  });
+})();
+</script>
+"""
 
 
 def _row_text(option: Option, question: Question, build: "SurveyBuild | None") -> str:
@@ -747,6 +899,9 @@ def _option_rows(
                 build.cols,
                 build.issues,
             )
+        listed = listed_condition(spec.item_rows, option.code, build) if build else None
+        if listed:
+            attrs["cond"] = f"({listed}) and ({attrs['cond']})" if attrs.get("cond") else listed
         piped = build.row_conds.get(question.id, {}).get(str(option.code)) if build else None
         if piped:
             attrs["cond"] = f"({piped}) and ({attrs['cond']})" if attrs.get("cond") else piped
@@ -761,6 +916,8 @@ def _option_rows(
         # Reason: a question can shuffle because it follows another's order, so the
         # element's own shuffle (or A-Z sort) decides whether anchored rows must stay put.
         reordered = "rows" in (node.get("shuffle") or "") or bool(node.get("sortRows"))
+        if spec.reverse_when is not None:
+            reordered = False  # a pinned row would stay put while the others turn round
         if reordered and (
             option.anchor
             or option.open_text
@@ -961,6 +1118,13 @@ def _own_rows(question: Question, source: Question | None, build: "SurveyBuild")
         if not _NO_ITEM_ANSWER.search(option.label or "")
     }
     labels = build.rows.get(question.id, {})
+    if question.type in {"grid", "matrix"}:
+        # Reason: a grid's piped answers are its rows ("ALWAYS SHOW PRIVATE LABEL").
+        return [
+            labels.get(str(index), f"r{index}")
+            for index, item in enumerate(question.matrix_items, start=1)
+            if _plain_words(item) not in listed and _EXTRA_ANSWER.search(item)
+        ]
     return [
         labels.get(str(option.code), f"r{option.code}")
         for option in question.options

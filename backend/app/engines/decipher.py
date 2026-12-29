@@ -17,7 +17,13 @@ from app.schemas.decipher import (
     QuotaCall,
     QuotaSheet,
 )
-from app.schemas.questionnaire import BlockRotation, DerivedVariable, Module, Questionnaire
+from app.schemas.questionnaire import (
+    BlockRotation,
+    DerivedValue,
+    DerivedVariable,
+    Module,
+    Questionnaire,
+)
 
 _COND_REF = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:r\d+|c\d+|ival|val|any|count)\b")
 _ROW_NAME = re.compile(r"^(?:r|c|ch)\d+$")
@@ -41,10 +47,11 @@ def compile_decipher(
     Returns:
         Survey XML and a coverage report. A failed report is not ready to import.
     """
+    from app.engines.decipher_lists import with_lists
     from app.engines.decipher_modules import with_lookups
     from app.engines.typing_tool import with_typing_tools
 
-    document = with_typing_tools(with_lookups(document))
+    document = with_typing_tools(with_lookups(with_lists(document)))
     issues = _structure_issues(document)
     if issues:
         return DecipherProgram(
@@ -252,7 +259,7 @@ def _build(
     def emit_quotas(target: ET.Element, after: str | None) -> None:
         for call in calls.pop(after, []):
             target.append(ET.Comment(f" Quotas: {', '.join(call.tables)} (quota.xls) "))
-            add_element(target, "quota", label=call.label, sheet=call.sheet)
+            add_element(target, "quota", label=call.label, sheet=call.sheet, cond=call.cond)
 
     emit_quotas(survey, None)
     rotation: tuple[int, ET.Element] | None = None
@@ -602,13 +609,18 @@ def emit_derived(parent: ET.Element, variable: DerivedVariable, build: SurveyBui
     add_element(node, "title", variable.label or variable.id)
     if lines and inside:
         add_element(node, "exec", "\n".join(lines))
+    # Reason: Decipher takes only numbers as values and refuses the survey for "PA" or "4a";
+    # the values go on every row or on none.
+    numbered = not variable.multiple and all(
+        str(value.code).lstrip("-").isdigit() for value in variable.values
+    )
     for value in variable.values:
         add_element(
             node,
             "row",
             value.label,
             label=rows[str(value.code)],
-            value=None if variable.multiple else str(value.code),
+            value=str(value.code) if numbered else None,
         )
     for note in variable.unresolved:
         node.append(ET.Comment(f" PROGRAMMER TODO: {_comment(note)} "))
@@ -776,6 +788,8 @@ def _assignment(
         if who:
             return [f"if {who}:", *("    " + line for line in lines)]
         return lines
+    if any(value.always or value.prefer for value in variable.values):
+        return _staged_assignment(parent, variable, name, rows, build, pick, who, eligible)
     sheet = f"Assign_{name}"[:31]
     markers = [(value, f"{name}_{value.code}"[:40]) for value in variable.values]
     head = f"#cells:{pick} = " if variable.multiple and pick > 1 else "# = "
@@ -812,6 +826,99 @@ def _assignment(
         else:
             keyword = "if" if not lines else "elif"
             lines.append(f"{keyword} {path!r} in p.markers:\n    {name}.val = {name}.{row}.index")
+    return lines
+
+
+def _staged_assignment(
+    parent: ET.Element,
+    variable: DerivedVariable,
+    name: str,
+    rows: dict[str, str],
+    build: SurveyBuild,
+    pick: int,
+    who: str | None,
+    eligible: dict[str, str],
+) -> list[str]:
+    """Least fill where some values always go in, or some are taken before the others.
+
+    "Categories where the respondent buys the brand first, then least fill" and "the client
+    brand if aware, plus up to 3 competitors" (P#16126 Q11, Q26, Q27). A quota sheet picks a
+    fixed number of cells, so there is one sheet per number of places left, first for the
+    preferred values and then for the rest, and each call says when it applies. All of them
+    run on one page: the places the first stage uses are known from the answers.
+
+    Returns:
+        The exec lines for inside the hidden question.
+    """
+
+    def condition_of(expr: object) -> str:
+        return translate(expr, build.questions, build.labels, build.rows, build.cols, build.issues)
+
+    def number_of(conditions: list[str]) -> str:
+        return "sum([" + ", ".join(f"1 if ({item}) else 0" for item in conditions) + "])"
+
+    fixed = [value for value in variable.values if value.always]
+    first: list[tuple[DerivedValue, str]] = []
+    rest: list[tuple[DerivedValue, str]] = []
+    for value in variable.values:
+        if value.always:
+            continue
+        able = eligible.get(str(value.code), "1")
+        if value.prefer is None:
+            rest.append((value, able))
+            continue
+        wanted = condition_of(value.prefer)
+        first.append((value, f"({able}) and ({wanted})"))
+        rest.append((value, f"({able}) and not ({wanted})"))
+    places = str(pick)
+    sizes = [pick]
+    if fixed and variable.always_counts:
+        places = f"{pick} - {number_of([eligible.get(str(v.code), '1') for v in fixed])}"
+        sizes = [size for size in range(pick, pick - len(fixed) - 1, -1) if size > 0]
+    taken: dict[str, list[str]] = {}
+
+    def stage(letter: str, cells: list[tuple[DerivedValue, str]], left: str, counts: list[int]) -> None:
+        if not cells:
+            return
+        defines = [
+            [f"{name}_{letter}{value.code}"[:40], condition, value.label] for value, condition in cells
+        ]
+        anyone = "(" + " or ".join(f"({condition})" for _, condition in cells) + ")"
+        for position, count in enumerate(counts):
+            sheet = f"Assign_{name}_{letter}{count}"[:31]
+            head = f"#cells:{count} = " if count > 1 else "# = "
+            build.assignments.append(
+                (
+                    sheet,
+                    # Reason: every sheet of a stage shares its markers, defined once.
+                    defines if position == 0 else [],
+                    [[f"{head}{variable.label or variable.id}"], *[[row[0], "inf"] for row in defines]],
+                )
+            )
+            parts = [who, anyone, f"{left} == {count}" if left != str(count) else None]
+            add_element(
+                parent,
+                "quota",
+                label=safe_label(f"quota_{sheet}", build.used),
+                sheet=sheet,
+                cond=" and ".join(part for part in parts if part),
+            )
+            for (value, _), row in zip(cells, defines, strict=True):
+                taken.setdefault(str(value.code), []).append(f"/{sheet}/{row[0]}")
+
+    stage("A", first, places, sizes)
+    left = f"{places} - {number_of([condition for _, condition in first])}" if first else places
+    stage("B", rest, left, list(range(max(sizes), 0, -1)) if first else sizes)
+    add_element(parent, "suspend")
+    lines = []
+    for value in variable.values:
+        row = rows[str(value.code)]
+        if value.always:
+            able = eligible.get(str(value.code), "1")
+            lines.append(f"{name}.{row}.val = 1 if ({able}) else 0")
+            continue
+        paths = " or ".join(f"{path!r} in p.markers" for path in taken[str(value.code)])
+        lines.append(f"{name}.{row}.val = 1 if ({paths}) else 0")
     return lines
 
 

@@ -77,6 +77,17 @@ async def run_structured(
             f"({exc.message.rstrip('.')}), so {backup} was used instead."
         )
         record_model_note(note)
+        if cache:
+            # Reason: a backup's answer is kept under the backup's own key, so the usual
+            # model is asked again as soon as it is available.
+            key = call_cache.cache_key(backup, instructions, prompt, output_type)
+            if hasattr(output_type, "model_validate_json"):
+                saved = call_cache.load(settings.storage_root, key, output_type)
+                if saved is not None:
+                    record_call(
+                        name=name, role=role, model=backup, instructions=instructions, cached=True
+                    )
+                    return saved
         answer = await _run_model(
             settings, backup, name, instructions, prompt, output_type, session_id
         )

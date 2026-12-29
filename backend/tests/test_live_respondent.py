@@ -171,6 +171,22 @@ def test_grid_and_allocation_answers() -> None:
     assert sorted(op.value for op in split.ops) == ["0", "100"]
 
 
+def test_a_grid_is_answered_only_with_boxes_that_are_on_the_page() -> None:
+    xml = (
+        '<survey><checkbox label="Q8" grouping="cols" atleast="1"><title>Bought</title>'
+        '<col label="c1">Coffee</col><col label="c2">Tea</col><row label="r1">Acme</row>'
+        '<row label="r2">Bolt</row><row label="r98" open="1">Other</row>'
+        '<row label="r99" exclusive="1">None</row></checkbox></survey>'
+    )
+    question = live.Survey(xml).questions["Q8"]
+    # Coffee is not on the page; Acme is not offered for Tea.
+    inputs = _inputs(8, [(1, row, "checkbox") for row in range(4)])
+    inputs[0]["disabled"] = True
+    for seed in range(20):
+        plan = live.plan_answer(question, "Q8", inputs, None, {}, {}, random.Random(seed), set())
+        assert {op.id for op in plan.ops if op.value} == {"ans8.1.1"}
+
+
 def test_loop_pages_match_their_question() -> None:
     survey, _ = _build()
     templates = live.Templates(survey)
